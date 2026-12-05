@@ -1,5 +1,6 @@
 "use client"
 
+import type { JSX } from "react"
 import { ChevronRight, type LucideIcon } from "lucide-react"
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
