@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type JSX } from 'react';
 import { useToast } from "@/hooks/use-toast"
 import { model } from '../../../wailsjs/go/models';
 import { z } from "zod"

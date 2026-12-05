@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type JSX } from 'react';
 import { model } from "../../../wailsjs/go/models"
 import { ListConnections, SetActiveConnection } from "../../../wailsjs/go/main/App"
 import { useToast } from "@/hooks/use-toast"
