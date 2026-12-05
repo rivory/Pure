@@ -8,19 +8,43 @@ import (
 	"io"
 	"os"
 	"pureSQL/backend/model"
+	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
 	FILE_STORAGE_PATH = "./connection.json"
+
+	connectTimeout = 10 * time.Second
+	queryTimeout   = 30 * time.Second
+	closeTimeout   = 2 * time.Second
 )
 
 type ConnectionService struct {
-	ctx              context.Context
-	Connections      []model.Connection
-	ActiveConnection *model.ActiveConnection
+	ctx         context.Context
+	Connections []model.Connection
+
+	// Wails calls bound methods concurrently.
+	mu     sync.RWMutex // guards active
+	active *activeConnection
+	// switchMu makes concurrent switches apply in order.
+	switchMu sync.Mutex
+}
+
+type activeConnection struct {
+	model.ActiveConnection
+	inUse sync.WaitGroup
+}
+
+// retire closes the pool once nothing is using it. Closing it earlier would
+// cancel connections that pending requests are still opening.
+func (a *activeConnection) retire() {
+	a.inUse.Wait()
+	a.Pool.Close()
 }
 
 func NewConnectionService() *ConnectionService {
@@ -33,6 +57,9 @@ func (c *ConnectionService) Startup(ctx context.Context) {
 }
 
 func TestConnection(ctx context.Context, conn model.Connection) error {
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+
 	c, err := pgx.Connect(ctx, conn.GetDSN())
 	if err != nil {
 		return err
@@ -144,69 +171,94 @@ func (c *ConnectionService) save() error {
 	return nil
 }
 
-func (c *ConnectionService) isActive() error {
-	if c.ActiveConnection == nil || c.ActiveConnection.Conn == nil {
+// withActive runs fn against the active connection, whose pool stays open until
+// fn returns, even if another connection becomes active in the meantime.
+func (c *ConnectionService) withActive(fn func(model.ActiveConnection) error) error {
+	c.mu.RLock()
+	active := c.active
+	if active != nil {
+		active.inUse.Add(1)
+	}
+	c.mu.RUnlock()
+
+	if active == nil {
 		return errors.New("no active connection")
 	}
+	defer active.inUse.Done()
 
-	return nil
+	return fn(active.ActiveConnection)
 }
 
 func (c *ConnectionService) ListDatabase() ([]model.Database, error) {
-	// check if active connection
-	if err := c.isActive(); err != nil {
-		return nil, err
-	}
+	var server model.Connection
+	var names []string
 
-	rows, err := c.ActiveConnection.Conn.Query(c.ctx, "SELECT datname FROM pg_database;")
+	err := c.withActive(func(active model.ActiveConnection) error {
+		ctx, cancel := context.WithTimeout(c.ctx, queryTimeout)
+		defer cancel()
+
+		rows, err := active.Pool.Query(ctx, "SELECT datname FROM pg_database;")
+		if err != nil {
+			return err
+		}
+		server = active.Connection
+		names, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	var res []string
-	for rows.Next() {
-		var db string
-		err := rows.Scan(&db)
-		if err != nil {
-			return nil, err
-		}
-		res = append(res, db)
-	}
 
 	var dbs []model.Database
-	for _, db := range res {
-		tables, err := c.ListTableForDatabase(db)
+	for _, name := range names {
+		tables, err := c.listTables(server, name)
 		if err != nil {
 			continue // TODO: find a way to not try to list table for db that are not needed (template etc...)
 		}
-		db := model.Database{
-			Name:   db,
+		dbs = append(dbs, model.Database{
+			Name:   name,
 			Tables: tables,
-		}
-		dbs = append(dbs, db)
+		})
 	}
 
 	return dbs, nil
 }
 
 func (c *ConnectionService) ListTableForDatabase(db string) ([]string, error) {
-	// check if active connection
-	if err := c.isActive(); err != nil {
-		return nil, err
-	}
+	var server model.Connection
 
-	dsn := c.ActiveConnection.Connection.GetDSN()
-	dsn = fmt.Sprintf("%s/%s", dsn, db)
-
-	conn, err := pgx.Connect(c.ctx, dsn)
+	err := c.withActive(func(active model.ActiveConnection) error {
+		server = active.Connection
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer conn.Close(c.ctx)
+
+	return c.listTables(server, db)
+}
+
+// listTables opens a short-lived connection, because a PostgreSQL connection
+// cannot change database.
+func (c *ConnectionService) listTables(server model.Connection, db string) ([]string, error) {
+	config, err := pgx.ParseConfig(server.GetDSN())
+	if err != nil {
+		return nil, err
+	}
+	config.Database = db
+	config.ConnectTimeout = connectTimeout
+
+	ctx, cancel := context.WithTimeout(c.ctx, queryTimeout)
+	defer cancel()
+
+	conn, err := pgx.ConnectConfig(ctx, config)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close(ctx)
 
 	// Query to get all table names
-	rows, err := conn.Query(c.ctx, `
+	rows, err := conn.Query(ctx, `
 		SELECT table_name 
 		FROM information_schema.tables 
 		WHERE table_schema = 'public'
@@ -214,18 +266,8 @@ func (c *ConnectionService) ListTableForDatabase(db string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 
-	var tables []string
-	for rows.Next() {
-		var tableName string
-		if err := rows.Scan(&tableName); err != nil {
-			return nil, err
-		}
-		tables = append(tables, tableName)
-	}
-
-	return tables, nil
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 type QueryResult struct {
@@ -383,24 +425,85 @@ func (c *ConnectionService) GetTableInfo(connUUID string) ([]TableInfo, error) {
 	return tables, nil
 }
 
+// SetActiveConnection replaces the active connection pool. If the new server
+// cannot be reached, the previous pool stays active.
 func (c *ConnectionService) SetActiveConnection(conn model.Connection) error {
-	// close the previous active connection before opening a new one
-	if c.ActiveConnection != nil && c.ActiveConnection.Conn != nil {
-		err := c.ActiveConnection.Conn.Close(c.ctx)
-		if err != nil {
-			return err
-		}
-	}
+	c.switchMu.Lock()
+	defer c.switchMu.Unlock()
 
-	connection, err := pgx.Connect(c.ctx, conn.GetDSN())
+	pool, err := openPool(c.ctx, conn)
 	if err != nil {
 		return err
 	}
-	var active = model.ActiveConnection{
-		Connection: conn,
-		Conn:       connection,
+
+	previous := c.swapActive(&activeConnection{
+		ActiveConnection: model.ActiveConnection{Connection: conn, Pool: pool},
+	})
+	if previous != nil {
+		go previous.retire() // do not make the caller wait for pending requests
 	}
-	c.ActiveConnection = &active
 
 	return nil
+}
+
+// Close releases the active connection pool, waiting briefly for pending
+// requests. It is a function rather than a method so that Wails does not expose
+// it to the frontend.
+func Close(c *ConnectionService) {
+	c.switchMu.Lock()
+	defer c.switchMu.Unlock()
+
+	previous := c.swapActive(nil)
+	if previous == nil {
+		return
+	}
+
+	done := make(chan struct{})
+	go func() {
+		previous.retire()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(closeTimeout):
+	}
+}
+
+// swapActive installs next and returns the connection it replaced.
+func (c *ConnectionService) swapActive(next *activeConnection) *activeConnection {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	previous := c.active
+	c.active = next
+
+	return previous
+}
+
+// openPool returns a pool that has reached the server at least once. The pool
+// discards dead connections and opens new ones as needed.
+func openPool(ctx context.Context, conn model.Connection) (*pgxpool.Pool, error) {
+	config, err := pgxpool.ParseConfig(conn.GetDSN())
+	if err != nil {
+		return nil, err
+	}
+	config.ConnConfig.ConnectTimeout = connectTimeout
+	config.MaxConns = 4
+	config.MaxConnIdleTime = 5 * time.Minute
+
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		return nil, err
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+
+	return pool, nil
 }
