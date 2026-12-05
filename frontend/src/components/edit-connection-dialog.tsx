@@ -11,7 +11,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { z } from "zod"
-import { useState } from 'react';
+import { useState, type JSX } from 'react';
 import { useToast } from "@/hooks/use-toast"
 import { model } from '../../wailsjs/go/models';
 import { SetActiveConnection, UpdateConnection } from "../../wailsjs/go/main/App";
