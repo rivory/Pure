@@ -1,10 +1,12 @@
 package model
 
 import (
-	"fmt"
+	"net"
+	"net/url"
+	"strconv"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type ConnectionType string
@@ -25,13 +27,20 @@ type Connection struct {
 	Password string         `json:"password"`
 }
 
+// GetDSN returns the connection URL, without a database name. Credentials are
+// escaped, so they may contain characters such as "@", ":" or "/".
 func (c Connection) GetDSN() string {
-	return fmt.Sprintf("postgres://%s:%s@%s:%d", c.Username, c.Password, c.Host, c.Port)
+	u := url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(c.Username, c.Password),
+		Host:   net.JoinHostPort(c.Host, strconv.Itoa(c.Port)),
+	}
+	return u.String()
 }
 
 type ActiveConnection struct {
 	Connection Connection
-	Conn       *pgx.Conn
+	Pool       *pgxpool.Pool
 }
 
 type Table string

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
 	"pureSQL/backend"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -31,13 +30,7 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
-	// kill the active connection at shutdown
-	if a.ActiveConnection != nil && a.ActiveConnection.Conn != nil {
-		err := a.ActiveConnection.Conn.Close(ctx)
-		if err != nil {
-			log.Fatal(err)
-		}
-	}
+	backend.Close(a.ConnectionService)
 }
 
 // Greet returns a greeting for the given name
