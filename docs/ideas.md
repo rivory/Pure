@@ -1,0 +1,58 @@
+# Ideas for later
+
+Things we want to remember but are not building yet.
+
+## Branching in AI workflows
+
+**Status:** parked (December 2026). The first version of workflows stays a straight line.
+
+**Context:** the Ask AI redesign separates a one-off *question* from a *workflow*: several steps run in order, where a later step can use the named result of an earlier one. Workflows are a design only for now, on the "pureSQL redesign" canvas (page "Questions and workflows").
+
+**The idea:** let a workflow take different paths depending on a result. For example: "if more than 10 customers waited too long, do this, otherwise do that".
+
+**Why not yet:** a straight line is much easier to read, and to fix when a step fails. Today the only condition is that a workflow can stop when a step finds nothing.
+
+**To work out when we come back to it:**
+
+- How a condition is written: in plain words, or as a rule on a result (row count, a value).
+- How the two paths are shown without turning the step list into a flowchart that is hard to follow.
+- What a later step can use when the result it needs comes from a path that did not run.
+- How past runs show which path was taken.
+- Changes to data must still stop for approval on every path.
+
+## Open design decisions from the canvas redesign
+
+**Status:** deferred (December 2026). The redesign on the "pureSQL redesign" canvas is complete. These are the points where Claude made a proposal and the decision was left open. Nothing here is built, and none of it blocks the rest of the design.
+
+### Window size
+
+- **Decided:** a hard minimum window of 960 by 640, opening at 1024 by 768. At 800 by 600 the three-column Ask AI screen and the first-run form do not fit.
+- **Larger windows (still Claude's proposal):** the Ask AI conversation stops at 840px and centres, side panels stop at 344px, the relations drawing stays at 744px and centres.
+
+### Large databases
+
+- **Proposal:** a "One table" view on the relations map for databases with many tables (the sample shows 184), with a list view beside it.
+- **Open:** the sample uses the shop tables plus invented names for the rest. Only the shop tables open.
+
+### First run, Advanced
+
+- **Decided:** the keychain choice belongs here, and it works on every system. The checkbox reads "Save the password on this computer" and a note names the store: Keychain on macOS, Credential Manager on Windows, the system keyring on Linux (for example with `zalando/go-keyring`). On Linux without a Secret Service the option is disabled and pureSQL asks for the password each time. The password is never written to a plain file or the connection settings.
+- **SSL default (accepted with the keychain answer):** "Prefer encryption" for a local host (`localhost`, `127.0.0.1`, a socket), "Require encryption" for any other host with a note saying why. "Verify the server certificate and name" needs a root certificate. "No encryption" stays available and warns on a remote host.
+- **Decided:** choosing a certificate check or an SSH tunnel makes those fields (root certificate, SSH host, SSH user) required before Connect works.
+
+### Buttons and colour
+
+- **Filled-button hover:** the style sheet specifies that filled buttons lighten 12% on hover. The current app has no hover on them.
+- **Area colours:** customers, sales and catalog colours are below 4.5 to 1 contrast in light mode, so they are used for lines and borders only, never text.
+
+### Ask AI
+
+- **Remembered notes:** keep or drop "Remember this for shop?", the notes the AI keeps per database.
+- **Opening screen:** whether SQL or Ask AI is what the app opens on.
+- **Approvals:** what "approve all the time" covers. Proposed: per connection, read-only only, never production, undo in Settings and beside the plan, one prompt per workflow run.
+- **Name:** "Quiet products review" replaced "Stock reorder list" because the products table has no stock column.
+- **Library:** the saved questions and workflows library (search, filter, rename, duplicate, delete with undo).
+
+### Creating and importing tables
+
+- **Status:** left out of the SQL mode design on purpose. To work out when we come back to it: creating a table from the structure tab, importing from CSV, and how both go through the same approval and undo as other changes.
