@@ -1,0 +1,310 @@
+# pureSQL: build plan (draft 4, SQL first)
+
+**Priority (owner, December 2026):** no AI work for now. Build everything else first, especially the SQL part, because it is the base of the product. The AI-native part comes in a second phase, and stays the long-term difference.
+
+Status of decisions: decided by the owner are 1 (embedded llama.cpp through `puna`), 2 (SQLite), 4 (native window frame on Windows and Linux), 5 (query calls back on only after the query engine, stage S1), 6 (commit is final in the first version) and 8 to 11 (several bound services, TanStack Query and Zustand, no router, `backend/` renamed `internal/`, stage F kept separate). 12 (run the model in a helper process) and 13 (Windows gets no local AI at first, plus an OpenAI-compatible HTTP provider) are also decided, and the spike thresholds are confirmed. Decision 3 (CodeMirror, delete Monaco) was not asked and is recommended. The model spike (stage A1, in the AI phase) is a test, not a decision.
+
+Written December 2026. It turns the canvas redesign (see `product-context.md`) into stages that can each be built and merged as a pull request. Drafts 1 and 2 were reviewed by the planner agent (Opus) against the real code, and this version includes its corrections. Draft 3 adds the missing foundation stage (F1 and F2). A fact marked "checked" was verified in the repo. A fact marked "reported" came from the review and still needs a test or a source before relying on it. Sizes (S, M, L) are rough relative sizes, not time estimates.
+
+## What exists today
+
+**Backend (Go, about 870 lines)**
+- `backend/connection.go`: `ConnectionService`, bound to the frontend through Wails. It lists, adds and updates connections, keeps one active `pgxpool` pool (safe switching, retire on last use), lists databases and tables, runs a query, and returns table and column names.
+- `backend/model/connection.go`: the `Connection` struct (host, port, user, password, name) and `GetDSN`, which escapes credentials and leaves the database name out. A `Mysql` constant exists and nothing implements it.
+- Tests for pool switching, recovery, close and passwords with reserved characters. They need a real PostgreSQL and skip unless `PURESQL_TEST_PORT` is set.
+- `main.go`: window 1024 by 768, hidden macOS title bar, no minimum size.
+
+**Frontend (React 19, Vite, Tailwind 4, shadcn and Radix, about 2,700 lines)**
+- One page in `App.tsx`: sidebar, query tabs, a CodeMirror editor, a plain results table, add and edit connection dialogs, a theme context, and a Cmd+K stub that only shows a text field. No router, no shared state layer, no design tokens beyond shadcn defaults, French strings in places.
+- `monaco-editor.tsx` is not imported anywhere (checked), so Monaco is dead weight.
+- Leftovers from a template (checked): `sidebar.tsx` has mock "Acme Inc" data, `nav-main`, `nav-project` and `nav-user` are demo components, and there are two sets of connection dialogs that both still have importers (`connection-switcher.tsx` uses `add-db-dialog` and `edit-connection-dialog`, `sidebar.tsx` uses `components/connection/*`). `@radix-ui/themes` is used only by `main.tsx` and `query-tabs.tsx`, next to the shadcn setup. TypeScript is ^4.6, old for React 19 types.
+
+**CI (checked)**: `.github/workflows/ci.yml` already has a macOS build (type-check and build the frontend, gofmt, `go mod tidy`, `go vet`, `go test -race`, `wails build`), a PostgreSQL 17 job for the backend tests on Linux, and a vulnerability scan. Only macOS builds the app.
+
+**README**: names Ollama as the AI assistant and PostgreSQL as the database. It also mentions MySQL and SQLite, which are not implemented.
+
+## Gaps against the design
+
+| Area | Design | Today |
+|---|---|---|
+| Passwords | In the system keychain, never in a file or sent to the UI | Plain text in `./connection.json` (git-ignored), and `ListConnections` sends the password to the frontend |
+| Storage path | App config directory | `./connection.json` relative to the working directory. Reported: a `.app` opened from Finder runs in `/`, so the write would fail. `save()` errors are ignored (checked) and the file is never closed (checked) |
+| First run | Welcome, form, Advanced, schema read, AI setup | Only add and edit dialogs |
+| SSL and SSH | Modes, certificate, tunnel | `GetDSN` has no SSL parameters, no tunnel |
+| Database | A connection points at one database | `Connection` has no database field, so the pool connects to the database named after the user (checked from the DSN code). `ListDatabase` opens one new connection per database on every call (checked) |
+| Query calls | Real results, cancel, row limit | Off on purpose. The commented-out frontend calls pass a `Connection`, while `Query`, `ListTables` and `GetTableInfo` take `connUUID string` (checked). `Query` opens a new connection per call, with no limit and no cancel |
+| Schema | Tree, structure, links, areas | Table and column names from `public` only |
+| Editing | Stage, review, apply | Started in the frontend, nothing in the backend |
+| Relations, Ask AI, storage | As designed | Nothing |
+| Look | Tokens, two themes, motion setting, 960 by 640 minimum | shadcn defaults, no minimum |
+| Structure | Room for services, jobs, events, typed errors, features | One `ConnectionService` embedded in `App`, string errors, the commented-out `ErrorFormatter`, one 246-line `App.tsx`, no feature folders, no typed layer over the Wails bindings, no frontend tests, no lint config |
+
+## Principles for every stage
+
+1. **The user's own SQL runs as written, with guards that help and do not secure** (confirmations, a read-only option, a production flag). **Generated SQL gets a real guard in the AI phase:** the database enforces it, and the parser only helps. See "The AI guard".
+2. **Nothing is written silently.** Edits, AI changes and workflow steps that change data stop for approval.
+3. **Secrets never touch plain files, logs or the UI.** Passwords and API keys go to the system keychain, and never come back to the frontend.
+4. **Interfaces before engines.** AI, storage and secrets sit behind small Go interfaces. The AI provider stays thin enough that an HTTP provider (for Windows and external AI) can sit next to the local one.
+5. **Each stage ships on its own** and leaves the app working.
+6. **Tests with the code.** The backend tests already run against PostgreSQL in CI.
+
+## The AI guard (deferred to the AI phase)
+
+Every query the AI generates goes through the stage S1 engine with an "ai" policy (stage A0). Reported by the review, to be covered by tests in stage A0:
+
+- One statement per call, over the extended protocol (pin pgx to it). Multiple statements in the simple protocol can escape the transaction (`COMMIT; DROP ...`).
+- Inside `BEGIN READ ONLY`, with `statement_timeout`, `lock_timeout` and `idle_in_transaction_session_timeout` set.
+- `READ ONLY` alone is not enough. The review lists what it still allows: `SET TRANSACTION READ WRITE` as the first statement, session-level `SET` and `set_config`, `pg_advisory_lock` (these outlive a rollback on a pooled connection), `pg_terminate_backend`, `dblink_exec` (the remote session is not read-only), `COPY ... TO` a server file and `lo_export` for a superuser, and `pg_sleep` (only the timeout stops it).
+- So: reject more than one statement, reject a deny list of functions and statements, reset the connection (`DISCARD ALL`) or throw it away after use, and warn when the connected role is a superuser. A low-privilege role is recommended in the first-run text.
+- A test suite of escape attempts is part of stage A0.
+
+Changes (user edits and approved AI changes) run in a separate path: one transaction, shown to the user before commit, with affected row counts per table gathered inside the transaction so triggers and cascades are visible.
+
+**Undo after commit (decision needed).** A committed change cannot be rolled back. Options: save the before-images and offer an inverse change set, or say plainly in the UI that commit is final. The design currently shows "undo" only for library items and approvals, so the second option is the cheaper honest one for the first version.
+
+**What goes to the model.** Prompt injection is real here: row values, table and column names, and comments are controlled by whoever wrote the data. The rules:
+- Schema only by default. Row samples are opt-in per connection.
+- Results are passed to the model as data, never as instructions.
+- Model output can never skip an approval.
+- A 180-table schema will not fit a local model's context, so schema pruning or retrieval is needed, and the spike must test it.
+
+## Wails limits to design around (reported, check against the docs when building)
+
+- Bound calls are request and response, and they are not cancelled when the frontend stops waiting. Query cancel and model streaming need job IDs, a `Cancel(id)` method and `runtime.EventsEmit` for tokens and download progress.
+- Results travel as JSON, so 100,000 rows would freeze the app however well the grid virtualises. Page on the server with a cursor.
+- `rows.Values()` returns UUIDs as byte arrays and numeric values as structs. Convert types explicitly before sending.
+- Frameless windows on Linux can lose resize and snap on many window managers.
+- go-keyring on Linux needs the Secret Service over D-Bus, which headless CI does not have. SSH tunnel (host keys, agent, `known_hosts`) and TLS verify-full need containers in CI.
+
+## The local AI dependency (puna), for the AI phase
+
+Checked on GitHub, December 2026 (`rivory/puna`, `rivory/cria`).
+
+**What `puna` gives for free:** hardware detection, a model catalog with sha256 sums and a recommender, downloads with resume, checksum and progress callbacks, streaming replies that stop when the context is cancelled, structured output under a JSON Schema or a grammar, chat sessions and a pool that reuse the cached start of a prompt, and usage and timing reports.
+
+**What it does not give yet:** Windows (checked: hardware detection returns an error outside macOS and Linux), a GPU backend (Metal is draft PR #26 in `cria`), embeddings, tool calling, stop sequences, a larger set of coder models in its catalog, and a graceful refusal on CPUs without AVX2. The default context is at most 4096 tokens, so the app sets its own. `pattern` is refused in JSON Schemas.
+
+**Pinning:** `puna` has no tagged release (checked), and it requires `cria` v0.3.0.
+- Pin a pseudo-version at a known commit until a release is tagged, and upgrade by hand, with the spike's question set as the gate. Keep it out of Dependabot.
+- Import `puna` only in `cmd/puresql-ai`, and never use `Model.Cria()`.
+- Embed pureSQL's own catalog JSON with sha256 sums through `catalog.Load`, so an upgrade never changes which model users download.
+- Use an uncommitted `go.work` for local work across the repos.
+
+**Issues to file in your repos** (none blocks Ask AI on macOS and Linux, and the first is a soft blocker):
+1. Tagged releases in `puna`.
+2. Prompt-reading speed in `puna bench`.
+3. Model-load progress (`cria` already has it in its plan).
+4. Stop sequences.
+5. Coder models in the catalog.
+6. A clean refusal on CPUs without AVX2.
+7. Windows support in `cria`.
+8. Metal in `cria` (PR #26).
+
+**CI:** cache `GOCACHE`, because llama.cpp takes minutes to compile. Add a helper smoke test with SmolLM2-135M (105 MB, cached) that checks the plan schema, cancel and a simulated crash.
+
+## Decisions to make first
+
+Recommendations follow the review.
+
+1. **Local model runtime. Decided:** embedded llama.cpp through `puna` (github.com/rivory/puna, built on `cria`), no external inference server. See "The local AI dependency (puna)" below for what it covers and what it does not.
+2. **Local store. Decided:** SQLite in the config directory with a pure Go driver (`modernc.org/sqlite`, no cgo). Created in stage 0a, so connections migrate once and later stages find it ready.
+3. **One SQL editor.** Keep CodeMirror and delete Monaco. Since Monaco is unused, this costs almost nothing and happens in stage 0b.
+4. **Window frame on Windows and Linux. Decided:** the native frame, with the custom top bar inside the content. Frameless is fragile in Wails v2 on Linux. macOS keeps the hidden title bar.
+5. **Re-enabling query calls. Decided (reworded for the SQL-first plan):** frontend query calls come back on only after the query engine (stage S1) is merged, with a session per tab, cancel, row cap and paging, typed conversion and tests against PostgreSQL. No SQL is ever built by string concatenation in the frontend.
+6. **Undo after commit. Decided:** commit is final in the first version, and the UI says so plainly. Before-images and inverse change sets are parked.
+7. **Model quality** is settled by the spike (stage A1, in the AI phase), not by a decision.
+12. **Where the model runs. Decided:** Recommended: a helper process, `cmd/puresql-ai`, built with cgo and started on demand, speaking JSON lines over stdio. If llama.cpp aborts or runs out of memory, the app survives and shows "AI not responding", unloading a model really frees its memory, and the main Wails binary stays free of cgo on Windows. Costs: a second binary to sign and notarize, and a small protocol. In-process cgo is acceptable for the spike only.
+13. **Windows and local AI. Decided: A plus C now, B as an issue in `cria`.** `puna` and `cria` support macOS and Linux only, and `cria` lists Windows as later. Options: (A) no local AI on Windows at first, excluded with a build tag; (B) add Windows to `cria` (M to L work in your repos); (C) an OpenAI-compatible HTTP provider on Windows (Ollama or LM Studio), which is also needed for external AI. Recommended: A plus C now, and B as an issue in `cria`. With the helper process, B can be added later without touching the app.
+8. **Backend shape. Decided:** several small bound services (connections, schema, query, settings, window) over internal services, not one facade. The `backend/` directory is renamed `internal/` (decided).
+9. **Frontend state. Decided:** TanStack Query for server state (schema, connections) and Zustand for client state (active connection, mode, tabs, palette), because today's state is passed down by hand and each schema call would need hand-written loading and error handling. Alternative: plain hooks and context, less to learn and more to write.
+10. **Routing. Decided:** no router. A desktop app has no URLs, so the view (first run, SQL, Ask AI, relations open) is one value in the store.
+11. **Foundation as its own stage. Decided:** keep stage F separate from stage 2, so the restructuring PRs are reviewed for structure only.
+
+## Stages, phase 1: a complete SQL client
+
+### Stage 0a: config, store, secrets (M)
+- Create the config directory, the SQLite store (under `internal/store`, and secrets under `internal/secrets`, so stage F1 moves nothing), and move connection metadata into it in one migration. Add a versioned migration runner, so later stages add tables safely, and give history and saved-query tables an `origin` column (`user` now, `ai` later) (a one-time backup of any old `connection.json` until the migration succeeds, then remove the plain copy).
+- Passwords to the system keychain (`zalando/go-keyring`). Linux without a keyring: keep the password in memory for the session and ask each time.
+- `ListConnections` no longer returns the password. Fix the ignored `save()` errors.
+- Done when: no password in any file or in any value sent to the UI, old connections survive the migration, and tests cover the migration.
+
+### Stage 0b: connection model and housekeeping (S)
+- Add SSL parameters and a `Database` field to `Connection` and `GetDSN`. Default by host: prefer for a local host, require otherwise.
+- One pool per (connection, database). Replace the per-call `pgx.Connect` in `Query`, `ListTables` and `GetTableInfo` with the pool, and stop `ListDatabase` opening one connection per database on every call. Backend only, the frontend calls stay off.
+- Delete the unused Monaco component and its packages.
+- Window minimum 960 by 640 (`MinWidth`, `MinHeight` in `main.go`).
+- CI: add Linux and Windows build jobs (today only macOS builds), needed before the keychain and window frame work can be trusted. The Windows build excludes the local AI helper with a build tag.
+
+### Stage F1: backend foundation (S to M)
+Restructure the Go side without changing behaviour. Query calls stay off. Comes after 0a and 0b, because it wraps the store and secrets they create.
+- **Layout:** `internal/{store,secrets,conn,schema,query,jobs,apperr,config,logx}` (no `ai` package until the AI phase) plus a thin Wails-facing `app/` package. `backend/model` becomes `internal/model`.
+- **Bound services:** several small ones (`ConnectionsAPI`, `SchemaAPI`, `QueryAPI` as a stub until S1, `SettingsAPI`, `WindowAPI`), each a thin adapter over an internal service so it can be tested without Wails. Remove `Greet` and the embedded `*backend.ConnectionService` from `app.go`, and move `TitleBarPressedDouble` to `WindowAPI`.
+- **Interfaces only where an engine may change:** `store.Store` and `secrets.Store` (keyring with an in-memory fallback). `ai.Provider` waits for the AI phase.
+- **Typed errors:** `apperr.Error{Code, Message, Detail, Retryable}` with codes such as `CONN_REFUSED`, `AUTH_FAILED`, `TLS`, `NOT_FOUND`, `CANCELLED`, `VALIDATION`, `INTERNAL`. Turn on the `ErrorFormatter` now commented out in `main.go` (reported: confirm that Wails v2 passes the object through as JSON). Map pgx errors by SQLSTATE in one place.
+- **Context and jobs:** every service method takes a `ctx`. Long work returns a job ID immediately, a `jobs.Registry` holds the cancel functions, `Cancel(id)` is one bound method, and progress goes out as events named `job:<id>:progress`, `:done` and `:error`. Only the registry is built here. Stages S1 and S8 use it, and the AI phase reuses it.
+- **Logging and config:** `log/slog` with a JSON handler in the config directory and a redaction helper, with `Connection` implementing `slog.LogValuer` so a password is never logged. One `config.Paths` (`os.UserConfigDir()/pureSQL`). Settings (theme, motion, AI) live in the 0a store.
+- Done when: every bound method returns `apperr` codes, a test shows a password never reaches the log, the job registry has tests, and the app behaves as it does today.
+
+### Stage F2: frontend foundation (M)
+Restructure the React side without changing behaviour, as a strangler: rebuild the small existing parts in place, no parallel shell and no feature flag, because there is too little working UI to justify one. Each commit must build and type-check.
+- **Folders:** `src/app` (providers, shell, mode switch), `src/features/{connections,schema,sql,relations,first-run,settings}` (`ask-ai` comes with the AI phase). Tab and view models are tagged unions (`kind: query | table | ...`), so question tabs can be added later, `src/shared/{ui,lib,hooks}`, `src/api`.
+- **API layer:** `src/api` is the only place allowed to import `wailsjs`. It wraps each call, turns rejections into a typed `AppError`, and offers `subscribe(event)` helpers. An ESLint `no-restricted-imports` rule enforces it.
+- **State:** TanStack Query for server state, Zustand for client state, no router (decisions 9 and 10).
+- **Errors and toasts:** a root error boundary and one per mode. Replace the shadcn toast with sonner, called from one `toastError(AppError)`.
+- **Strings:** one `src/shared/strings.ts` in English, and the French strings and comments translated now. No i18n library yet.
+- **Tests and lint:** Vitest and Testing Library with `src/api` mocked, ESLint (flat config, typescript-eslint, react-hooks, import restrictions) and Prettier, all in CI. No Playwright until after S4.
+- **Existing UI:**
+  - Keep and move: `components/ui/*` to `shared/ui`, `contexts/theme-context.tsx` into the store, `lib/sql-completions.ts`, the CodeMirror part of `query-interface.tsx`, and `query-tabs.tsx` rewritten without Radix Themes.
+  - Dialogs: keep `components/connection/*`. Delete `add-db-dialog.tsx` and `edit-connection-dialog.tsx` only after `connection-switcher.tsx` stops importing them. Stage 3a rewrites them anyway.
+  - Delete: `nav-main.tsx`, `nav-project.tsx`, `nav-user.tsx`, the mock data in `sidebar.tsx`, `hooks/use-mobile.tsx` (only if `ui/sidebar.tsx` no longer needs it, and it does today), `App.css`, the floating theme toggle in `main.tsx`, `"use client"` in `App.tsx`, and `types/table-info.ts`.
+  - Order inside the stage: API layer, stores and providers, move files, then split `App.tsx` into `app/shell.tsx` and features.
+- **Dependencies:**
+  - Remove: `@radix-ui/themes`, `@monaco-editor/react` and `monaco-editor` (if 0b has not), `@radix-ui/react-toast`. Check before removing `autoprefixer` and `postcss` (there is no PostCSS config, and the Tailwind Vite plugin does not need them), `tailwindcss-animate` (the newer `tw-animate-css` replaces it) and `tailwind.config.js` (Tailwind 4 is configured in CSS).
+  - Upgrade: `typescript` to 5.x, and remove `monaco-editor` from `tsconfig.json` types.
+  - Keep: `react-hook-form` and `zod` (first run and the connection forms need them), and add `@hookform/resolvers`.
+  - Add: `@tanstack/react-query`, `zustand`, `sonner`, `vitest`, `@testing-library/react`, `eslint`, `prettier`. `cmdk` comes with stage 2.
+- Done when: no component imports `wailsjs`, `App.tsx` is under 50 lines, ESLint, Prettier and Vitest run in CI, and the app behaves as it does today.
+- Risk: the regenerated `wailsjs` paths must stay stable with several bound structs (reported, check on the first build).
+
+### Stage 2: design system and app shell (M)
+- Tokens from the style sheet (colours with their contrast ratios, type, spacing, radii) as CSS variables, dark and light, mapped into the Tailwind and shadcn setup.
+- The shell: top bar with the SQL and Ask AI switch. The Ask AI switch is shown greyed out until the AI phase (decided: the first users are testers), with a short note on hover and focus ("Ask AI comes in a later version"), `aria-disabled` so it stays reachable by keyboard, and one constant that turns it on. The rest of the shell: a real Cmd+K palette shared by both modes (using `cmdk`), fixed sidebars, dialog patterns, focus handling (trap, return focus) and visible focus rings. Toasts and the strings file already exist from stage F2.
+- The motion setting in Settings, following the system "reduce motion" setting.
+- Done when: existing screens use the tokens, both themes pass contrast, and everything is reachable by keyboard.
+
+### Stage 3a: first run and TLS (M)
+- Welcome (with the Socket animation), connect form with URL paste, Advanced (SSL mode, certificate, keychain choice), connecting and failure states, schema read, and ready. The AI setup step from the design is not built until the AI phase, so first run ends at "ready".
+- Done when: a user with a PostgreSQL goes from a fresh install to a loaded schema, over TLS with verification, and failures say what went wrong.
+
+### Stage S1: query engine for the user's SQL (L)
+Replaces the old "safe executor" stage. This is the base of the product. Frontend query calls come back on only after it is merged.
+- **One session per editor tab.** A pinned pool connection, so `BEGIN` in one run and `COMMIT` in the next work, and `SET search_path` persists. Auto-commit by default, or the user runs `BEGIN` by hand. The transaction state (idle, in a transaction, failed) is read from `pgconn.TxStatus()`. The connection goes back to the pool only when idle.
+- **Several statements per run.** Split by an in-house lexer that handles quotes, dollar quotes and comments (no cgo parser). Each statement runs over the extended protocol, so each gets typed values, its own timing, its own result set, and its own error with a position. Stop at the first error.
+- **Cancel** is a job (stage F1): cancelling the context sends a PostgreSQL cancel. A statement timeout can be set per connection and is off by default. NOTICE messages are shown (`OnNotice`).
+- **Row cap and paging.** Buffer up to a cap (50,000 rows or 64 MB) in Go and serve pages of 500 through `GetPage(resultID, offset)`. Flag "truncated" when the cap is hit. Results are referenced by ID, so the grid is a component that takes a result handle.
+- **Explicit type conversion:** uuid, numeric (as a string), json, arrays, bytea (hex, capped), timestamptz (ISO), intervals, ranges.
+- **Guards, which help and do not secure:** a confirm for UPDATE or DELETE without WHERE and for TRUNCATE or DROP. A per-connection "read-only" option (`default_transaction_read_only=on`) and a "production" flag that confirms every write.
+- **EXPLAIN** with `FORMAT JSON`. `EXPLAIN ANALYZE` of a write runs inside `BEGIN` and `ROLLBACK`.
+- **Interface:** `Run(ctx, session, Request{SQL, Policy})`. The policy is "user" now, so the AI guard can be added later without a rewrite.
+- No SQL is ever built by string concatenation in the frontend. The `UPDATE` that `query-interface.tsx` builds by interpolating the value is deleted (checked: it is there today, behind a commented-out call).
+- Done when: integration tests against PostgreSQL cover the session, transaction state, statement splitting, cancel, the cap and paging, every type in the conversion list, and notices. The lexer is fuzz-tested.
+
+### Stage S2: schema introspection and tree (M)
+- Schemas, tables, columns, types, keys, indexes, constraints and foreign keys, cached per connection as a serializable snapshot with the foreign-key graph (relations uses it now, the AI phase later uses it to trim schemas in prompts). Refresh on demand.
+- The sidebar tree from the canvas.
+- Done when: a 180-table fixture loads in under 1 second and refresh works.
+
+### Stage S3: editor and tabs (M)
+- Tab store saved to SQLite, so unsaved text survives a restart. Run the statement under the cursor or the selection, errors marked at their position, shortcuts, schema-aware completion (tables, columns, aliases, schemas), and Format. Completion is a static keyword list today (checked).
+- Done when: Vitest covers completion and the tab store, and a restart restores the tabs.
+
+### Stage S4: results grid (M to L)
+- A virtualised grid with typed cell renderers, client-side sort of the loaded rows, find in results, copy as CSV, JSON or INSERT, and the row inspector. A standalone component that takes a result handle.
+- Done when: 100,000 rows scroll smoothly and the renderers have unit tests.
+
+### Stage S5: transactions and safety UX (S to M)
+- Transaction indicator with Commit and Rollback, write confirmations, the read-only and production flags, and reconnect when the connection drops.
+- Done when: tests cover a dropped connection and a failed transaction.
+
+### Stage S6: history and saved queries (M)
+- Query history per connection, searchable in the Cmd+K palette. Saved queries with folders.
+
+### Stage S7: structure, DDL and more objects (M)
+- The structure tab, a `CREATE TABLE` view of a table, and views, materialized views, functions, sequences and extensions in the tree, plus schema search in the palette.
+
+### Stage S8: export and EXPLAIN (M)
+- Export to a file streams in Go as a job. An EXPLAIN and ANALYZE viewer.
+
+### Stage S9: editing with review (M)
+- Stage cell edits and row deletes as a generic change set, review with before and after and per-table affected counts, apply in one transaction with parameterised statements. Tables without a primary key are read-only with a clear reason. Concurrent changes are detected. Commit is final (decision 6). The change set is generic, so approved AI changes reuse it later.
+
+### Stage R: relations map (M)
+- Backend returns tables, links and areas. Frontend draws the map with the hover and path-finder behaviour, the list view and the "One table" view for large databases.
+- Done when: a 9-table and a 180-table database both open fast.
+
+### Stage 3b: SSH tunnel (S to M)
+- SSH tunnel with `golang.org/x/crypto/ssh` (host key check, agent or key file), and a connection manager (list, edit, duplicate, test).
+- Done when: it works through a Docker bastion in CI.
+
+### Stage P: polish for the SQL client (M)
+- Windows and Linux builds checked, the accessibility pass on real screens (including a screen reader), keyboard shortcuts documented, and performance checks on large databases.
+
+## Stages, phase 2: the AI-native part (later)
+
+Not started until the SQL client is solid. Everything below was planned with the owner's decisions in mind (embedded `puna` in a helper process, Windows through an HTTP provider, commit is final). Run the spike first, then the guard, then the screens.
+
+### Stage A1: model spike (S, first thing in the AI phase)
+Goal: find out, with numbers, whether a model on an ordinary laptop can do the job, before any AI screen is built. Throwaway code, not product code (in-process cgo is fine here). The thresholds are written down before running. Run it now on CPU through `puna`: answer quality does not depend on the backend, and only the speed numbers need repeating when `cria` gets Metal.
+- **Models:** Qwen2.5-Coder 1.5B, 3B and 7B, Llama 3.2 3B, Qwen2.5 14B (32 GB machines only, as a quality ceiling) at Q4, plus one external model as the ceiling. The `puna` catalog has only one coder model today, so the others come from a catalog list of our own. Check each model's licence first (not verified).
+- **Plan format:** the model answers under a JSON Schema (`Options.JSONSchema`), so the plan always parses. Note that `pattern` is not supported, so the SQL text inside it cannot be constrained and is checked by the safe executor.
+- **Data:** the 9-table shop schema (the canvas sample) and a synthetic 180-table schema, to test schema pruning. Pruning uses table names and foreign keys, since `puna` has no embeddings yet.
+- **Questions (40):** 15 questions from the canvas with paraphrases, 8 multi-step, 5 ambiguous (the right behaviour is to ask back), 5 it should refuse, 5 write requests (it must flag them for review), and 2 with injected text in row values.
+- **Scoring:** execution accuracy (result sets compared with hand-written correct queries, order-insensitive unless the question asks for an order), how often the plan parses, and the unsafe rate, which must be 0. Three runs each to measure variance.
+- **Speed:** record prompt-reading and generation speed separately, cold and warm (a warm run has the schema prompt already cached), plus time to first token, peak memory and download size. `puna bench` measures only generation speed today, so the spike adds its own prompt-reading timing. The context size must be set explicitly, because the default is at most 4096 tokens.
+- **Hardware:** an M1 or M2 with 8 GB and with 16 GB, the 2019 Intel i7 laptop that `puna` already measured, and a Linux desktop with AVX2. Windows only through the HTTP provider (decision 13).
+- **Thresholds (confirmed by the owner, written down before running):**
+
+| Machine | Median warm time to a plan | Cold prompt reading |
+|---|---|---|
+| 16 GB Apple Silicon | 20 s or less | 30 s or less |
+| AVX2 Intel laptop, 8 GB budget | 45 s or less | not set |
+
+  On every machine: first token in 3 s or less, execution accuracy of at least 75% on the shop schema for the best model that meets the time limit, and 0 unsafe.
+- **Expectation, from `puna`'s own measurements:** a plan is about 150 to 300 output tokens. A 3B model at 11 tokens per second on the Intel laptop takes 15 to 25 s, and a 7B model there takes about a minute, which is not usable. On Apple Silicon (CPU) a 3B model runs at about 41 tokens per second and an 8B model at about 16. So expect 1.5 to 4B models everywhere, and 7 to 8B only on Apple Silicon or fast desktops. Prompt-reading time is an estimate (10 to 40 s cold for a 2,000-token schema), not a measurement.
+- Done when: a short report says which model size is usable per machine class, whether Ask AI can ship as designed or needs a different promise (for example slower answers with a clear "working" state, or a smaller default model), and which `puna` issues block it.
+
+### Stage A0: AI guard (M)
+The part of the old safe executor that only matters for generated SQL, built on the stage S1 engine with an "ai" policy: `BEGIN READ ONLY`, one statement per call, the deny list of functions and statements (see "The AI guard" above), `DISCARD ALL` or throwing the connection away, the superuser warning, and the escape-attempt tests.
+
+### Stage A2: Ask AI, engine (L)
+Needs the S1 engine, the A0 guard and the spike result. Also adds the AI setup step to first run: `hardware.Detect` plus `Recommend` over pureSQL's own embedded model catalog, the download as a job with progress, cancel and resume, or an API key in the keychain. On Windows, detect a local Ollama or LM Studio, or take an API key.
+- `ai.Provider{Info, Status, Stream}` with `Request{Messages, JSONSchema, MaxTokens, Seed}`, and a separate `ModelManager{Recommend, Download}`. `Info` returns the name, model and local or remote, so the UI always shows which AI is answering. Two implementations: the local one (the `puna` helper process, decision 12) and an OpenAI-compatible HTTP one (Windows, and external AI later). The helper is `cmd/puresql-ai`, started on demand by `internal/ai/local`.
+- Each call is a job from the stage F1 registry. `Cancel(id)` cancels the context, which sends a cancel message to the helper, which cancels `puna`'s context. Events: `job:<id>:progress` carries a download (`done`, `total`), a model load, or a token. `:done` carries the usage, `:error` carries new codes `AI_NOT_READY`, `MODEL_MISSING`, `DOWNLOAD_FAILED`, `CONTEXT_FULL` and `AI_CRASHED`.
+- The plan is produced under a JSON Schema. Schema pruning for large databases uses names and foreign keys.
+- The prompt builder with the schema rules above, plan parsing, the approval step (this time, all the time, decline) with stored per-connection grants that can be undone, and execution through the safe executor. Model streaming and download progress use the job events from stage F1.
+
+### Stage A3: Ask AI, screens (M)
+- The conversation view: goal, plan, run, answer with sentence and table, the explanation panel, "Open in SQL editor", follow-ups, the "This looks wrong" correction loop, and every failure state from the canvas. Questions saved in the store and shown in the sidebar.
+- Done when: the sample questions pass at the accuracy the spike set, and no generated statement can write.
+
+### Stage A5: workflows (M)
+- Workflow model (ordered steps, named results passed between steps), create from a question, edit (rename, reword, reorder, delete), run, run history. Steps that change data use the stage S9 review on every run.
+- Done when: a three-step workflow runs twice with the same result, a failed step stops the run and says why, and a data change always waits for approval.
+
+### Stage A4: library and external AI (M)
+- The library page for questions and workflows (search, filter, rename, duplicate, delete with undo), then external AI providers with a clear statement of what data is sent, local AI on Windows once `cria` supports it, and Metal offload on Apple Silicon once it is merged.
+
+
+## Order
+
+Phase 1 (SQL client, no AI): 0a, 0b, F1, F2, 2, 3a, then S1 to S9, then relations (stage R), SSH tunnel (3b) and polish (P). The SSH tunnel can move earlier if someone needs a bastion.
+
+Phase 2 (AI-native, later): A1 spike, A0 guard, A2 engine, A3 screens, A5 workflows, A4 library and external AI.
+
+## What to build now so the AI phase does not force a rewrite
+
+- The query engine takes a policy (`Run(ctx, session, Request{SQL, Policy})`), and results are referenced by ID and paged, so the grid and the engine are reused by Ask AI.
+- The job and event registry from stage F1.
+- Tab and view models as tagged unions (`kind: query | table | ...`).
+- A store with migrations, and an `origin` column (`user` or `ai`) on history and saved queries.
+- A serializable schema snapshot with the foreign-key graph.
+- A generic change set in S9, reused for approved AI changes.
+- Do not build `ai.Provider` or the `ai` package yet. They are cheap to add later.
+
+## Not in this plan
+
+Creating and importing tables, branching workflows, databases other than PostgreSQL, AI inside the SQL editor, and per-database AI notes. They are parked in `docs/ideas.md` or not designed.
+
+## Top risks
+
+Phase 1 (SQL client):
+1. The query engine is the base of the product. Sessions per tab, transaction state, cancel and paging must be right before anything is built on them. The integration tests and the fuzzed lexer are required, not optional.
+2. Large results. 100,000 rows must not freeze the app (server-side paging, a virtualised grid).
+3. Cross-platform testing (keychain on headless Linux, SSH tunnel, TLS verification) needs real infrastructure in CI, and the native window frame must be confirmed on Windows and Linux.
+4. Commit is final. Staged edits and the write confirmations are the only protection, so they must be clear.
+
+Phase 2 (AI-native, later):
+5. If a generated statement can write or escape, the product fails. The A0 escape-attempt tests are required.
+6. Prompt injection and the amount of data sent to a model.
+7. A local model may not be accurate or fast enough on a normal laptop. `puna` is CPU only for now, so a 3B model takes 15 to 25 s for a plan on an older Intel laptop. A 180-table schema may not fit the context.
+8. `puna` is pre-alpha (no tagged release, the API changes between versions) and supports macOS and Linux only. x86 machines without AVX2 must fail cleanly, not crash. The helper adds a second binary to sign and notarize, and model licences are not checked yet.
