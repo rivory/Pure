@@ -152,7 +152,14 @@ jobs:
         run: npm run build
         working-directory: frontend
 
-      # No gofmt check here: CRLF checkouts make gofmt flag every file.
+      - name: Check Go formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt on:"
+            echo "$unformatted"
+            exit 1
+          fi
 
       - name: Check go.mod and go.sum are tidy
         run: go mod tidy -diff
