@@ -35,7 +35,7 @@ func version(t *testing.T, db *sql.DB) int {
 func TestMigrateFreshDatabase(t *testing.T) {
 	s := openTemp(t)
 
-	if got, want := version(t, s.db), len(migrations); got != want {
+	if got, want := version(t, s.db), len(migrationSteps); got != want {
 		t.Fatalf("user_version = %d, want %d", got, want)
 	}
 
@@ -85,7 +85,7 @@ func TestOpenTwiceIsNoop(t *testing.T) {
 	}
 	defer s.Close()
 
-	if got, want := version(t, s.db), len(migrations); got != want {
+	if got, want := version(t, s.db), len(migrationSteps); got != want {
 		t.Fatalf("user_version = %d, want %d", got, want)
 	}
 	conns, err := s.ListConnections(ctx)

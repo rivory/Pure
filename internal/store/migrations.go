@@ -3,76 +3,20 @@ package store
 import (
 	"context"
 	"database/sql"
-	"embed"
 	"errors"
 	"fmt"
-	"io/fs"
-	"regexp"
-	"strconv"
-	"strings"
+
+	"pureSQL/internal/migrations"
 )
 
 // ErrSchemaTooNew is returned by Open when the database was written by a newer
 // version of the application than this binary.
 var ErrSchemaTooNew = errors.New("database schema is newer than this version of pureSQL supports")
 
-//go:embed migrations/*.sql
-var migrationFiles embed.FS
-
-// migrations are applied in order. They live in the migrations folder as
-// NNNN_name.sql, numbered from 0001 without gaps. The schema version of a
-// database is the number of migrations applied to it, stored in PRAGMA
-// user_version. Never edit or renumber a file that has shipped: add the next
-// one. Each file runs in one transaction, so it can hold several statements.
-var migrations = mustLoadMigrations(migrationFiles)
-
-var migrationName = regexp.MustCompile(`^(\d{4})_[a-z0-9_]+\.sql$`)
-
-func mustLoadMigrations(fsys fs.FS) []string {
-	steps, err := loadMigrations(fsys)
-	if err != nil {
-		panic(err)
-	}
-	return steps
-}
-
-// loadMigrations reads the *.sql files of the migrations folder in fsys, in
-// numeric order, and checks that they are numbered 0001, 0002, ... with no gap
-// or duplicate.
-func loadMigrations(fsys fs.FS) ([]string, error) {
-	entries, err := fs.ReadDir(fsys, "migrations")
-	if err != nil {
-		return nil, fmt.Errorf("read migrations: %w", err)
-	}
-
-	var steps []string
-	for _, e := range entries { // ReadDir sorts by file name, which is numeric order
-		if e.IsDir() {
-			continue
-		}
-		m := migrationName.FindStringSubmatch(e.Name())
-		if m == nil {
-			return nil, fmt.Errorf("migration %q: name must look like 0001_name.sql", e.Name())
-		}
-		n, _ := strconv.Atoi(m[1])
-		if n != len(steps)+1 {
-			return nil, fmt.Errorf("migration %q: expected number %04d (numbers must start at 0001 and have no gap or duplicate)", e.Name(), len(steps)+1)
-		}
-		body, err := fs.ReadFile(fsys, "migrations/"+e.Name())
-		if err != nil {
-			return nil, fmt.Errorf("read migration %q: %w", e.Name(), err)
-		}
-		if strings.TrimSpace(string(body)) == "" {
-			return nil, fmt.Errorf("migration %q is empty", e.Name())
-		}
-		steps = append(steps, string(body))
-	}
-	if len(steps) == 0 {
-		return nil, errors.New("no migrations found")
-	}
-
-	return steps, nil
-}
+// migrationSteps are the SQL migrations, applied in order. The schema version of
+// a database is the number of migrations applied to it, stored in PRAGMA
+// user_version. They live in package migrations.
+var migrationSteps = migrations.Steps()
 
 // migrate brings db up to the latest version of steps. Each step runs in its
 // own transaction together with the version bump, so a failed step leaves the
