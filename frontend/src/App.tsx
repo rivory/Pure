@@ -1,5 +1,3 @@
-"use client"
-
 import { useState, useEffect, useCallback } from "react"
 import { model } from "../wailsjs/go/models"
 import { ListConnections, GetTableInfo, SetActiveConnection, TitleBarPressedDouble } from "../wailsjs/go/main/App"

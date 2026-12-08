@@ -1,4 +1,3 @@
-"use client"
 import * as React from "react"
 import { ChevronsUpDown, Plus, Database, Settings2, Edit3 } from "lucide-react"
 import {
