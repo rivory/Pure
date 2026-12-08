@@ -109,7 +109,7 @@ export function EditConnectionDialog({
         } catch (err) {
             let errorMessage = "There was a problem with your request.";
             if (err instanceof z.ZodError) {
-                errorMessage = err.errors.map(e => `${e.path}: ${e.message}`).join(", ");
+                errorMessage = err.issues.map(e => `${e.path}: ${e.message}`).join(", ");
             }
 
             toast({
