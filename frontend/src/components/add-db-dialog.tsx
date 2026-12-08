@@ -15,6 +15,7 @@ import { z } from "zod"
 // import { zodResolver } from "@hookform/resolvers/zod"
 // import { useForm } from "react-hook-form"
 import { AddConnection } from "../../wailsjs/go/main/App";
+import { model } from "../../wailsjs/go/models";
 import { useState, type JSX } from 'react';
 import { useToast } from "@/hooks/use-toast"
 
@@ -54,7 +55,12 @@ export function AddDBDialog({
         try {
             const validatedForm = validateSchema.parse(data);
 
-            AddConnection(validatedForm.name, validatedForm.username, validatedForm.password, validatedForm.host, validatedForm.port).then(() => {
+            AddConnection(model.Connection.createFrom({
+                name: validatedForm.name,
+                username: validatedForm.username,
+                host: validatedForm.host,
+                port: validatedForm.port,
+            }), validatedForm.password).then(() => {
                 setOpen(false);
                 refreshDB()
             }).catch(err => {

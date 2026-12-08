@@ -24,7 +24,9 @@ type Connection struct {
 	Host     string         `json:"host"`
 	Port     int            `json:"port"`
 	Username string         `json:"username"`
-	Password string         `json:"password"`
+	// Password is never sent to or received from the frontend. It is filled
+	// from the secrets store just before a DSN is built.
+	Password string `json:"-"`
 }
 
 // GetDSN returns the connection URL, without a database name. Credentials are
