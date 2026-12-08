@@ -15,4 +15,7 @@ func TestIn(t *testing.T) {
 	if want := filepath.Join(dir, "pureSQL.db"); p.DB != want {
 		t.Errorf("DB = %q, want %q", p.DB, want)
 	}
+	if want := filepath.Join(dir, "pureSQL.log"); p.Log != want {
+		t.Errorf("Log = %q, want %q", p.Log, want)
+	}
 }

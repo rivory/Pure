@@ -15,6 +15,8 @@ type Paths struct {
 	Dir string
 	// DB is the SQLite database.
 	DB string
+	// Log is the application log, JSON lines.
+	Log string
 }
 
 // In returns the paths inside dir. It touches neither the home directory nor
@@ -23,6 +25,7 @@ func In(dir string) Paths {
 	return Paths{
 		Dir: dir,
 		DB:  filepath.Join(dir, "pureSQL.db"),
+		Log: filepath.Join(dir, "pureSQL.log"),
 	}
 }
 
