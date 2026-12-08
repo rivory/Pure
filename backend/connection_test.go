@@ -3,13 +3,17 @@ package backend
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"pureSQL/backend/model"
+	"pureSQL/internal/secrets"
+	"pureSQL/internal/store"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -39,11 +43,44 @@ func testServer(t *testing.T) model.Connection {
 	}
 }
 
-func testService(t *testing.T) *ConnectionService {
+// newService returns a service on a temporary store and an in-memory secrets
+// store.
+func newService(t *testing.T) (*ConnectionService, secrets.Store) {
 	t.Helper()
-	svc := NewConnectionService()
-	svc.ctx = context.Background()
-	return svc
+	st, err := store.Open(filepath.Join(t.TempDir(), "x.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+
+	sec := secrets.NewMemory()
+	return NewConnectionService(st, sec), sec
+}
+
+// testService returns a service holding server as a saved connection, along
+// with that connection as the frontend sees it (no password).
+func testService(t *testing.T, server model.Connection) (*ConnectionService, model.Connection) {
+	t.Helper()
+	svc, _ := newService(t)
+	return svc, save(t, svc, server)
+}
+
+// save adds the connection to the service's storage the way AddConnection
+// does, but without testing it, and returns it as the frontend sees it.
+func save(t *testing.T, svc *ConnectionService, conn model.Connection) model.Connection {
+	t.Helper()
+	conn.Uuid = uuid.New()
+	if conn.Type == "" {
+		conn.Type = model.Postgres
+	}
+	if err := svc.secrets.Set(conn.Uuid.String(), conn.Password); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.store.SaveConnection(context.Background(), toStore(conn)); err != nil {
+		t.Fatal(err)
+	}
+	conn.Password = ""
+	return conn
 }
 
 // admin runs a statement on a separate connection, outside the service.
@@ -63,8 +100,8 @@ func admin(t *testing.T, server model.Connection, sql string) {
 // Stands in for a server restart, an idle timeout or a laptop waking from sleep.
 func TestRecoversAfterServerDropsConnections(t *testing.T) {
 	server := testServer(t)
-	svc := testService(t)
-	if err := svc.SetActiveConnection(server); err != nil {
+	svc, saved := testService(t, server)
+	if err := svc.SetActiveConnection(saved); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.ListDatabase(); err != nil {
@@ -85,14 +122,14 @@ func TestRecoversAfterServerDropsConnections(t *testing.T) {
 
 func TestFailedSwitchKeepsPreviousConnection(t *testing.T) {
 	server := testServer(t)
-	svc := testService(t)
-	if err := svc.SetActiveConnection(server); err != nil {
+	svc, saved := testService(t, server)
+	if err := svc.SetActiveConnection(saved); err != nil {
 		t.Fatal(err)
 	}
 
 	broken := server
 	broken.Password = "wrong-password"
-	if err := svc.SetActiveConnection(broken); err == nil {
+	if err := svc.SetActiveConnection(save(t, svc, broken)); err == nil {
 		t.Fatal("switching with a wrong password succeeded")
 	}
 
@@ -104,8 +141,8 @@ func TestFailedSwitchKeepsPreviousConnection(t *testing.T) {
 // A switch must not fail requests that started on the previous connection.
 func TestSwitchingDuringRequests(t *testing.T) {
 	server := testServer(t)
-	svc := testService(t)
-	if err := svc.SetActiveConnection(server); err != nil {
+	svc, saved := testService(t, server)
+	if err := svc.SetActiveConnection(saved); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { Close(svc) })
@@ -130,7 +167,7 @@ func TestSwitchingDuringRequests(t *testing.T) {
 		}()
 	}
 	for range 20 {
-		if err := svc.SetActiveConnection(server); err != nil {
+		if err := svc.SetActiveConnection(saved); err != nil {
 			t.Errorf("SetActiveConnection: %v", err)
 			break
 		}
@@ -141,8 +178,8 @@ func TestSwitchingDuringRequests(t *testing.T) {
 
 func TestClose(t *testing.T) {
 	server := testServer(t)
-	svc := testService(t)
-	if err := svc.SetActiveConnection(server); err != nil {
+	svc, saved := testService(t, server)
+	if err := svc.SetActiveConnection(saved); err != nil {
 		t.Fatal(err)
 	}
 

@@ -2,15 +2,24 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log"
 	"pureSQL/backend"
+	"pureSQL/internal/config"
+	"pureSQL/internal/secrets"
+	"pureSQL/internal/store"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
+// appName is the service name for the keychain entries.
+const appName = "pureSQL"
+
 // App struct
 type App struct {
-	ctx context.Context
+	ctx   context.Context
+	store *store.Store
 	*backend.ConnectionService
 }
 
@@ -18,7 +27,7 @@ type App struct {
 func NewApp() *App {
 	return &App{
 		ctx:               nil,
-		ConnectionService: backend.NewConnectionService(),
+		ConnectionService: backend.NewUnavailable(errors.New("the application has not started")),
 	}
 }
 
@@ -26,11 +35,41 @@ func NewApp() *App {
 // so we can call the runtime methods
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	a.ConnectionService.Startup(ctx)
+
+	svc, st, err := openConnectionService()
+	if err != nil {
+		// The window still opens, and every connection call reports the cause.
+		log.Printf("startup: %v", err)
+		a.ConnectionService = backend.NewUnavailable(err)
+		return
+	}
+
+	backend.Start(svc, ctx)
+	a.store = st
+	a.ConnectionService = svc
+}
+
+// openConnectionService opens the local storage and builds the service on it.
+func openConnectionService() (*backend.ConnectionService, *store.Store, error) {
+	paths, err := config.Default()
+	if err != nil {
+		return nil, nil, err
+	}
+	st, err := store.Open(paths.DB)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open %s: %w", paths.DB, err)
+	}
+
+	return backend.NewConnectionService(st, secrets.Detect(appName)), st, nil
 }
 
 func (a *App) shutdown(ctx context.Context) {
 	backend.Close(a.ConnectionService)
+	if a.store != nil {
+		if err := a.store.Close(); err != nil {
+			log.Printf("shutdown: close store: %v", err)
+		}
+	}
 }
 
 // Greet returns a greeting for the given name

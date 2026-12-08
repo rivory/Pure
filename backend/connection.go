@@ -2,12 +2,11 @@ package backend
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"pureSQL/backend/model"
+	"pureSQL/internal/secrets"
+	"pureSQL/internal/store"
 	"sync"
 	"time"
 
@@ -17,16 +16,32 @@ import (
 )
 
 const (
-	FILE_STORAGE_PATH = "./connection.json"
-
 	connectTimeout = 10 * time.Second
 	queryTimeout   = 30 * time.Second
 	closeTimeout   = 2 * time.Second
 )
 
+// Errors the frontend can recognise by message.
+var (
+	// ErrPasswordRequired is returned when a connection has no stored password,
+	// for example after a restart on a system without a keyring.
+	ErrPasswordRequired = errors.New("password required: edit the connection and enter it again")
+	// ErrConnectionNotFound is returned for an unknown connection UUID.
+	ErrConnectionNotFound = errors.New("connection not found")
+	// ErrUnavailable is returned by every storage backed method when the
+	// application could not open its local storage at startup.
+	ErrUnavailable = errors.New("pureSQL could not open its local storage")
+)
+
 type ConnectionService struct {
-	ctx         context.Context
-	Connections []model.Connection
+	ctx     context.Context
+	store   *store.Store
+	secrets secrets.Store
+	// startErr is set when the service could not be created, see NewUnavailable.
+	startErr error
+	// testConn checks that a server accepts the connection. A field so tests
+	// do not need a PostgreSQL server.
+	testConn func(context.Context, model.Connection) error
 
 	// Wails calls bound methods concurrently.
 	mu     sync.RWMutex // guards active
@@ -47,13 +62,36 @@ func (a *activeConnection) retire() {
 	a.Pool.Close()
 }
 
-func NewConnectionService() *ConnectionService {
-	return &ConnectionService{}
+// NewConnectionService returns a service that keeps connection details in st
+// and passwords in sec. The caller owns both and closes them after Close.
+func NewConnectionService(st *store.Store, sec secrets.Store) *ConnectionService {
+	return &ConnectionService{
+		ctx:      context.Background(),
+		store:    st,
+		secrets:  sec,
+		testConn: TestConnection,
+	}
 }
 
-func (c *ConnectionService) Startup(ctx context.Context) {
+// NewUnavailable returns a service whose storage backed methods all fail with
+// ErrUnavailable wrapping cause. It lets the application start, and tell the
+// user what is wrong, when the local storage cannot be opened.
+func NewUnavailable(cause error) *ConnectionService {
+	return &ConnectionService{ctx: context.Background(), startErr: cause}
+}
+
+// Start gives the service the application context, which cancels its requests
+// on shutdown. It is a function rather than a method so that Wails does not
+// expose it to the frontend.
+func Start(c *ConnectionService, ctx context.Context) {
 	c.ctx = ctx
-	c.read()
+}
+
+func (c *ConnectionService) ready() error {
+	if c.startErr != nil {
+		return fmt.Errorf("%w: %w", ErrUnavailable, c.startErr)
+	}
+	return nil
 }
 
 func TestConnection(ctx context.Context, conn model.Connection) error {
@@ -69,103 +107,180 @@ func TestConnection(ctx context.Context, conn model.Connection) error {
 	return nil
 }
 
-func (c *ConnectionService) ListConnections() []model.Connection {
-	return c.Connections
+// toModel converts a stored connection. It never has a password.
+func toModel(sc store.Connection, position int) (model.Connection, error) {
+	id, err := uuid.Parse(sc.ID)
+	if err != nil {
+		return model.Connection{}, fmt.Errorf("stored connection %q has an invalid id: %w", sc.ID, err)
+	}
+
+	return model.Connection{
+		ID:       position,
+		Uuid:     id,
+		Name:     sc.Name,
+		Type:     model.ConnectionType(sc.Type),
+		Host:     sc.Host,
+		Port:     sc.Port,
+		Username: sc.Username,
+	}, nil
 }
 
-func (c *ConnectionService) AddConnection(name, username, password, host string, port int) error {
-	id := 1
-	if len(c.Connections) > 0 {
-		id = len(c.Connections) + 1
+func toStore(conn model.Connection) store.Connection {
+	return store.Connection{
+		ID:       conn.Uuid.String(),
+		Name:     conn.Name,
+		Type:     string(conn.Type),
+		Host:     conn.Host,
+		Port:     conn.Port,
+		Username: conn.Username,
 	}
-
-	conn := model.Connection{
-		ID:       id,
-		Uuid:     uuid.New(),
-		Name:     name,
-		Type:     model.Postgres,
-		Host:     host,
-		Port:     port,
-		Username: username,
-		Password: password,
-	}
-	err := TestConnection(c.ctx, conn)
-	if err != nil {
-		return err
-	}
-
-	c.Connections = append(c.Connections, conn)
-	c.save()
-
-	return nil
 }
 
-func (c *ConnectionService) UpdateConnection(conn model.Connection) error {
-	// First test if the connection is valid
-	err := TestConnection(c.ctx, conn)
+// find returns the stored connection with the given UUID and its 1-based
+// position in the list.
+func (c *ConnectionService) find(id string) (store.Connection, int, error) {
+	stored, err := c.store.ListConnections(c.ctx)
 	if err != nil {
-		return err
+		return store.Connection{}, 0, err
 	}
-
-	// Find and update the connection in the list
-	found := false
-	for i, existingConn := range c.Connections {
-		if existingConn.Uuid == conn.Uuid {
-			c.Connections[i] = conn
-			found = true
-			break
+	for i, sc := range stored {
+		if sc.ID == id {
+			return sc, i + 1, nil
 		}
 	}
 
-	if !found {
-		return fmt.Errorf("connection with UUID %s not found", conn.Uuid)
-	}
-
-	// Save the updated connections
-	c.save()
-
-	return nil
+	return store.Connection{}, 0, fmt.Errorf("%w: %s", ErrConnectionNotFound, id)
 }
 
-func (c *ConnectionService) read() error {
-	fd, err := os.Open(FILE_STORAGE_PATH)
+// password returns the stored password, or ErrPasswordRequired.
+func (c *ConnectionService) password(id string) (string, error) {
+	pw, err := c.secrets.Get(id)
+	if errors.Is(err, secrets.ErrNotFound) {
+		return "", ErrPasswordRequired
+	}
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
+		return "", fmt.Errorf("read password: %w", err)
+	}
+
+	return pw, nil
+}
+
+// connectionWithPassword returns the saved connection with its password
+// filled in, ready for GetDSN. The result must not be sent to the frontend.
+func (c *ConnectionService) connectionWithPassword(id string) (model.Connection, error) {
+	if err := c.ready(); err != nil {
+		return model.Connection{}, err
+	}
+
+	sc, position, err := c.find(id)
+	if err != nil {
+		return model.Connection{}, err
+	}
+	conn, err := toModel(sc, position)
+	if err != nil {
+		return model.Connection{}, err
+	}
+	conn.Password, err = c.password(id)
+	if err != nil {
+		return model.Connection{}, err
+	}
+
+	return conn, nil
+}
+
+// ListConnections returns the saved connections in the order they were added.
+// It never includes passwords.
+func (c *ConnectionService) ListConnections() ([]model.Connection, error) {
+	if err := c.ready(); err != nil {
+		return nil, err
+	}
+
+	stored, err := c.store.ListConnections(c.ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	conns := make([]model.Connection, 0, len(stored))
+	for i, sc := range stored {
+		conn, err := toModel(sc, i+1)
+		if err != nil {
+			return nil, err
 		}
+		conns = append(conns, conn)
+	}
+
+	return conns, nil
+}
+
+// AddConnection checks that the server accepts the connection, then saves it.
+// The password goes to the secrets store only. The UUID is always generated
+// here, whatever the frontend sends.
+func (c *ConnectionService) AddConnection(conn model.Connection, password string) error {
+	if err := c.ready(); err != nil {
 		return err
 	}
 
-	b, err := io.ReadAll(fd)
-	if err != nil {
+	conn.Uuid = uuid.New()
+	conn.Type = model.Postgres
+	conn.Password = password
+	if err := c.testConn(c.ctx, conn); err != nil {
 		return err
 	}
 
-	var conns []model.Connection
-	err = json.Unmarshal(b, &conns)
-	if err != nil {
+	id := conn.Uuid.String()
+	if err := c.secrets.Set(id, password); err != nil {
+		return fmt.Errorf("store password: %w", err)
+	}
+	if err := c.store.SaveConnection(c.ctx, toStore(conn)); err != nil {
+		_ = c.secrets.Delete(id) // do not leave an orphaned secret
 		return err
 	}
-
-	c.Connections = conns
 
 	return nil
 }
 
-func (c *ConnectionService) save() error {
-	fd, err := os.Create(FILE_STORAGE_PATH)
-	if err != nil {
+// UpdateConnection checks that the server accepts the new settings, then saves
+// them. An empty password keeps the stored one.
+func (c *ConnectionService) UpdateConnection(conn model.Connection, password string) error {
+	if err := c.ready(); err != nil {
 		return err
 	}
 
-	j, err := json.Marshal(c.Connections)
+	id := conn.Uuid.String()
+	existing, _, err := c.find(id)
 	if err != nil {
 		return err
 	}
+	conn.Type = model.ConnectionType(existing.Type)
 
-	_, err = fd.Write(j)
-	if err != nil {
+	// Without a stored secret (no keyring), an empty password is tried as is:
+	// a server that wants one rejects it and the user is asked to enter it.
+	missing := false
+	if password == "" {
+		pw, err := c.secrets.Get(id)
+		switch {
+		case errors.Is(err, secrets.ErrNotFound):
+			missing = true
+		case err != nil:
+			return fmt.Errorf("read password: %w", err)
+		}
+		password = pw
+	} else {
+		missing = true // write the new one below
+	}
+
+	conn.Password = password
+	if err := c.testConn(c.ctx, conn); err != nil {
 		return err
+	}
+
+	if err := c.store.SaveConnection(c.ctx, toStore(conn)); err != nil {
+		return err
+	}
+	if missing {
+		if err := c.secrets.Set(id, password); err != nil {
+			return fmt.Errorf("store password: %w", err)
+		}
 	}
 
 	return nil
@@ -276,16 +391,9 @@ type QueryResult struct {
 }
 
 func (c *ConnectionService) Query(connUUID string, query string) (*QueryResult, error) {
-	// Find the connection
-	var conn model.Connection
-	for _, c := range c.Connections {
-		if c.Uuid.String() == connUUID {
-			conn = c
-			break
-		}
-	}
-	if conn.Uuid.String() == "" {
-		return nil, fmt.Errorf("connection not found")
+	conn, err := c.connectionWithPassword(connUUID)
+	if err != nil {
+		return nil, err
 	}
 
 	// Connect to database
@@ -326,16 +434,9 @@ func (c *ConnectionService) Query(connUUID string, query string) (*QueryResult, 
 }
 
 func (c *ConnectionService) ListTables(connUUID string) ([]string, error) {
-	// Find the connection
-	var conn model.Connection
-	for _, c := range c.Connections {
-		if c.Uuid.String() == connUUID {
-			conn = c
-			break
-		}
-	}
-	if conn.Uuid.String() == "" {
-		return nil, fmt.Errorf("connection not found")
+	conn, err := c.connectionWithPassword(connUUID)
+	if err != nil {
+		return nil, err
 	}
 
 	// Connect to database
@@ -374,16 +475,9 @@ type TableInfo struct {
 }
 
 func (c *ConnectionService) GetTableInfo(connUUID string) ([]TableInfo, error) {
-	// Find the connection
-	var conn model.Connection
-	for _, c := range c.Connections {
-		if c.Uuid.String() == connUUID {
-			conn = c
-			break
-		}
-	}
-	if conn.Uuid.String() == "" {
-		return nil, fmt.Errorf("connection not found")
+	conn, err := c.connectionWithPassword(connUUID)
+	if err != nil {
+		return nil, err
 	}
 	// Connect to database
 	db, err := pgx.Connect(c.ctx, conn.GetDSN())
@@ -426,8 +520,23 @@ func (c *ConnectionService) GetTableInfo(connUUID string) ([]TableInfo, error) {
 }
 
 // SetActiveConnection replaces the active connection pool. If the new server
-// cannot be reached, the previous pool stays active.
+// cannot be reached, the previous pool stays active. Only the UUID of conn is
+// used: the saved settings and the password come from the local storage, so a
+// stored password cannot be sent to a server the user did not save. It returns
+// ErrPasswordRequired when no password is stored.
 func (c *ConnectionService) SetActiveConnection(conn model.Connection) error {
+	id := conn.Uuid.String()
+	if err := c.ready(); err != nil {
+		return err
+	}
+	if _, err := c.password(id); err != nil {
+		return err // before looking further, so nothing tries to connect
+	}
+	conn, err := c.connectionWithPassword(id)
+	if err != nil {
+		return err
+	}
+
 	c.switchMu.Lock()
 	defer c.switchMu.Unlock()
 
