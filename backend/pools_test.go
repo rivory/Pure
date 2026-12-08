@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"pureSQL/backend/model"
+	"pureSQL/internal/model"
 
 	"github.com/jackc/pgx/v5"
 )

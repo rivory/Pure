@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"pureSQL/backend/model"
+	"pureSQL/internal/model"
 	"pureSQL/internal/secrets"
 	"pureSQL/internal/store"
 	"sync"

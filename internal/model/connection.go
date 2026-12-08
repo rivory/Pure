@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"log/slog"
 	"net"
 	"net/url"
 	"strconv"
@@ -47,6 +48,21 @@ type Connection struct {
 	// Password is never sent to or received from the frontend. It is filled
 	// from the secrets store just before a DSN is built.
 	Password string `json:"-"`
+}
+
+// LogValue makes a Connection safe to log: it lists the settings that help to
+// diagnose a problem and leaves the password out, so passing a Connection (or a
+// pointer to one) to slog never writes the secret.
+func (c Connection) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("uuid", c.Uuid.String()),
+		slog.String("name", c.Name),
+		slog.String("host", c.Host),
+		slog.Int("port", c.Port),
+		slog.String("username", c.Username),
+		slog.String("database", c.Database),
+		slog.String("sslMode", c.SSLMode),
+	)
 }
 
 // EffectiveDatabase returns the database to connect to: name, or DefaultDatabase

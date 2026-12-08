@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"pureSQL/backend/model"
+	"pureSQL/internal/model"
 	"pureSQL/internal/secrets"
 	"pureSQL/internal/store"
 

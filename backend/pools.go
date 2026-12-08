@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"pureSQL/backend/model"
+	"pureSQL/internal/model"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
