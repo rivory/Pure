@@ -15,18 +15,14 @@ type Paths struct {
 	Dir string
 	// DB is the SQLite database.
 	DB string
-	// LegacyBackup is where the legacy connection.json is copied while it is
-	// being imported.
-	LegacyBackup string
 }
 
 // In returns the paths inside dir. It touches neither the home directory nor
 // the file system, which makes it suitable for tests.
 func In(dir string) Paths {
 	return Paths{
-		Dir:          dir,
-		DB:           filepath.Join(dir, "pureSQL.db"),
-		LegacyBackup: filepath.Join(dir, "connection.json.bak"),
+		Dir: dir,
+		DB:  filepath.Join(dir, "pureSQL.db"),
 	}
 }
 

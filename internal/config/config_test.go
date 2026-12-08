@@ -15,7 +15,4 @@ func TestIn(t *testing.T) {
 	if want := filepath.Join(dir, "pureSQL.db"); p.DB != want {
 		t.Errorf("DB = %q, want %q", p.DB, want)
 	}
-	if want := filepath.Join(dir, "connection.json.bak"); p.LegacyBackup != want {
-		t.Errorf("LegacyBackup = %q, want %q", p.LegacyBackup, want)
-	}
 }
