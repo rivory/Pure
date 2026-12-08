@@ -1,0 +1,469 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"pureSQL/internal/apperr"
+	"pureSQL/internal/config"
+	"pureSQL/internal/jobs"
+	"pureSQL/internal/model"
+	"pureSQL/internal/query"
+	"pureSQL/internal/schema"
+	"pureSQL/internal/secrets"
+
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// fakes returns what a service gives: values on success, err otherwise.
+
+type fakeConns struct {
+	err error
+	ctx context.Context // the context of the last call
+}
+
+func (f *fakeConns) List(ctx context.Context) ([]model.Connection, error) {
+	f.ctx = ctx
+	return []model.Connection{{Name: "a"}}, f.err
+}
+func (f *fakeConns) Add(ctx context.Context, _ model.Connection, _ string) error {
+	f.ctx = ctx
+	return f.err
+}
+func (f *fakeConns) Update(ctx context.Context, _ model.Connection, _ string) error {
+	f.ctx = ctx
+	return f.err
+}
+func (f *fakeConns) SetActive(ctx context.Context, _ model.Connection) error {
+	f.ctx = ctx
+	return f.err
+}
+
+type fakeSchema struct{ err error }
+
+func (f fakeSchema) Databases(context.Context) ([]model.Database, error) {
+	return []model.Database{{Name: "d"}}, f.err
+}
+func (f fakeSchema) TablesFor(context.Context, string) ([]string, error) {
+	return []string{"t"}, f.err
+}
+func (f fakeSchema) Tables(context.Context, string) ([]string, error) { return []string{"t"}, f.err }
+func (f fakeSchema) TableInfo(context.Context, string) ([]schema.TableInfo, error) {
+	return []schema.TableInfo{{Name: "t"}}, f.err
+}
+
+type fakeQuery struct{ err error }
+
+func (f fakeQuery) Query(context.Context, string, string) (*query.QueryResult, error) {
+	return &query.QueryResult{Columns: []string{"c"}}, f.err
+}
+
+func base() context.Context { return context.Background() }
+
+func pgErr(code string) error {
+	return fmt.Errorf("list: %w", &pgconn.PgError{Code: code, Message: "server said " + code})
+}
+
+// failures are what the services return, and the code the frontend must see.
+var failures = []struct {
+	name string
+	err  error
+	code string
+}{
+	{"wrong password", pgErr("28P01"), apperr.CodeAuthFailed},
+	{"no stored password", model.ErrPasswordRequired, apperr.CodeAuthFailed},
+	{"refused", pgErr("08006"), apperr.CodeConnRefused},
+	{"unknown database", pgErr("3D000"), apperr.CodeNotFound},
+	{"unknown connection", model.ErrConnectionNotFound, apperr.CodeNotFound},
+	{"cancelled", context.Canceled, apperr.CodeCancelled},
+	{"validation", &model.ValidationError{Msg: "bad"}, apperr.CodeValidation},
+	{"unavailable", fmt.Errorf("%w: %w", model.ErrUnavailable, errors.New("disk")), apperr.CodeInternal},
+	{"other", errors.New("boom"), apperr.CodeInternal},
+}
+
+// calls runs every bound method that can fail, with a service that fails with
+// err, and returns the errors by method name.
+func calls(err error) map[string]error {
+	conns := &ConnectionsAPI{base: base, svc: func() connectionService { return &fakeConns{err: err} }}
+	sch := &SchemaAPI{base: base, svc: func() schemaService { return fakeSchema{err} }}
+	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{err} }, jobs: jobs.New(nil)}
+
+	out := map[string]error{}
+	_, out["ListConnections"] = conns.ListConnections()
+	out["AddConnection"] = conns.AddConnection(model.Connection{}, "")
+	out["UpdateConnection"] = conns.UpdateConnection(model.Connection{}, "")
+	out["SetActiveConnection"] = conns.SetActiveConnection(model.Connection{})
+	_, out["ListDatabase"] = sch.ListDatabase()
+	_, out["ListTableForDatabase"] = sch.ListTableForDatabase("")
+	_, out["ListTables"] = sch.ListTables("x")
+	_, out["GetTableInfo"] = sch.GetTableInfo("x")
+	_, out["Query"] = q.Query("x", "SELECT 1")
+
+	return out
+}
+
+func TestEveryMethodReturnsAppErrors(t *testing.T) {
+	for _, f := range failures {
+		t.Run(f.name, func(t *testing.T) {
+			for method, err := range calls(f.err) {
+				var ae *apperr.Error
+				if !errors.As(err, &ae) {
+					t.Errorf("%s: err = %#v, want an *apperr.Error", method, err)
+					continue
+				}
+				if ae.Code != f.code {
+					t.Errorf("%s: code = %s, want %s", method, ae.Code, f.code)
+				}
+				// The text of today's toasts does not change.
+				if ae.Message != f.err.Error() {
+					t.Errorf("%s: message = %q, want %q", method, ae.Message, f.err.Error())
+				}
+			}
+		})
+	}
+}
+
+func TestSuccessReturnsNoError(t *testing.T) {
+	for method, err := range calls(nil) {
+		// A nil *apperr.Error inside an error would not equal nil.
+		if err != nil {
+			t.Errorf("%s: err = %#v, want nil", method, err)
+		}
+	}
+
+	conns := &ConnectionsAPI{base: base, svc: func() connectionService { return &fakeConns{} }}
+	got, err := conns.ListConnections()
+	if err != nil || len(got) != 1 || got[0].Name != "a" {
+		t.Errorf("ListConnections = %v, %v", got, err)
+	}
+	sch := &SchemaAPI{base: base, svc: func() schemaService { return fakeSchema{} }}
+	if dbs, err := sch.ListDatabase(); err != nil || len(dbs) != 1 {
+		t.Errorf("ListDatabase = %v, %v", dbs, err)
+	}
+	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, jobs: jobs.New(nil)}
+	if res, err := q.Query("x", "SELECT 1"); err != nil || res.Columns[0] != "c" {
+		t.Errorf("Query = %v, %v", res, err)
+	}
+}
+
+func TestErrorFormatterShowsTheSameMessage(t *testing.T) {
+	// What the frontend toast shows today is err.Error() of the service.
+	for _, f := range failures {
+		for method, err := range calls(f.err) {
+			if got := apperr.Format(err); got != f.err.Error() {
+				t.Errorf("%s/%s: formatted %q, want %q", f.name, method, got, f.err.Error())
+			}
+		}
+	}
+}
+
+func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
+	methods := func(v any) []string {
+		var names []string
+		typ := reflect.TypeOf(v)
+		for i := range typ.NumMethod() {
+			names = append(names, typ.Method(i).Name)
+		}
+		return names
+	}
+
+	tests := []struct {
+		api  any
+		want []string
+	}{
+		{&ConnectionsAPI{}, []string{"AddConnection", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
+		{&SchemaAPI{}, []string{"GetTableInfo", "ListDatabase", "ListTableForDatabase", "ListTables"}},
+		{&QueryAPI{}, []string{"Cancel", "Query"}},
+		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
+		{&SettingsAPI{}, nil},
+	}
+	for _, tc := range tests {
+		if got := methods(tc.api); !slices.Equal(got, tc.want) {
+			t.Errorf("%T methods = %v, want %v", tc.api, got, tc.want)
+		}
+	}
+
+	// Arguments the frontend sends, as they are today.
+	sig := func(api any, method string) string {
+		m, ok := reflect.TypeOf(api).MethodByName(method)
+		if !ok {
+			t.Fatalf("%T has no %s", api, method)
+		}
+		var in []string
+		for i := 1; i < m.Type.NumIn(); i++ {
+			in = append(in, m.Type.In(i).String())
+		}
+		var out []string
+		for i := range m.Type.NumOut() {
+			out = append(out, m.Type.Out(i).String())
+		}
+		return strings.Join(in, ",") + " -> " + strings.Join(out, ",")
+	}
+	for _, tc := range []struct {
+		api          any
+		method, want string
+	}{
+		{&ConnectionsAPI{}, "ListConnections", " -> []model.Connection,error"},
+		{&ConnectionsAPI{}, "AddConnection", "model.Connection,string -> error"},
+		{&ConnectionsAPI{}, "UpdateConnection", "model.Connection,string -> error"},
+		{&ConnectionsAPI{}, "SetActiveConnection", "model.Connection -> error"},
+		{&SchemaAPI{}, "ListDatabase", " -> []model.Database,error"},
+		{&SchemaAPI{}, "ListTableForDatabase", "string -> []string,error"},
+		{&SchemaAPI{}, "ListTables", "string -> []string,error"},
+		{&SchemaAPI{}, "GetTableInfo", "string -> []schema.TableInfo,error"},
+		{&QueryAPI{}, "Query", "string,string -> *query.QueryResult,error"},
+		{&QueryAPI{}, "Cancel", "string -> error"},
+		{&WindowAPI{}, "TitleBarPressedDouble", " -> "},
+	} {
+		if got := sig(tc.api, tc.method); got != tc.want {
+			t.Errorf("%T.%s: %q, want %q", tc.api, tc.method, got, tc.want)
+		}
+	}
+}
+
+func TestCallsGetAContextFromTheApplication(t *testing.T) {
+	type key struct{}
+	appCtx, stop := context.WithCancel(context.WithValue(context.Background(), key{}, "app"))
+	fake := &fakeConns{}
+	api := &ConnectionsAPI{base: func() context.Context { return appCtx }, svc: func() connectionService { return fake }}
+
+	if _, err := api.ListConnections(); err != nil {
+		t.Fatal(err)
+	}
+	if fake.ctx.Value(key{}) != "app" {
+		t.Error("the call does not carry the application context")
+	}
+	deadline, ok := fake.ctx.Deadline()
+	if !ok || time.Until(deadline) > connectionsTimeout {
+		t.Errorf("deadline = %v, %v, want one within %v", deadline, ok, connectionsTimeout)
+	}
+
+	stop() // shutdown
+	_ = api.SetActiveConnection(model.Connection{})
+	if fake.ctx.Err() == nil {
+		t.Error("a call after shutdown has a live context")
+	}
+}
+
+func TestCancelUnknownJobIsNotFound(t *testing.T) {
+	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, jobs: jobs.New(nil)}
+
+	err := q.Cancel("no-such-job")
+	var ae *apperr.Error
+	if !errors.As(err, &ae) || ae.Code != apperr.CodeNotFound {
+		t.Fatalf("Cancel = %#v, want NOT_FOUND", err)
+	}
+}
+
+func TestCancelStopsARunningJob(t *testing.T) {
+	var (
+		mu     sync.Mutex
+		events []string
+	)
+	registry := jobs.New(func(_ context.Context, name string, _ any) {
+		mu.Lock()
+		events = append(events, name)
+		mu.Unlock()
+	})
+	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, jobs: registry}
+
+	started := make(chan struct{})
+	id := registry.Start(context.Background(), func(ctx context.Context, _ func(any)) error {
+		close(started)
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	<-started
+
+	if err := q.Cancel(id); err != nil {
+		t.Fatalf("Cancel = %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		mu.Lock()
+		got := slices.Contains(events, "job:"+id+":error")
+		mu.Unlock()
+		if got {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no error event after Cancel")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if registry.Len() != 0 {
+		t.Errorf("Len = %d, want 0", registry.Len())
+	}
+}
+
+type fakeWindow struct{ maximised bool }
+
+func (w *fakeWindow) IsMaximised(context.Context) bool { return w.maximised }
+func (w *fakeWindow) Maximise(context.Context)         { w.maximised = true }
+func (w *fakeWindow) Unmaximise(context.Context)       { w.maximised = false }
+
+func TestTitleBarPressedDoubleToggles(t *testing.T) {
+	w := &fakeWindow{}
+	api := &WindowAPI{base: base, rt: w}
+
+	api.TitleBarPressedDouble()
+	if !w.maximised {
+		t.Error("the window was not maximised")
+	}
+	api.TitleBarPressedDouble()
+	if w.maximised {
+		t.Error("the window was not restored")
+	}
+}
+
+// The life cycle, with the real services on a temporary directory and no Wails
+// runtime.
+
+func testApp(t *testing.T) *App {
+	t.Helper()
+	a, err := New(config.In(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.detectSecrets = func() secrets.Store { return secrets.NewMemory() }
+	t.Cleanup(func() { a.Shutdown(context.Background()) })
+
+	return a
+}
+
+func codeOf(t *testing.T, err error) string {
+	t.Helper()
+	var ae *apperr.Error
+	if !errors.As(err, &ae) {
+		t.Fatalf("err = %#v, want an *apperr.Error", err)
+	}
+
+	return ae.Code
+}
+
+func TestNewNeedsADirectory(t *testing.T) {
+	if _, err := New(config.Paths{}); err == nil {
+		t.Fatal("New accepted empty paths")
+	}
+}
+
+func TestCallsBeforeStartupReportIt(t *testing.T) {
+	a := testApp(t)
+
+	_, err := a.Connections.ListConnections()
+	if codeOf(t, err) != apperr.CodeInternal || !strings.Contains(err.Error(), "has not started") {
+		t.Errorf("err = %v", err)
+	}
+	if _, err := a.Schema.ListDatabase(); err == nil {
+		t.Error("ListDatabase succeeded before startup")
+	}
+}
+
+func TestStartupOpensStorageAndLog(t *testing.T) {
+	a := testApp(t)
+	a.Startup(context.Background())
+
+	conns, err := a.Connections.ListConnections()
+	if err != nil || len(conns) != 0 {
+		t.Fatalf("ListConnections = %v, %v", conns, err)
+	}
+	if conns == nil {
+		t.Error("an empty list must not be nil: the frontend maps over it")
+	}
+
+	// Input checks come before any connection attempt, so no server is needed.
+	err = a.Connections.AddConnection(model.Connection{Name: "c", Host: "h", Port: 1, Username: "u", SSLMode: "bogus"}, "hunter2")
+	if codeOf(t, err) != apperr.CodeValidation {
+		t.Errorf("AddConnection with a bad ssl mode: %v", err)
+	}
+	// An unknown UUID has no stored password.
+	err = a.Connections.SetActiveConnection(model.Connection{})
+	if codeOf(t, err) != apperr.CodeAuthFailed {
+		t.Errorf("SetActiveConnection: %v", err)
+	}
+	if _, err := a.Schema.ListDatabase(); err == nil || err.Error() != "no active connection" {
+		t.Errorf("ListDatabase = %v, want no active connection", err)
+	}
+
+	a.Shutdown(context.Background())
+	data, err := os.ReadFile(a.paths.Log)
+	if err != nil {
+		t.Fatalf("no log file: %v", err)
+	}
+	if !strings.Contains(string(data), `"method":"AddConnection"`) {
+		t.Errorf("the failed call is not in the log: %s", data)
+	}
+	if strings.Contains(string(data), "hunter2") {
+		t.Errorf("password in the log: %s", data)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(a.paths.Log)
+		if err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("log mode = %v, %v, want 0600", info, err)
+		}
+	}
+}
+
+func TestStartupFailureLeavesTheWindowUsable(t *testing.T) {
+	dir := t.TempDir()
+	// The SQLite file cannot be created: its parent is a file.
+	blocker := filepath.Join(dir, "blocker")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	paths := config.In(filepath.Join(dir, "app"))
+	paths.DB = filepath.Join(blocker, "pureSQL.db")
+
+	a, err := New(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.detectSecrets = func() secrets.Store { return secrets.NewMemory() }
+	a.Startup(context.Background())
+	defer a.Shutdown(context.Background())
+
+	for method, err := range map[string]error{
+		"ListConnections": func() error { _, err := a.Connections.ListConnections(); return err }(),
+		"AddConnection":   a.Connections.AddConnection(model.Connection{}, ""),
+		"ListTables":      func() error { _, err := a.Schema.ListTables("x"); return err }(),
+		"Query":           func() error { _, err := a.Query.Query("x", "SELECT 1"); return err }(),
+	} {
+		if codeOf(t, err) != apperr.CodeInternal || !strings.Contains(err.Error(), model.ErrUnavailable.Error()) {
+			t.Errorf("%s: err = %v, want the storage failure", method, err)
+		}
+	}
+	// Cancel and the window do not need the storage.
+	if codeOf(t, a.Query.Cancel("x")) != apperr.CodeNotFound {
+		t.Error("Cancel does not work after a failed startup")
+	}
+}
+
+func TestNewUnavailable(t *testing.T) {
+	cause := errors.New("no home directory")
+	a := NewUnavailable(cause)
+	a.Startup(context.Background())
+	a.Shutdown(context.Background())
+
+	_, err := a.Connections.ListConnections()
+	if codeOf(t, err) != apperr.CodeInternal || !strings.Contains(err.Error(), cause.Error()) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestShutdownTwice(t *testing.T) {
+	a := testApp(t)
+	a.Startup(context.Background())
+
+	a.Shutdown(context.Background())
+	a.Shutdown(context.Background())
+}

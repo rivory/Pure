@@ -1,0 +1,236 @@
+// Package app is the layer Wails binds to the frontend. Each API is a thin
+// adapter over a service in internal/: it takes the arguments the frontend
+// sends, gives the service a context, and returns errors as *apperr.Error. The
+// APIs hold no logic of their own, so they can be tested without Wails.
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"sync"
+	"time"
+
+	"pureSQL/internal/apperr"
+	"pureSQL/internal/config"
+	"pureSQL/internal/conn"
+	"pureSQL/internal/jobs"
+	"pureSQL/internal/logx"
+	"pureSQL/internal/query"
+	"pureSQL/internal/schema"
+	"pureSQL/internal/secrets"
+	"pureSQL/internal/store"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+// appName is the service name for the keychain entries.
+const appName = "pureSQL"
+
+// errNotStarted is what every call reports before Startup has run.
+var errNotStarted = errors.New("the application has not started")
+
+// App owns the services and the APIs bound to the frontend. Its own methods are
+// not bound: main passes the APIs to Wails, and Startup and Shutdown to its
+// lifecycle hooks.
+type App struct {
+	// The APIs to bind.
+	Connections *ConnectionsAPI
+	Schema      *SchemaAPI
+	Query       *QueryAPI
+	Window      *WindowAPI
+	Settings    *SettingsAPI
+
+	paths config.Paths
+	jobs  *jobs.Registry
+	// detectSecrets opens the secrets store. A field so tests do not touch the
+	// operating system keychain.
+	detectSecrets func() secrets.Store
+
+	mu       sync.RWMutex // guards the fields below
+	ctx      context.Context
+	services services
+	store    *store.Store
+	logs     io.Closer
+	// startErr is why the services are unavailable, when they are.
+	startErr error
+}
+
+// services are the internal services the APIs use.
+type services struct {
+	conns  *conn.Service
+	schema *schema.Service
+	query  *query.Service
+}
+
+func newServices(c *conn.Service) services {
+	return services{conns: c, schema: schema.New(c), query: query.New(c)}
+}
+
+// New returns an app that keeps its files in paths. Nothing is opened until
+// Startup. Until then, and if opening fails, every call reports why.
+func New(paths config.Paths) (*App, error) {
+	if paths.Dir == "" {
+		return nil, errors.New("no directory for the application files")
+	}
+
+	return newApp(paths), nil
+}
+
+// NewUnavailable returns an app whose calls all fail with cause, for when the
+// application directory cannot even be located. The window still opens, and
+// tells the user what is wrong.
+func NewUnavailable(cause error) *App {
+	a := newApp(config.Paths{})
+	a.startErr = cause
+	a.services = newServices(conn.Unavailable(cause))
+
+	return a
+}
+
+func newApp(paths config.Paths) *App {
+	a := &App{
+		paths:         paths,
+		detectSecrets: func() secrets.Store { return secrets.Detect(appName) },
+		services:      newServices(conn.Unavailable(errNotStarted)),
+	}
+	a.jobs = jobs.New(a.emit)
+
+	a.Connections = &ConnectionsAPI{base: a.baseContext, svc: func() connectionService { return a.current().conns }}
+	a.Schema = &SchemaAPI{base: a.baseContext, svc: func() schemaService { return a.current().schema }}
+	a.Query = &QueryAPI{base: a.baseContext, svc: func() queryService { return a.current().query }, jobs: a.jobs}
+	a.Window = &WindowAPI{base: a.baseContext, rt: wailsWindow{}}
+	a.Settings = &SettingsAPI{}
+
+	return a
+}
+
+func (a *App) current() services {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	return a.services
+}
+
+// baseContext is the context calls derive theirs from: the application
+// context, which Wails cancels on shutdown. Before Startup it is Background.
+func (a *App) baseContext() context.Context {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	if a.ctx == nil {
+		return context.Background()
+	}
+
+	return a.ctx
+}
+
+// emit sends a job event to the frontend. The Wails runtime only accepts the
+// context it created, so the context the job was started with is not used.
+func (a *App) emit(_ context.Context, name string, data any) {
+	a.mu.RLock()
+	ctx := a.ctx
+	a.mu.RUnlock()
+
+	if ctx == nil {
+		return // not running inside Wails
+	}
+	runtime.EventsEmit(ctx, name, data)
+}
+
+// Startup is called by Wails when the window is about to open. It opens the log
+// and the local storage. If the storage cannot be opened the window still
+// opens, and every call reports the cause.
+func (a *App) Startup(ctx context.Context) {
+	logger, closer := logx.New(os.Stderr), io.Closer(nil)
+	if a.paths.Log != "" {
+		l, c, err := logx.Open(a.paths.Log)
+		if err != nil {
+			// Not worth refusing to start: the terminal gets the log.
+			logger.Warn("startup: log file unavailable", "err", err)
+		} else {
+			logger, closer = l, c
+		}
+	}
+	slog.SetDefault(logger)
+
+	a.mu.Lock()
+	a.ctx = ctx
+	a.logs = closer
+	if a.startErr != nil { // see NewUnavailable
+		a.mu.Unlock()
+		logger.Error("startup", "err", a.startErr)
+		return
+	}
+	a.mu.Unlock()
+
+	svc, st, err := a.openServices(ctx)
+	if err != nil {
+		// The window still opens, and every connection call reports the cause.
+		logger.Error("startup", "err", err)
+		a.mu.Lock()
+		a.startErr = err
+		a.services = newServices(conn.Unavailable(err))
+		a.mu.Unlock()
+		return
+	}
+
+	a.mu.Lock()
+	a.store = st
+	a.services = newServices(svc)
+	a.mu.Unlock()
+}
+
+// openServices opens the local storage and builds the connection service on it.
+func (a *App) openServices(ctx context.Context) (*conn.Service, *store.Store, error) {
+	st, err := store.Open(a.paths.DB)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open %s: %w", a.paths.DB, err)
+	}
+
+	svc := conn.New(st, a.detectSecrets())
+	svc.Start(ctx)
+
+	return svc, st, nil
+}
+
+// Shutdown is called by Wails when the application closes.
+func (a *App) Shutdown(_ context.Context) {
+	a.mu.Lock()
+	conns, st, logs := a.services.conns, a.store, a.logs
+	a.store, a.logs = nil, nil
+	a.mu.Unlock()
+
+	conns.Close()
+	if st != nil {
+		if err := st.Close(); err != nil {
+			slog.Error("shutdown: close store", "err", err)
+		}
+	}
+	if logs != nil {
+		logs.Close()
+	}
+}
+
+// Timeouts of the calls that go to the server or the disk, and not further.
+const connectionsTimeout = 30 * time.Second
+
+// withTimeout derives the context of a call.
+func withTimeout(base context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(base, d)
+}
+
+// fail logs an error that a bound method is about to return and converts it to
+// an *apperr.Error. It returns a nil error for a nil err.
+func fail(method string, err error) error {
+	e := apperr.From(err)
+	if e == nil {
+		return nil
+	}
+	slog.Warn("call failed", "method", method, "code", e.Code, "err", e.Message)
+
+	return e
+}

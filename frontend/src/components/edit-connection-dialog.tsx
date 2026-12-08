@@ -22,8 +22,7 @@ import { model } from "../../wailsjs/go/models"
 import {
   SetActiveConnection,
   UpdateConnection,
-} from "../../wailsjs/go/main/App"
-
+} from "../../wailsjs/go/app/ConnectionsAPI"
 const validateSchema = z.object({
   uuid: z.string({}),
   name: z.string({}),

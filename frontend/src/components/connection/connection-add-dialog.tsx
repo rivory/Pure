@@ -1,7 +1,7 @@
 import { useState, type JSX } from "react"
 import { useToast } from "@/hooks/use-toast"
 import { z } from "zod"
-import { AddConnection } from "../../../wailsjs/go/main/App"
+import { AddConnection } from "../../../wailsjs/go/app/ConnectionsAPI"
 import { model } from "../../../wailsjs/go/models"
 
 import {

@@ -15,7 +15,7 @@ import {
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar"
 import { CornerLeftUp } from "lucide-react"
-import { ListDatabase } from "../../wailsjs/go/main/App"
+import { ListDatabase } from "../../wailsjs/go/app/SchemaAPI"
 import { useEffect, useState } from "react"
 import { model } from "../../wailsjs/go/models"
 import { useToast } from "@/hooks/use-toast"

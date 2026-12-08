@@ -228,7 +228,7 @@ jobs:
 
       # Everything but the root package, which needs the built frontend.
       - name: Test against a real server
-        run: go test -race -count=1 ./internal/...
+        run: go test -race -count=1 ./internal/... ./app/...
         env:
           PURESQL_TEST_PORT: "5432"
           PURESQL_TEST_PASSWORD: postgres
