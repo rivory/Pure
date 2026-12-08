@@ -8,11 +8,13 @@ Written December 2026. It turns the canvas redesign (see `product-context.md`) i
 
 ## What exists today
 
-**Backend (Go, about 870 lines)**
-- `backend/connection.go`: `ConnectionService`, bound to the frontend through Wails. It lists, adds and updates connections, keeps one active `pgxpool` pool (safe switching, retire on last use), lists databases and tables, runs a query, and returns table and column names.
-- `backend/model/connection.go`: the `Connection` struct (host, port, user, password, name) and `GetDSN`, which escapes credentials and leaves the database name out. A `Mysql` constant exists and nothing implements it.
-- Tests for pool switching, recovery, close and passwords with reserved characters. They need a real PostgreSQL and skip unless `PURESQL_TEST_PORT` is set.
-- `main.go`: window 1024 by 768, hidden macOS title bar, no minimum size.
+**Backend (Go)** (updated after stages 0a, 0b and F1)
+- `internal/conn`: the connection service. It keeps connections in SQLite and passwords in the system keychain, holds the active connection, and keeps one `pgxpool` pool per connection and database (reference counted, idle pools evicted). `internal/schema` lists databases and tables and returns table info. `internal/query` runs a query (still not called by the frontend).
+- `internal/model`: the `Connection` struct (host, port, user, database, SSL mode; the password is never serialized and never logged). `GetDSN` escapes credentials and resolves the SSL mode (automatic: prefer on a local host, require otherwise). A `Mysql` constant exists and nothing implements it.
+- `internal/store` (SQLite, numbered migrations in `internal/store/migrations/`), `internal/secrets` (keyring with an in-memory fallback), `internal/config` (paths), `internal/apperr` (typed errors with codes), `internal/jobs` (registry of cancellable jobs, built and not used yet), `internal/logx` (slog with password redaction).
+- `app/`: the thin Wails-facing layer, bound as `ConnectionsAPI`, `SchemaAPI`, `QueryAPI`, `SettingsAPI` (no methods yet) and `WindowAPI`. The frontend imports them from `wailsjs/go/app/<API>`.
+- Tests need a real PostgreSQL for the integration part and skip unless `PURESQL_TEST_PORT` is set. `scripts/check.sh` runs everything CI runs.
+- `main.go`: window 1024 by 768 with a 960 by 640 minimum, hidden macOS title bar, the error formatter turned on.
 
 **Frontend (React 19, Vite, Tailwind 4, shadcn and Radix, about 2,700 lines)**
 - One page in `App.tsx`: sidebar, query tabs, a CodeMirror editor, a plain results table, add and edit connection dialogs, a theme context, and a Cmd+K stub that only shows a text field. No router, no shared state layer, no design tokens beyond shadcn defaults, French strings in places.
@@ -144,6 +146,7 @@ Restructure the Go side without changing behaviour. Query calls stay off. Comes 
 - **Context and jobs:** every service method takes a `ctx`. Long work returns a job ID immediately, a `jobs.Registry` holds the cancel functions, `Cancel(id)` is one bound method, and progress goes out as events named `job:<id>:progress`, `:done` and `:error`. Only the registry is built here. Stages S1 and S8 use it, and the AI phase reuses it.
 - **Logging and config:** `log/slog` with a JSON handler in the config directory and a redaction helper, with `Connection` implementing `slog.LogValuer` so a password is never logged. One `config.Paths` (`os.UserConfigDir()/pureSQL`). Settings (theme, motion, AI) live in the 0a store.
 - Done when: every bound method returns `apperr` codes, a test shows a password never reaches the log, the job registry has tests, and the app behaves as it does today.
+- **Built (stage F1), differences from the text above:** the Wails error formatter must return a string, because the JS runtime wraps any other value as "[object Object]". It returns the message today, and `apperr.WireJSON` (false) switches it to JSON when the frontend's `src/api` layer is ready to parse it (stage F2). Bound methods take no `ctx` (Wails cannot bind one), and each derives it from the startup context. `SettingsAPI` has no methods until settings exist. For stage S1: a job can finish before the frontend subscribes to `job:<id>:*`, because `Start` only returns the id, so S1 needs a client-chosen job id or a start gate.
 
 ### Stage F2: frontend foundation (M)
 Restructure the React side without changing behaviour, as a strangler: rebuild the small existing parts in place, no parallel shell and no feature flag, because there is too little working UI to justify one. Each commit must build and type-check.
