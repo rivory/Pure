@@ -23,9 +23,11 @@ func main() {
 
 	// Create application with options
 	err := wails.Run(&options.App{
-		Title:  "pureSQL",
-		Width:  1024,
-		Height: 768,
+		Title:     "pureSQL",
+		Width:     1024,
+		Height:    768,
+		MinWidth:  960,
+		MinHeight: 640,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},

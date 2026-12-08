@@ -1,0 +1,5 @@
+# Keep Go sources and module files LF on every system, so gofmt and
+# go mod tidy give the same answer on Windows runners as on macOS and Linux.
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
