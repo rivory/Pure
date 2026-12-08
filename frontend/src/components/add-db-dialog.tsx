@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button"
+import { SSLModeSelect, sslModeSchema, type SSLMode } from "@/components/connection/ssl-mode-select"
 import {
     Dialog,
     DialogContent,
@@ -33,6 +34,8 @@ const validateSchema = z.object({
     password: z.string({}),
     host: z.string({}),
     port: z.coerce.number().refine((val) => `${val}`.length === 4, 'Port must be 4 digits long'),
+    database: z.string({}),
+    sslMode: sslModeSchema,
 })
 
 export function AddDBDialog({
@@ -44,6 +47,7 @@ export function AddDBDialog({
 }) {
     const [open, setOpen] = useState(false);
     const { toast } = useToast()
+    const [sslMode, setSslMode] = useState<SSLMode>("")
 
     function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
         // Prevent the browser from reloading the page
@@ -53,15 +57,18 @@ export function AddDBDialog({
         const data = Object.fromEntries(formData);
 
         try {
-            const validatedForm = validateSchema.parse(data);
+            const validatedForm = validateSchema.parse({ ...data, sslMode });
 
             AddConnection(model.Connection.createFrom({
                 name: validatedForm.name,
                 username: validatedForm.username,
                 host: validatedForm.host,
                 port: validatedForm.port,
+                database: validatedForm.database,
+                sslMode: validatedForm.sslMode,
             }), validatedForm.password).then(() => {
                 setOpen(false);
+                setSslMode("");
                 refreshDB()
             }).catch(err => {
                 let message
@@ -144,6 +151,13 @@ export function AddDBDialog({
                             </Label>
                             <Input id="port" name="port" className="col-span-3" type="number" />
                         </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="database" className="text-right">
+                                Database
+                            </Label>
+                            <Input id="database" name="database" placeholder="postgres" className="col-span-3" />
+                        </div>
+                        <SSLModeSelect value={sslMode} onChange={setSslMode} />
 
                     </div>
                     <DialogFooter>
