@@ -1,4 +1,4 @@
-package backend
+package conn
 
 import (
 	"context"
@@ -31,7 +31,7 @@ type poolKey struct {
 // poolEntry is a pool with its users counted. The pool is closed only when it
 // has been retired and nobody uses it any more, so a caller never loses its
 // pool to a switch of the active connection, an eviction or a settings change.
-// Its fields are guarded by ConnectionService.poolMu, except where noted.
+// Its fields are guarded by Service.poolMu, except where noted.
 type poolEntry struct {
 	key poolKey
 	// dsn identifies the settings the pool was opened with (it includes the
@@ -54,7 +54,7 @@ type poolEntry struct {
 // acquire returns the pool of conn for database, opening it if needed. The
 // caller must release the entry when done, and must not use the pool after.
 // Concurrent calls for the same pool share one connection attempt.
-func (c *ConnectionService) acquire(ctx context.Context, conn model.Connection, database string) (*poolEntry, error) {
+func (c *Service) acquire(ctx context.Context, conn model.Connection, database string) (*poolEntry, error) {
 	key := poolKey{id: conn.Uuid, database: database}
 	dsn := conn.DSNFor(database)
 
@@ -95,7 +95,7 @@ func (c *ConnectionService) acquire(ctx context.Context, conn model.Connection, 
 
 	// Opened with the application context, not the caller's, because other
 	// callers may be waiting for this pool.
-	pool, err := openPool(c.ctx, dsn)
+	pool, err := openPool(c.appCtx, dsn)
 
 	c.poolMu.Lock()
 	e.pool, e.err = pool, err
@@ -119,7 +119,7 @@ func (c *ConnectionService) acquire(ctx context.Context, conn model.Connection, 
 
 // wait blocks until the pool of an entry whose reference the caller holds is
 // open, and gives the reference up if it cannot be used.
-func (c *ConnectionService) wait(ctx context.Context, e *poolEntry) (*poolEntry, error) {
+func (c *Service) wait(ctx context.Context, e *poolEntry) (*poolEntry, error) {
 	select {
 	case <-e.ready:
 	case <-ctx.Done():
@@ -136,7 +136,7 @@ func (c *ConnectionService) wait(ctx context.Context, e *poolEntry) (*poolEntry,
 
 // release gives a reference back. It closes the pool if the entry was retired
 // meanwhile and this was the last reference.
-func (c *ConnectionService) release(e *poolEntry) {
+func (c *Service) release(e *poolEntry) {
 	c.poolMu.Lock()
 	e.refs--
 	e.lastUsed = time.Now()
@@ -150,7 +150,7 @@ func (c *ConnectionService) release(e *poolEntry) {
 
 // shouldCloseLocked reports whether the entry must be closed now, and marks it
 // closed so that only one caller does.
-func (c *ConnectionService) shouldCloseLocked(e *poolEntry) bool {
+func (c *Service) shouldCloseLocked(e *poolEntry) bool {
 	if e == nil || !e.retired || e.closed || e.refs > 0 || e.pool == nil {
 		return false
 	}
@@ -160,7 +160,7 @@ func (c *ConnectionService) shouldCloseLocked(e *poolEntry) bool {
 
 // retireLocked removes the entry from the set so that nobody gets it any more.
 // It returns the entry if it can be closed right away.
-func (c *ConnectionService) retireLocked(e *poolEntry) *poolEntry {
+func (c *Service) retireLocked(e *poolEntry) *poolEntry {
 	e.retired = true
 	if c.pools[e.key] == e {
 		delete(c.pools, e.key)
@@ -172,7 +172,7 @@ func (c *ConnectionService) retireLocked(e *poolEntry) *poolEntry {
 }
 
 // finish closes the pool of an entry that shouldCloseLocked approved.
-func (c *ConnectionService) finish(e *poolEntry) {
+func (c *Service) finish(e *poolEntry) {
 	if e == nil {
 		return
 	}
@@ -182,7 +182,7 @@ func (c *ConnectionService) finish(e *poolEntry) {
 
 // retireConnection retires every pool of the connection with the given UUID.
 // Pools in use close when their last user is done. It does not wait.
-func (c *ConnectionService) retireConnection(id uuid.UUID) {
+func (c *Service) retireConnection(id uuid.UUID) {
 	c.poolMu.Lock()
 	var closing []*poolEntry
 	for key, e := range c.pools {
@@ -205,7 +205,7 @@ func (c *ConnectionService) retireConnection(id uuid.UUID) {
 
 // closePools retires every pool, stops the janitor and refuses new requests.
 // It waits up to timeout for the pools in use to be released and closed.
-func (c *ConnectionService) closePools(timeout time.Duration) {
+func (c *Service) closePools(timeout time.Duration) {
 	c.poolMu.Lock()
 	c.poolsClosed = true
 	if c.stopJanitor != nil {
@@ -238,7 +238,7 @@ func (c *ConnectionService) closePools(timeout time.Duration) {
 }
 
 // startJanitorLocked starts the goroutine that evicts idle pools, once.
-func (c *ConnectionService) startJanitorLocked() {
+func (c *Service) startJanitorLocked() {
 	if c.stopJanitor != nil {
 		return
 	}
@@ -247,7 +247,7 @@ func (c *ConnectionService) startJanitorLocked() {
 	go c.janitor(c.stopJanitor, idle)
 }
 
-func (c *ConnectionService) janitor(stop <-chan struct{}, idle time.Duration) {
+func (c *Service) janitor(stop <-chan struct{}, idle time.Duration) {
 	tick := min(max(idle/4, 10*time.Millisecond), 30*time.Second)
 	t := time.NewTicker(tick)
 	defer t.Stop()
@@ -265,7 +265,7 @@ func (c *ConnectionService) janitor(stop <-chan struct{}, idle time.Duration) {
 // evictIdle closes the pools that were not used for idle, except the pool of
 // the active connection's own database. A pool of a connection that is not
 // active is evicted too, even for its own database.
-func (c *ConnectionService) evictIdle(idle time.Duration) {
+func (c *Service) evictIdle(idle time.Duration) {
 	activeID, hasActive := c.activeID()
 	now := time.Now()
 
@@ -290,7 +290,7 @@ func (c *ConnectionService) evictIdle(idle time.Duration) {
 }
 
 // poolCount returns the number of open pools. For tests.
-func (c *ConnectionService) poolCount() int {
+func (c *Service) poolCount() int {
 	c.poolMu.Lock()
 	defer c.poolMu.Unlock()
 
@@ -299,7 +299,7 @@ func (c *ConnectionService) poolCount() int {
 
 // hasPool reports whether a pool is open for the connection and database. For
 // tests.
-func (c *ConnectionService) hasPool(id uuid.UUID, database string) bool {
+func (c *Service) hasPool(id uuid.UUID, database string) bool {
 	c.poolMu.Lock()
 	defer c.poolMu.Unlock()
 

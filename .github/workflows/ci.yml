@@ -226,9 +226,9 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # Only the backend: the root package needs the built frontend.
+      # Everything but the root package, which needs the built frontend.
       - name: Test against a real server
-        run: go test -race -count=1 ./backend/...
+        run: go test -race -count=1 ./internal/...
         env:
           PURESQL_TEST_PORT: "5432"
           PURESQL_TEST_PASSWORD: postgres

@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"pureSQL/backend"
 	"pureSQL/internal/config"
+	"pureSQL/internal/conn"
+	"pureSQL/internal/model"
+	"pureSQL/internal/query"
+	"pureSQL/internal/schema"
 	"pureSQL/internal/secrets"
 	"pureSQL/internal/store"
 
@@ -18,17 +21,24 @@ const appName = "pureSQL"
 
 // App struct
 type App struct {
-	ctx   context.Context
-	store *store.Store
-	*backend.ConnectionService
+	ctx    context.Context
+	store  *store.Store
+	conns  *conn.Service
+	schema *schema.Service
+	query  *query.Service
+}
+
+func (a *App) setConns(c *conn.Service) {
+	a.conns = c
+	a.schema = schema.New(c)
+	a.query = query.New(c)
 }
 
 // NewApp creates a new App application struct
 func NewApp() *App {
-	return &App{
-		ctx:               nil,
-		ConnectionService: backend.NewUnavailable(errors.New("the application has not started")),
-	}
+	a := &App{}
+	a.setConns(conn.Unavailable(errors.New("the application has not started")))
+	return a
 }
 
 // startup is called when the app starts. The context is saved
@@ -40,17 +50,17 @@ func (a *App) startup(ctx context.Context) {
 	if err != nil {
 		// The window still opens, and every connection call reports the cause.
 		log.Printf("startup: %v", err)
-		a.ConnectionService = backend.NewUnavailable(err)
+		a.setConns(conn.Unavailable(err))
 		return
 	}
 
-	backend.Start(svc, ctx)
+	svc.Start(ctx)
 	a.store = st
-	a.ConnectionService = svc
+	a.setConns(svc)
 }
 
 // openConnectionService opens the local storage and builds the service on it.
-func openConnectionService() (*backend.ConnectionService, *store.Store, error) {
+func openConnectionService() (*conn.Service, *store.Store, error) {
 	paths, err := config.Default()
 	if err != nil {
 		return nil, nil, err
@@ -60,11 +70,11 @@ func openConnectionService() (*backend.ConnectionService, *store.Store, error) {
 		return nil, nil, fmt.Errorf("open %s: %w", paths.DB, err)
 	}
 
-	return backend.NewConnectionService(st, secrets.Detect(appName)), st, nil
+	return conn.New(st, secrets.Detect(appName)), st, nil
 }
 
 func (a *App) shutdown(ctx context.Context) {
-	backend.Close(a.ConnectionService)
+	a.conns.Close()
 	if a.store != nil {
 		if err := a.store.Close(); err != nil {
 			log.Printf("shutdown: close store: %v", err)
@@ -85,3 +95,23 @@ func (a *App) TitleBarPressedDouble() {
 		runtime.WindowMaximise(a.ctx)
 	}
 }
+
+// Temporary bridge to the services in internal/, removed by the app package.
+
+func (a *App) ListConnections() ([]model.Connection, error) { return a.conns.List(a.ctx) }
+func (a *App) AddConnection(c model.Connection, password string) error {
+	return a.conns.Add(a.ctx, c, password)
+}
+func (a *App) UpdateConnection(c model.Connection, password string) error {
+	return a.conns.Update(a.ctx, c, password)
+}
+func (a *App) SetActiveConnection(c model.Connection) error { return a.conns.SetActive(a.ctx, c) }
+func (a *App) ListDatabase() ([]model.Database, error)      { return a.schema.Databases(a.ctx) }
+func (a *App) ListTableForDatabase(db string) ([]string, error) {
+	return a.schema.TablesFor(a.ctx, db)
+}
+func (a *App) ListTables(id string) ([]string, error) { return a.schema.Tables(a.ctx, id) }
+func (a *App) GetTableInfo(id string) ([]schema.TableInfo, error) {
+	return a.schema.TableInfo(a.ctx, id)
+}
+func (a *App) Query(id, sql string) (*query.QueryResult, error) { return a.query.Query(a.ctx, id, sql) }
