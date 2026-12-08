@@ -108,6 +108,38 @@ export default function Page() {
     }
   }, [addNewTab])
 
+  const loadTableInfo = useCallback(async () => {
+    if (!selectedConnection) return
+    try {
+      // const info = await GetTableInfo(selectedConnection) TODO: fix call
+      // setTables(info)
+      // if (info.length > 0) {
+      // 	setActiveTab(info[0].name)
+      // }
+    } catch (err) {
+      console.error("Failed to load table info", err)
+    }
+  }, [selectedConnection])
+
+  const refreshConnection = useCallback(() => {
+    ListConnections()
+      .then((result) => {
+        SetConnections(result)
+        // Keep the current choice, otherwise take the first connection.
+        if (result.length > 0) {
+          setSelectedConnection((current) => current ?? result[0])
+        }
+      })
+      .catch((err) => {
+        console.error(err)
+        toast({
+          title: "Error loading connections",
+          description: err instanceof Error ? err.message : "An error occurred",
+          variant: "destructive",
+        })
+      })
+  }, [toast])
+
   useEffect(() => {
     if (selectedConnection) {
       loadTableInfo()
@@ -127,42 +159,11 @@ export default function Page() {
           })
         })
     }
-  }, [selectedConnection])
-
-  const loadTableInfo = async () => {
-    if (!selectedConnection) return
-    try {
-      // const info = await GetTableInfo(selectedConnection) TODO: fix call
-      // setTables(info)
-      // if (info.length > 0) {
-      // 	setActiveTab(info[0].name)
-      // }
-    } catch (err) {
-      console.error("Failed to load table info", err)
-    }
-  }
-
-  function refreshConnection() {
-    ListConnections()
-      .then((result) => {
-        SetConnections(result)
-        if (result.length > 0 && !selectedConnection) {
-          setSelectedConnection(result[0])
-        }
-      })
-      .catch((err) => {
-        console.error(err)
-        toast({
-          title: "Error loading connections",
-          description: err instanceof Error ? err.message : "An error occurred",
-          variant: "destructive",
-        })
-      })
-  }
+  }, [selectedConnection, loadTableInfo, toast])
 
   useEffect(() => {
     refreshConnection()
-  }, [])
+  }, [refreshConnection])
 
   return (
     <div>

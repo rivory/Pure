@@ -1,4 +1,4 @@
-import { useState, KeyboardEvent, useEffect, useRef } from "react"
+import { useState, KeyboardEvent, useEffect, useRef, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import CodeMirror from "@uiw/react-codemirror"
 import { sql } from "@codemirror/lang-sql"
@@ -74,15 +74,41 @@ export function QueryInterface({
   // Name of the table currently displayed
   const [currentTableName, setCurrentTableName] = useState<string>("")
 
+  const loadTables = useCallback(async () => {
+    if (!selectedConnection) return
+    try {
+      // const tablesList = await ListTables(selectedConnection) TODO: Fix call
+      // setTables(tablesList)
+    } catch (err) {
+      console.error("Failed to load tables", err)
+    }
+  }, [selectedConnection])
+
+  const loadTableInfo = useCallback(async () => {
+    if (!selectedConnection) return
+    try {
+      // const info = await GetTableInfo(selectedConnection) TODO: fix call
+      // setTableInfo(info)
+    } catch (err) {
+      console.error("Failed to load table info", err)
+    }
+  }, [selectedConnection])
+
   useEffect(() => {
     if (selectedConnection) {
       loadTables()
       loadTableInfo()
     }
-  }, [selectedConnection])
+  }, [selectedConnection, loadTables, loadTableInfo])
 
+  // The parent may pass a new function on every render, so the latest one is
+  // kept in a ref: reporting the state must only follow queryText and results.
+  const onStateChangeRef = useRef(onStateChange)
   useEffect(() => {
-    onStateChange?.({
+    onStateChangeRef.current = onStateChange
+  })
+  useEffect(() => {
+    onStateChangeRef.current?.({
       queryText,
       results,
     })
@@ -105,26 +131,6 @@ export function QueryInterface({
       inputRef.current.focus()
     }
   }, [editingCell])
-
-  const loadTables = async () => {
-    if (!selectedConnection) return
-    try {
-      // const tablesList = await ListTables(selectedConnection) TODO: Fix call
-      // setTables(tablesList)
-    } catch (err) {
-      console.error("Failed to load tables", err)
-    }
-  }
-
-  const loadTableInfo = async () => {
-    if (!selectedConnection) return
-    try {
-      // const info = await GetTableInfo(selectedConnection) TODO: fix call
-      // setTableInfo(info)
-    } catch (err) {
-      console.error("Failed to load table info", err)
-    }
-  }
 
   const handleQuery = async () => {
     if (!selectedConnection) {

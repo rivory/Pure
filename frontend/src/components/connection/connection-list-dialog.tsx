@@ -1,4 +1,4 @@
-import { useState, useEffect, type JSX } from "react"
+import { useState, useEffect, useCallback, type JSX } from "react"
 import { model } from "../../../wailsjs/go/models"
 import {
   ListConnections,
@@ -37,7 +37,7 @@ export function ConnectionListDialog({
   const maxVisibleItems = 5
   const maxHeight = `${Math.min(maxVisibleItems, maxVisibleItems) * 3.5}rem`
 
-  function GetListConnections() {
+  const GetListConnections = useCallback(() => {
     ListConnections()
       .then((result) => {
         SetConnections(result)
@@ -50,14 +50,14 @@ export function ConnectionListDialog({
           variant: "destructive",
         })
       })
-  }
+  }, [toast])
 
   useEffect(() => {
     // only fetch the list when the dialog is open
     if (open === true) {
       GetListConnections()
     }
-  }, [open])
+  }, [open, GetListConnections])
 
   const connectionAddTrigger = <Button>New connection</Button>
 

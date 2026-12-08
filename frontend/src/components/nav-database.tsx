@@ -40,7 +40,6 @@ export function NavDatabase({ connected }: { connected: boolean }) {
       .then((result) => {
         console.log(result)
         setDatabases(result || [])
-        console.log(databases)
 
         // Success toast
         toast({
@@ -70,7 +69,7 @@ export function NavDatabase({ connected }: { connected: boolean }) {
           variant: "destructive",
         })
       })
-  }, [connected])
+  }, [connected, toast])
   if (!connected) {
     return (
       <SidebarGroup className="group-data-[collapsible=icon]:hidden">
