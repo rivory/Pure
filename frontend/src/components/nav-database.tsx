@@ -27,6 +27,10 @@ export function NavDatabase({ connected }: { connected: boolean }) {
 	const [databases, setDatabases] = useState(Array<model.Database>)
 
 	useEffect(() => {
+		// The list needs an active connection, which is set after the first render
+		// (and after a restart, once the saved connections are loaded).
+		if (!connected) return
+
 		// Toast notification for database loading
 		toast({
 			title: "Loading databases",
@@ -67,7 +71,7 @@ export function NavDatabase({ connected }: { connected: boolean }) {
 					variant: "destructive",
 				})
 			})
-	}, [])
+	}, [connected])
 	if (!connected) {
 		return (
 			<SidebarGroup className="group-data-[collapsible=icon]:hidden">
