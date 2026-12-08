@@ -1,4 +1,4 @@
-import { defineConfig } from "vite"
+import { defineConfig } from "vitest/config"
 import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import path from "path"
@@ -11,5 +11,11 @@ export default defineConfig({
       { find: "@", replacement: path.resolve(__dirname, "src") },
       { find: "@libs", replacement: path.resolve(__dirname, "src/lib") },
     ],
+  },
+  test: {
+    environment: "jsdom",
+    // Tests import describe, it and expect from "vitest" explicitly.
+    globals: false,
+    setupFiles: ["./src/test/setup.ts"],
   },
 })
