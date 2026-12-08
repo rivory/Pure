@@ -1,12 +1,11 @@
 import * as React from "react"
-import { ChevronsUpDown, Plus, Database, Settings2, Edit3 } from "lucide-react"
+import { ChevronsUpDown, Plus, Database, Edit3 } from "lucide-react"
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
-    DropdownMenuShortcut,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -34,8 +33,8 @@ export function ConnectionSwitcher({
     onSelectConnection
 }: {
     connections: Array<model.Connection>
-    refreshConnection: Function
-    onSelectConnection: Function
+    refreshConnection: () => void
+    onSelectConnection: (connection: model.Connection) => void
 }) {
     const { isMobile } = useSidebar()
     const hasConnections = connections !== null && connections.length !== 0 ? true : false
@@ -54,6 +53,10 @@ export function ConnectionSwitcher({
         )
     }
 
+    // FIXME: this hook is called after the early return above, which breaks the
+    // rules of hooks (the hook count changes once the first connection exists).
+    // Left as is here because this change must not alter behaviour.
+    // eslint-disable-next-line react-hooks/rules-of-hooks
     const [activeConnection, setActiveConnection] = React.useState(connections[0]);
 
     trigger = <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="gap-2 p-2">
@@ -93,7 +96,7 @@ export function ConnectionSwitcher({
                         <DropdownMenuLabel className="text-xs text-muted-foreground">
                             Connections
                         </DropdownMenuLabel>
-                        {connections !== null && connections.length !== 0 ? connections.map((connection, index) => (
+                        {connections !== null && connections.length !== 0 ? connections.map((connection) => (
                             <div key={connection.name} className="flex">
                                 <DropdownMenuItem
                                     onClick={() => {

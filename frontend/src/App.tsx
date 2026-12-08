@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback } from "react"
 import { model } from "../wailsjs/go/models"
-import { ListConnections, GetTableInfo, SetActiveConnection, TitleBarPressedDouble } from "../wailsjs/go/main/App"
+import { ListConnections, SetActiveConnection, TitleBarPressedDouble } from "../wailsjs/go/main/App"
 import { AppSidebar } from "@/components/sidebar"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
-import { Sidebar, SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { cn } from "@/lib/utils"
 import { Toaster } from "@/components/ui/toaster"
 import { useToast } from "@/hooks/use-toast"
@@ -31,6 +31,8 @@ export default function Page() {
 			},
 		},
 	])
+	// Kept for the table info call, which is disabled until the query engine is back (loadTableInfo).
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
 	const [tables, setTables] = useState<TableInfo[]>([])
 
 	// Add a new tab

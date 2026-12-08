@@ -19,7 +19,7 @@ interface AppSidebarProps {
 
 export function AppSidebar({ connections, refreshConnection, onSelectConnection, connected }: AppSidebarProps) {
 
-	let connectionListTrigger = <SidebarMenuButton onSelect={(e) => e.preventDefault()}>
+	const connectionListTrigger = <SidebarMenuButton onSelect={(e) => e.preventDefault()}>
 		<div className="flex size-6 items-center justify-center rounded-md border bg-background">
 			<Cable className="size-4" />
 		</div>

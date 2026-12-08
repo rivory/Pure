@@ -28,7 +28,7 @@ export function ConnectionListDialog({ dialogTrigger }: { dialogTrigger: JSX.Ele
     const [activeItem, setActiveItem] = useState<number | null>(null)
 
     // Calculate the height of the container
-    let maxVisibleItems = 5
+    const maxVisibleItems = 5
     const maxHeight = `${Math.min(maxVisibleItems, maxVisibleItems) * 3.5}rem`
 
     function GetListConnections() {
@@ -53,11 +53,11 @@ export function ConnectionListDialog({ dialogTrigger }: { dialogTrigger: JSX.Ele
         }
     }, [open])
 
-    let connectionAddTrigger = <Button>
+    const connectionAddTrigger = <Button>
         New connection
     </Button>
 
-    let connectionEditTrigger = <button
+    const connectionEditTrigger = <button
         className="p-2 hover:bg-primary/90 hover:text-primary-foreground aspect-square  rounded-lg transition-colors duration-200 ease-in-out">
         <Pencil className="h-4 w-4" />
     </button>

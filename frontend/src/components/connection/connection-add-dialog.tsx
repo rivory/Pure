@@ -33,7 +33,7 @@ const validateSchema = z.object({
 })
 
 
-export function ConnectionAddDialog({ dialogTrigger, callback }: { dialogTrigger: JSX.Element, callback: Function }) {
+export function ConnectionAddDialog({ dialogTrigger, callback }: { dialogTrigger: JSX.Element, callback: () => void }) {
     const [open, setOpen] = useState(false);
     const { toast } = useToast()
     const [sslMode, setSslMode] = useState<SSLMode>("")

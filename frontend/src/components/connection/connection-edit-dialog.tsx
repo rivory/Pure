@@ -32,7 +32,7 @@ const validateSchema = z.object({
 
 export function ConnectionEditDialog({ dialogTrigger, callback, connection }: {
     dialogTrigger: JSX.Element,
-    callback: Function,
+    callback: () => void,
     connection: model.Connection,
 }) {
     const [open, setOpen] = useState(false);
@@ -98,7 +98,7 @@ export function ConnectionEditDialog({ dialogTrigger, callback, connection }: {
                     // }
                 })
                 .catch((err: unknown) => {
-                    let message = "Connection update failed";
+                    let message: string;
                     if (err instanceof Error) message = err.message;
                     else message = String(err);
 

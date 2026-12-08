@@ -20,12 +20,6 @@ import { model } from "../../wailsjs/go/models";
 import { useState, type JSX } from 'react';
 import { useToast } from "@/hooks/use-toast"
 
-class CustomError extends Error {
-    constructor(message: string) {
-        super(message);
-        this.name = "CustomError";
-    }
-}
 
 
 const validateSchema = z.object({
@@ -42,7 +36,7 @@ export function AddDBDialog({
     refreshDB,
     dialogTrigger
 }: {
-    refreshDB: Function
+    refreshDB: () => void
     dialogTrigger: JSX.Element
 }) {
     const [open, setOpen] = useState(false);

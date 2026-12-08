@@ -35,7 +35,7 @@ export function EditConnectionDialog({
     onUpdateSuccess
 }: {
     connection: model.Connection
-    refreshDB: Function
+    refreshDB: () => void
     dialogTrigger: JSX.Element
     onUpdateSuccess?: (updatedConnection: model.Connection) => void
 }) {
@@ -102,7 +102,7 @@ export function EditConnectionDialog({
                     }
                 })
                 .catch((err: unknown) => {
-                    let message = "Connection update failed";
+                    let message: string;
                     if (err instanceof Error) message = err.message;
                     else message = String(err);
 

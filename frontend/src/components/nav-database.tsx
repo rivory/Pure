@@ -1,25 +1,22 @@
-import { Database, ChevronRight, type LucideIcon } from "lucide-react"
+import { Database, ChevronRight } from "lucide-react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
 	SidebarGroup,
 	SidebarGroupLabel,
 	SidebarMenu,
-	SidebarMenuAction,
 	SidebarMenuButton,
 	SidebarMenuItem,
-	useSidebar,
 	SidebarMenuSub,
 	SidebarMenuSubButton,
 	SidebarMenuSubItem,
 } from "@/components/ui/sidebar"
-import { CornerLeftUp, Frown } from "lucide-react"
+import { CornerLeftUp } from "lucide-react"
 import { ListDatabase } from "../../wailsjs/go/main/App"
 import { useEffect, useState } from "react"
 import { model } from "../../wailsjs/go/models"
 import { useToast } from "@/hooks/use-toast"
 
 export function NavDatabase({ connected }: { connected: boolean }) {
-	const { isMobile } = useSidebar()
 	const { toast } = useToast()
 
 	const [databases, setDatabases] = useState(Array<model.Database>)
@@ -54,7 +51,7 @@ export function NavDatabase({ connected }: { connected: boolean }) {
 				console.log(err)
 
 				// Error toast
-				let errorMessage = "Failed to load databases"
+				let errorMessage: string
 				if (err instanceof Error) {
 					errorMessage = err.message
 				} else if (typeof err === "string") {

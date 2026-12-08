@@ -1,11 +1,10 @@
 import { useState, KeyboardEvent, useEffect, useRef } from "react"
-import { Query, ListTables, GetTableInfo } from "../../wailsjs/go/main/App"
 import { Button } from "@/components/ui/button"
 import CodeMirror from "@uiw/react-codemirror"
 import { sql } from "@codemirror/lang-sql"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useToast } from "@/hooks/use-toast"
-import { autocompletion, CompletionContext, startCompletion } from "@codemirror/autocomplete"
+import { autocompletion, startCompletion } from "@codemirror/autocomplete"
 import { keymap } from "@codemirror/view"
 import { createSqlCompletions } from "@/lib/sql-completions"
 import { TableInfo } from "@/types/table-info"
@@ -13,6 +12,8 @@ import { useTheme } from "@/contexts/theme-context"
 import { Input } from "@/components/ui/input"
 import { model } from "../../wailsjs/go/models"
 
+
+type CellValue = string | number | boolean | null
 
 // Tracks the cell being edited
 interface EditingCell {
@@ -25,26 +26,25 @@ interface EditingCell {
 
 interface QueryInterfaceProps {
 	readonly selectedConnection?: model.Connection
-	readonly selectedTable?: string
+	readonly selectedTable?: string // not used yet
 	readonly initialState?: {
 		queryText: string
 		results: {
 			columns: string[]
-			rows: any[][]
+			rows: CellValue[][]
 		} | null
 	}
 	readonly onStateChange?: (state: {
 		queryText: string
 		results: {
 			columns: string[]
-			rows: any[][]
+			rows: CellValue[][]
 		} | null
 	}) => void
 }
 
 export function QueryInterface({
 	selectedConnection,
-	selectedTable,
 	initialState,
 	onStateChange
 }: QueryInterfaceProps) {
@@ -53,7 +53,11 @@ export function QueryInterface({
 	const { toast } = useToast()
 	const [queryHistory, setQueryHistory] = useState<string[]>([])
 	const [historyIndex, setHistoryIndex] = useState(-1)
+	// Both setters are only used by the table calls that are disabled until the
+	// query engine is back (loadTables, loadTableInfo).
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
 	const [tables, setTables] = useState<string[]>([])
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
 	const [tableInfo, setTableInfo] = useState<TableInfo[]>([])
 	const { theme } = useTheme()
 
@@ -165,7 +169,7 @@ export function QueryInterface({
 	}
 
 	// Start editing a cell
-	const startEditing = (rowIndex: number, colIndex: number, value: any) => {
+	const startEditing = (rowIndex: number, colIndex: number, value: CellValue) => {
 		if (!results) return
 
 		const columnName = results.columns[colIndex]
@@ -251,6 +255,8 @@ export function QueryInterface({
 				updateValue = 'NULL'
 			}
 
+			// Only used by the call below, which is disabled until the query engine is back.
+			// eslint-disable-next-line @typescript-eslint/no-unused-vars
 			const updateQuery = `UPDATE ${tableName} SET ${columnName} = ${updateValue} WHERE ${whereConditions}`
 
 			// Run the UPDATE query
