@@ -2,7 +2,7 @@
 export * as connections from "./connections"
 export * as schema from "./schema"
 export * as query from "./query"
-export * as window from "./window"
+export * as appWindow from "./window"
 export { AppError, toAppError } from "./errors"
 export type { AppErrorCode } from "./errors"
 export { subscribe, jobEvents } from "./events"
