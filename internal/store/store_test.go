@@ -143,7 +143,8 @@ func TestConnectionCRUD(t *testing.T) {
 		t.Fatalf("empty list = %v, %v", conns, err)
 	}
 
-	in := Connection{ID: "id-1", Name: "local", Type: "postgres", Host: "localhost", Port: 5432, Username: "me"}
+	in := Connection{ID: "id-1", Name: "local", Type: "postgres", Host: "localhost", Port: 5432, Username: "me",
+		Database: "shopping_db", SSLMode: "require"}
 	if err := s.SaveConnection(ctx, in); err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +155,7 @@ func TestConnectionCRUD(t *testing.T) {
 	}
 	got := conns[0]
 	if got.ID != in.ID || got.Name != in.Name || got.Type != in.Type || got.Host != in.Host ||
-		got.Port != in.Port || got.Username != in.Username {
+		got.Port != in.Port || got.Username != in.Username || got.Database != in.Database || got.SSLMode != in.SSLMode {
 		t.Errorf("got %+v, want %+v", got, in)
 	}
 	if got.CreatedAt.IsZero() || got.UpdatedAt.IsZero() {
@@ -164,12 +165,13 @@ func TestConnectionCRUD(t *testing.T) {
 		t.Errorf("CreatedAt = %v, not recent", got.CreatedAt)
 	}
 
-	in.Name, in.Host = "renamed", "db.example.com"
+	in.Name, in.Host, in.Database, in.SSLMode = "renamed", "db.example.com", "", "disable"
 	if err := s.SaveConnection(ctx, in); err != nil {
 		t.Fatal(err)
 	}
 	conns, _ = s.ListConnections(ctx)
-	if len(conns) != 1 || conns[0].Name != "renamed" || conns[0].Host != "db.example.com" {
+	if len(conns) != 1 || conns[0].Name != "renamed" || conns[0].Host != "db.example.com" ||
+		conns[0].Database != "" || conns[0].SSLMode != "disable" {
 		t.Fatalf("after update: %+v", conns)
 	}
 	if !conns[0].CreatedAt.Equal(got.CreatedAt) {
@@ -284,5 +286,87 @@ func TestForeignKeysEnforced(t *testing.T) {
 
 	if _, err := s.db.Exec("INSERT INTO query_history (connection_id, sql) VALUES ('missing', 'select 1')"); err == nil {
 		t.Fatal("history row for a missing connection accepted")
+	}
+}
+
+// A database written by the first version of the application keeps its rows
+// when it is migrated, and the new columns start empty (the defaults).
+func TestMigrateVersion1To2KeepsRows(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	ctx := context.Background()
+
+	old, err := sql.Open("sqlite", dsn(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, old, migrations[:1]); err != nil {
+		t.Fatal(err)
+	}
+	if got := version(t, old); got != 1 {
+		t.Fatalf("user_version = %d, want 1", got)
+	}
+	_, err = old.Exec(`INSERT INTO connections (id, seq, name, type, host, port, username, created_at, updated_at)
+		VALUES ('a', 1, 'first', 'postgres', 'db.example.com', 5432, 'alice', '2025-01-01T00:00:00Z', '2025-01-02T00:00:00Z'),
+		       ('b', 2, 'second', 'postgres', 'localhost', 5433, 'bob', '2025-02-01T00:00:00Z', '2025-02-02T00:00:00Z')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	if got, want := version(t, s.db), len(migrations); got != want || want < 2 {
+		t.Fatalf("user_version = %d, want %d (at least 2)", got, want)
+	}
+	conns, err := s.ListConnections(ctx)
+	if err != nil || len(conns) != 2 {
+		t.Fatalf("list = %+v, %v", conns, err)
+	}
+	for i, want := range []Connection{
+		{ID: "a", Name: "first", Host: "db.example.com", Port: 5432, Username: "alice"},
+		{ID: "b", Name: "second", Host: "localhost", Port: 5433, Username: "bob"},
+	} {
+		got := conns[i]
+		if got.ID != want.ID || got.Name != want.Name || got.Host != want.Host || got.Port != want.Port ||
+			got.Username != want.Username || got.Type != "postgres" {
+			t.Errorf("row %d = %+v, want %+v", i, got, want)
+		}
+		if got.Database != "" || got.SSLMode != "" {
+			t.Errorf("row %d: database %q, ssl mode %q, want both empty", i, got.Database, got.SSLMode)
+		}
+	}
+	if conns[0].CreatedAt.Year() != 2025 {
+		t.Errorf("CreatedAt = %v, want kept", conns[0].CreatedAt)
+	}
+
+	// The migrated rows can be updated with the new fields.
+	conns[0].Database, conns[0].SSLMode = "shop", "prefer"
+	if err := s.SaveConnection(ctx, conns[0]); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := s.ListConnections(ctx)
+	if after[0].Database != "shop" || after[0].SSLMode != "prefer" || after[1].Database != "" {
+		t.Errorf("after update: %+v", after)
+	}
+}
+
+func TestMigration0002AddsColumnsWithEmptyDefaults(t *testing.T) {
+	s := openTemp(t)
+
+	// Inserting without the new columns must give empty strings, not NULL.
+	if _, err := s.db.Exec(`INSERT INTO connections (id, seq, name, type, host, port, username, created_at, updated_at)
+		VALUES ('x', 1, 'n', 'postgres', 'h', 1, 'u', '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	var database, mode string
+	if err := s.db.QueryRow("SELECT database, ssl_mode FROM connections WHERE id = 'x'").Scan(&database, &mode); err != nil {
+		t.Fatal(err)
+	}
+	if database != "" || mode != "" {
+		t.Errorf("defaults = %q, %q, want empty", database, mode)
 	}
 }

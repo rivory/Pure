@@ -48,28 +48,33 @@ type ConnectionService struct {
 	active *activeConnection
 	// switchMu makes concurrent switches apply in order.
 	switchMu sync.Mutex
+
+	// One pool per connection and database, see pools.go.
+	poolMu      sync.Mutex // guards the fields below and the poolEntry fields
+	pools       map[poolKey]*poolEntry
+	poolsClosed bool
+	stopJanitor chan struct{} // closed to stop the janitor, nil until it runs
+	idleTimeout time.Duration // see poolIdleTimeout
+	// draining counts the pools opened and not yet closed.
+	draining sync.WaitGroup
 }
 
+// activeConnection is the connection the sidebar works with. It holds the
+// settings it was activated with, password included. Its pools are in
+// ConnectionService.pools.
 type activeConnection struct {
-	model.ActiveConnection
-	inUse sync.WaitGroup
-}
-
-// retire closes the pool once nothing is using it. Closing it earlier would
-// cancel connections that pending requests are still opening.
-func (a *activeConnection) retire() {
-	a.inUse.Wait()
-	a.Pool.Close()
+	conn model.Connection
 }
 
 // NewConnectionService returns a service that keeps connection details in st
 // and passwords in sec. The caller owns both and closes them after Close.
 func NewConnectionService(st *store.Store, sec secrets.Store) *ConnectionService {
 	return &ConnectionService{
-		ctx:      context.Background(),
-		store:    st,
-		secrets:  sec,
-		testConn: TestConnection,
+		ctx:         context.Background(),
+		store:       st,
+		secrets:     sec,
+		testConn:    TestConnection,
+		idleTimeout: poolIdleTimeout,
 	}
 }
 
@@ -77,7 +82,7 @@ func NewConnectionService(st *store.Store, sec secrets.Store) *ConnectionService
 // ErrUnavailable wrapping cause. It lets the application start, and tell the
 // user what is wrong, when the local storage cannot be opened.
 func NewUnavailable(cause error) *ConnectionService {
-	return &ConnectionService{ctx: context.Background(), startErr: cause}
+	return &ConnectionService{ctx: context.Background(), startErr: cause, idleTimeout: poolIdleTimeout}
 }
 
 // Start gives the service the application context, which cancels its requests
@@ -94,6 +99,8 @@ func (c *ConnectionService) ready() error {
 	return nil
 }
 
+// TestConnection checks that the server accepts conn, with a connection of its
+// own that is closed at once.
 func TestConnection(ctx context.Context, conn model.Connection) error {
 	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
@@ -122,6 +129,8 @@ func toModel(sc store.Connection, position int) (model.Connection, error) {
 		Host:     sc.Host,
 		Port:     sc.Port,
 		Username: sc.Username,
+		Database: sc.Database,
+		SSLMode:  sc.SSLMode,
 	}, nil
 }
 
@@ -133,6 +142,8 @@ func toStore(conn model.Connection) store.Connection {
 		Host:     conn.Host,
 		Port:     conn.Port,
 		Username: conn.Username,
+		Database: conn.Database,
+		SSLMode:  conn.SSLMode,
 	}
 }
 
@@ -212,9 +223,9 @@ func (c *ConnectionService) ListConnections() ([]model.Connection, error) {
 	return conns, nil
 }
 
-// AddConnection checks that the server accepts the connection, then saves it.
-// The password goes to the secrets store only. The UUID is always generated
-// here, whatever the frontend sends.
+// AddConnection checks the settings and that the server accepts the
+// connection, then saves it. The password goes to the secrets store only. The
+// UUID is always generated here, whatever the frontend sends.
 func (c *ConnectionService) AddConnection(conn model.Connection, password string) error {
 	if err := c.ready(); err != nil {
 		return err
@@ -223,6 +234,9 @@ func (c *ConnectionService) AddConnection(conn model.Connection, password string
 	conn.Uuid = uuid.New()
 	conn.Type = model.Postgres
 	conn.Password = password
+	if err := conn.Validate(); err != nil {
+		return err
+	}
 	if err := c.testConn(c.ctx, conn); err != nil {
 		return err
 	}
@@ -239,8 +253,8 @@ func (c *ConnectionService) AddConnection(conn model.Connection, password string
 	return nil
 }
 
-// UpdateConnection checks that the server accepts the new settings, then saves
-// them. An empty password keeps the stored one.
+// UpdateConnection checks the new settings and that the server accepts them,
+// then saves them. An empty password keeps the stored one.
 func (c *ConnectionService) UpdateConnection(conn model.Connection, password string) error {
 	if err := c.ready(); err != nil {
 		return err
@@ -270,6 +284,9 @@ func (c *ConnectionService) UpdateConnection(conn model.Connection, password str
 	}
 
 	conn.Password = password
+	if err := conn.Validate(); err != nil {
+		return err
+	}
 	if err := c.testConn(c.ctx, conn); err != nil {
 		return err
 	}
@@ -283,40 +300,87 @@ func (c *ConnectionService) UpdateConnection(conn model.Connection, password str
 		}
 	}
 
+	// The pools were opened with the old settings.
+	c.refreshActive(conn)
+	c.retireConnection(conn.Uuid)
+
 	return nil
 }
 
-// withActive runs fn against the active connection, whose pool stays open until
-// fn returns, even if another connection becomes active in the meantime.
-func (c *ConnectionService) withActive(fn func(model.ActiveConnection) error) error {
-	c.mu.RLock()
-	active := c.active
-	if active != nil {
-		active.inUse.Add(1)
-	}
-	c.mu.RUnlock()
+// refreshActive makes the settings of conn current if it is the active
+// connection, so that requests after an edit do not use the old ones.
+func (c *ConnectionService) refreshActive(conn model.Connection) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
-	if active == nil {
-		return errors.New("no active connection")
+	if c.active != nil && c.active.conn.Uuid == conn.Uuid {
+		c.active = &activeConnection{conn: conn}
 	}
-	defer active.inUse.Done()
-
-	return fn(active.ActiveConnection)
 }
 
-func (c *ConnectionService) ListDatabase() ([]model.Database, error) {
-	var server model.Connection
-	var names []string
+// activeConn returns the settings of the active connection.
+func (c *ConnectionService) activeConn() (model.Connection, error) {
+	if err := c.ready(); err != nil {
+		return model.Connection{}, err
+	}
 
-	err := c.withActive(func(active model.ActiveConnection) error {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	if c.active == nil {
+		return model.Connection{}, errors.New("no active connection")
+	}
+
+	return c.active.conn, nil
+}
+
+// activeID returns the UUID of the active connection.
+func (c *ConnectionService) activeID() (uuid.UUID, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	if c.active == nil {
+		return uuid.UUID{}, false
+	}
+
+	return c.active.conn.Uuid, true
+}
+
+// withPool runs fn with the pool of conn for database. The pool stays open
+// until fn returns, even if the active connection changes meanwhile.
+func (c *ConnectionService) withPool(conn model.Connection, database string, fn func(*pgxpool.Pool) error) error {
+	e, err := c.acquire(c.ctx, conn, database)
+	if err != nil {
+		return err
+	}
+	defer c.release(e)
+
+	return fn(e.pool)
+}
+
+// ListDatabase returns the databases of the active connection's server that
+// accept connections, by name, each with its tables. Templates and databases
+// that do not allow connections are left out. A database that cannot be opened
+// (for example the user may not connect to it) is skipped rather than failing
+// the whole list.
+func (c *ConnectionService) ListDatabase() ([]model.Database, error) {
+	conn, err := c.activeConn()
+	if err != nil {
+		return nil, err
+	}
+
+	var names []string
+	err = c.withPool(conn, conn.EffectiveDatabase(), func(pool *pgxpool.Pool) error {
 		ctx, cancel := context.WithTimeout(c.ctx, queryTimeout)
 		defer cancel()
 
-		rows, err := active.Pool.Query(ctx, "SELECT datname FROM pg_database;")
+		rows, err := pool.Query(ctx, `
+			SELECT datname FROM pg_database
+			WHERE datallowconn AND NOT datistemplate AND has_database_privilege(datname, 'CONNECT')
+			ORDER BY datname`)
 		if err != nil {
 			return err
 		}
-		server = active.Connection
 		names, err = pgx.CollectRows(rows, pgx.RowTo[string])
 		return err
 	})
@@ -324,11 +388,11 @@ func (c *ConnectionService) ListDatabase() ([]model.Database, error) {
 		return nil, err
 	}
 
-	var dbs []model.Database
+	dbs := make([]model.Database, 0, len(names))
 	for _, name := range names {
-		tables, err := c.listTables(server, name)
+		tables, err := c.listTables(conn, name)
 		if err != nil {
-			continue // TODO: find a way to not try to list table for db that are not needed (template etc...)
+			continue // skipped, see above
 		}
 		dbs = append(dbs, model.Database{
 			Name:   name,
@@ -339,50 +403,41 @@ func (c *ConnectionService) ListDatabase() ([]model.Database, error) {
 	return dbs, nil
 }
 
+// ListTableForDatabase lists the tables of a database of the active
+// connection's server. An empty name means the connection's own database.
 func (c *ConnectionService) ListTableForDatabase(db string) ([]string, error) {
-	var server model.Connection
-
-	err := c.withActive(func(active model.ActiveConnection) error {
-		server = active.Connection
-		return nil
-	})
+	conn, err := c.activeConn()
 	if err != nil {
 		return nil, err
 	}
+	if db == "" {
+		db = conn.EffectiveDatabase()
+	}
 
-	return c.listTables(server, db)
+	return c.listTables(conn, db)
 }
 
-// listTables opens a short-lived connection, because a PostgreSQL connection
-// cannot change database.
-func (c *ConnectionService) listTables(server model.Connection, db string) ([]string, error) {
-	config, err := pgx.ParseConfig(server.GetDSN())
-	if err != nil {
-		return nil, err
-	}
-	config.Database = db
-	config.ConnectTimeout = connectTimeout
+// listTables lists the tables of the public schema of a database. A PostgreSQL
+// connection cannot change database, so it uses the pool of that database.
+func (c *ConnectionService) listTables(conn model.Connection, db string) ([]string, error) {
+	var tables []string
+	err := c.withPool(conn, db, func(pool *pgxpool.Pool) error {
+		ctx, cancel := context.WithTimeout(c.ctx, queryTimeout)
+		defer cancel()
 
-	ctx, cancel := context.WithTimeout(c.ctx, queryTimeout)
-	defer cancel()
+		rows, err := pool.Query(ctx, `
+			SELECT table_name
+			FROM information_schema.tables
+			WHERE table_schema = 'public'
+		`)
+		if err != nil {
+			return err
+		}
+		tables, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
 
-	conn, err := pgx.ConnectConfig(ctx, config)
-	if err != nil {
-		return nil, err
-	}
-	defer conn.Close(ctx)
-
-	// Query to get all table names
-	rows, err := conn.Query(ctx, `
-		SELECT table_name 
-		FROM information_schema.tables 
-		WHERE table_schema = 'public'
-	`)
-	if err != nil {
-		return nil, err
-	}
-
-	return pgx.CollectRows(rows, pgx.RowTo[string])
+	return tables, err
 }
 
 type QueryResult struct {
@@ -396,41 +451,42 @@ func (c *ConnectionService) Query(connUUID string, query string) (*QueryResult, 
 		return nil, err
 	}
 
-	// Connect to database
-	db, err := pgx.Connect(c.ctx, conn.GetDSN())
-	if err != nil {
-		return nil, err
-	}
-	defer db.Close(c.ctx)
-
-	// Execute query
-	rows, err := db.Query(c.ctx, query)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	// Get column descriptions
-	fieldDescriptions := rows.FieldDescriptions()
-	columns := make([]string, len(fieldDescriptions))
-	for i, fd := range fieldDescriptions {
-		columns[i] = string(fd.Name)
-	}
-
-	// Get all rows
-	var result [][]interface{}
-	for rows.Next() {
-		values, err := rows.Values()
+	var result *QueryResult
+	err = c.withPool(conn, conn.EffectiveDatabase(), func(pool *pgxpool.Pool) error {
+		rows, err := pool.Query(c.ctx, query)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		result = append(result, values)
+		defer rows.Close()
+
+		// Get column descriptions
+		fieldDescriptions := rows.FieldDescriptions()
+		columns := make([]string, len(fieldDescriptions))
+		for i, fd := range fieldDescriptions {
+			columns[i] = string(fd.Name)
+		}
+
+		// Get all rows
+		var data [][]interface{}
+		for rows.Next() {
+			values, err := rows.Values()
+			if err != nil {
+				return err
+			}
+			data = append(data, values)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+
+		result = &QueryResult{Columns: columns, Rows: data}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
-	return &QueryResult{
-		Columns: columns,
-		Rows:    result,
-	}, nil
+	return result, nil
 }
 
 func (c *ConnectionService) ListTables(connUUID string) ([]string, error) {
@@ -439,34 +495,7 @@ func (c *ConnectionService) ListTables(connUUID string) ([]string, error) {
 		return nil, err
 	}
 
-	// Connect to database
-	db, err := pgx.Connect(c.ctx, conn.GetDSN())
-	if err != nil {
-		return nil, err
-	}
-	defer db.Close(c.ctx)
-
-	// Query to get all table names
-	rows, err := db.Query(c.ctx, `
-		SELECT table_name 
-		FROM information_schema.tables 
-		WHERE table_schema = 'public'
-	`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var tables []string
-	for rows.Next() {
-		var tableName string
-		if err := rows.Scan(&tableName); err != nil {
-			return nil, err
-		}
-		tables = append(tables, tableName)
-	}
-
-	return tables, nil
+	return c.listTables(conn, conn.EffectiveDatabase())
 }
 
 type TableInfo struct {
@@ -479,51 +508,53 @@ func (c *ConnectionService) GetTableInfo(connUUID string) ([]TableInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Connect to database
-	db, err := pgx.Connect(c.ctx, conn.GetDSN())
-	if err != nil {
-		return nil, err
-	}
-	defer db.Close(c.ctx)
-
-	// Query to get all tables and their columns
-	rows, err := db.Query(c.ctx, `
-		SELECT 
-			t.table_name,
-			array_agg(c.column_name::text) as columns
-		FROM 
-			information_schema.tables t
-			JOIN information_schema.columns c ON c.table_name = t.table_name
-		WHERE 
-			t.table_schema = 'public'
-			AND c.table_schema = 'public'
-		GROUP BY 
-			t.table_name
-	`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 
 	var tables []TableInfo
-	for rows.Next() {
-		var table TableInfo
-		var columns []string
-		if err := rows.Scan(&table.Name, &columns); err != nil {
-			return nil, err
+	err = c.withPool(conn, conn.EffectiveDatabase(), func(pool *pgxpool.Pool) error {
+		// Query to get all tables and their columns
+		rows, err := pool.Query(c.ctx, `
+			SELECT
+				t.table_name,
+				array_agg(c.column_name::text ORDER BY c.ordinal_position) as columns
+			FROM
+				information_schema.tables t
+				JOIN information_schema.columns c ON c.table_name = t.table_name
+			WHERE
+				t.table_schema = 'public'
+				AND c.table_schema = 'public'
+			GROUP BY
+				t.table_name
+		`)
+		if err != nil {
+			return err
 		}
-		table.Columns = columns
-		tables = append(tables, table)
+		defer rows.Close()
+
+		for rows.Next() {
+			var table TableInfo
+			var columns []string
+			if err := rows.Scan(&table.Name, &columns); err != nil {
+				return err
+			}
+			table.Columns = columns
+			tables = append(tables, table)
+		}
+
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	return tables, nil
 }
 
-// SetActiveConnection replaces the active connection pool. If the new server
-// cannot be reached, the previous pool stays active. Only the UUID of conn is
-// used: the saved settings and the password come from the local storage, so a
-// stored password cannot be sent to a server the user did not save. It returns
-// ErrPasswordRequired when no password is stored.
+// SetActiveConnection makes a saved connection the active one. If its server
+// cannot be reached, the previous connection stays active. Only the UUID of
+// conn is used: the saved settings and the password come from the local
+// storage, so a stored password cannot be sent to a server the user did not
+// save. It returns ErrPasswordRequired when no password is stored. The pools of
+// the previous connection are closed once nothing uses them.
 func (c *ConnectionService) SetActiveConnection(conn model.Connection) error {
 	id := conn.Uuid.String()
 	if err := c.ready(); err != nil {
@@ -540,43 +571,29 @@ func (c *ConnectionService) SetActiveConnection(conn model.Connection) error {
 	c.switchMu.Lock()
 	defer c.switchMu.Unlock()
 
-	pool, err := openPool(c.ctx, conn)
+	e, err := c.acquire(c.ctx, conn, conn.EffectiveDatabase())
 	if err != nil {
 		return err
 	}
+	previous := c.swapActive(&activeConnection{conn: conn})
+	c.release(e) // after the swap, so the new pool is never idle and inactive
 
-	previous := c.swapActive(&activeConnection{
-		ActiveConnection: model.ActiveConnection{Connection: conn, Pool: pool},
-	})
-	if previous != nil {
-		go previous.retire() // do not make the caller wait for pending requests
+	if previous != nil && previous.conn.Uuid != conn.Uuid {
+		c.retireConnection(previous.conn.Uuid) // does not wait for pending requests
 	}
 
 	return nil
 }
 
-// Close releases the active connection pool, waiting briefly for pending
-// requests. It is a function rather than a method so that Wails does not expose
-// it to the frontend.
+// Close closes every pool, waiting briefly for pending requests. It is a
+// function rather than a method so that Wails does not expose it to the
+// frontend.
 func Close(c *ConnectionService) {
 	c.switchMu.Lock()
 	defer c.switchMu.Unlock()
 
-	previous := c.swapActive(nil)
-	if previous == nil {
-		return
-	}
-
-	done := make(chan struct{})
-	go func() {
-		previous.retire()
-		close(done)
-	}()
-
-	select {
-	case <-done:
-	case <-time.After(closeTimeout):
-	}
+	c.swapActive(nil)
+	c.closePools(closeTimeout)
 }
 
 // swapActive installs next and returns the connection it replaced.
@@ -588,31 +605,4 @@ func (c *ConnectionService) swapActive(next *activeConnection) *activeConnection
 	c.active = next
 
 	return previous
-}
-
-// openPool returns a pool that has reached the server at least once. The pool
-// discards dead connections and opens new ones as needed.
-func openPool(ctx context.Context, conn model.Connection) (*pgxpool.Pool, error) {
-	config, err := pgxpool.ParseConfig(conn.GetDSN())
-	if err != nil {
-		return nil, err
-	}
-	config.ConnConfig.ConnectTimeout = connectTimeout
-	config.MaxConns = 4
-	config.MaxConnIdleTime = 5 * time.Minute
-
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		return nil, err
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
-	defer cancel()
-
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, err
-	}
-
-	return pool, nil
 }

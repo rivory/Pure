@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
+import { SSLModeSelect, sslModeSchema, type SSLMode } from "./ssl-mode-select"
 
 
 const validateSchema = z.object({
@@ -25,6 +26,8 @@ const validateSchema = z.object({
     password: z.string({}),
     host: z.string({}),
     port: z.coerce.number().refine((val) => `${val}`.length === 4, 'Port must be 4 digits long'),
+    database: z.string({}),
+    sslMode: sslModeSchema,
 })
 
 export function ConnectionEditDialog({ dialogTrigger, callback, connection }: {
@@ -41,6 +44,8 @@ export function ConnectionEditDialog({ dialogTrigger, callback, connection }: {
         password: '', // never prefilled: an empty value keeps the current password
         host: connection.host || '',
         port: connection.port || 5432,
+        database: connection.database || '',
+        sslMode: (sslModeSchema.safeParse(connection.sslMode).data ?? '') as SSLMode,
     });
 
     function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -66,6 +71,8 @@ export function ConnectionEditDialog({ dialogTrigger, callback, connection }: {
                 username: validatedForm.username,
                 host: validatedForm.host,
                 port: validatedForm.port,
+                database: validatedForm.database,
+                sslMode: validatedForm.sslMode,
             };
 
             // First update the connection
@@ -194,6 +201,23 @@ export function ConnectionEditDialog({ dialogTrigger, callback, connection }: {
                                 type="number"
                             />
                         </div>
+                        <div className="grid grid-cols-4 items-center gap-4">
+                            <Label htmlFor="database" className="text-right">
+                                Database
+                            </Label>
+                            <Input
+                                id="database"
+                                name="database"
+                                value={formData.database}
+                                onChange={handleChange}
+                                placeholder="postgres"
+                                className="col-span-3"
+                            />
+                        </div>
+                        <SSLModeSelect
+                            value={formData.sslMode}
+                            onChange={(sslMode) => setFormData(prev => ({ ...prev, sslMode }))}
+                        />
                     </div>
                     <DialogFooter>
                         <Button type="submit">Save Changes</Button>
