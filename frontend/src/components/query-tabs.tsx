@@ -1,4 +1,4 @@
-import { Tabs, Box } from "@radix-ui/themes";
+import * as Tabs from "@radix-ui/react-tabs";
 import { QueryInterface } from "@/components/query-interface";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -85,7 +85,7 @@ export function QueryTabs({
 
 	return (
 		<Tabs.Root value={activeTab} onValueChange={onActiveTabChange}>
-			<Box className="flex items-center border-b">
+			<div className="flex items-center border-b">
 				<Tabs.List className="flex-1 flex overflow-x-auto whitespace-nowrap scrollbar-none">
 					{tabs.map((tab) => (
 						<Tabs.Trigger
@@ -110,7 +110,7 @@ export function QueryTabs({
 				<Button variant="ghost" size="sm" className="mx-2" onClick={addTab}>
 					<Plus className="h-4 w-4 dark:text-white" />
 				</Button>
-			</Box>
+			</div>
 
 			{tabs.map((tab) => (
 				<Tabs.Content key={tab.id} value={tab.id}>

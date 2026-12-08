@@ -3,7 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 import App from './App'
-import { Theme, Button } from '@radix-ui/themes'
+import { Button } from '@/components/ui/button'
 import { Moon, Sun } from 'lucide-react'
 import { ThemeProvider, useTheme } from './contexts/theme-context'
 
@@ -28,10 +28,11 @@ function ThemedApp() {
     }
 
     return (
-        <Theme appearance={theme}>
+        <>
             <div id='theme-toggle' className="fixed top-8 right-4 z-50">
                 <Button
-                    variant="soft"
+                    variant="secondary"
+                    size="sm"
                     onClick={toggleTheme}
                 >
                     {theme === 'dark' ?
@@ -41,7 +42,7 @@ function ThemedApp() {
                 </Button>
             </div>
             <App />
-        </Theme>
+        </>
     )
 }
 
