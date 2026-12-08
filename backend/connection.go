@@ -21,16 +21,12 @@ const (
 	closeTimeout   = 2 * time.Second
 )
 
-// Errors the frontend can recognise by message.
+// Errors the frontend can recognise by message. They are defined in model so
+// that apperr can map them without importing this package.
 var (
-	// ErrPasswordRequired is returned when a connection has no stored password,
-	// for example after a restart on a system without a keyring.
-	ErrPasswordRequired = errors.New("password required: edit the connection and enter it again")
-	// ErrConnectionNotFound is returned for an unknown connection UUID.
-	ErrConnectionNotFound = errors.New("connection not found")
-	// ErrUnavailable is returned by every storage backed method when the
-	// application could not open its local storage at startup.
-	ErrUnavailable = errors.New("pureSQL could not open its local storage")
+	ErrPasswordRequired   = model.ErrPasswordRequired
+	ErrConnectionNotFound = model.ErrConnectionNotFound
+	ErrUnavailable        = model.ErrUnavailable
 )
 
 type ConnectionService struct {

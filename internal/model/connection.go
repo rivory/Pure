@@ -1,7 +1,6 @@
 package model
 
 import (
-	"fmt"
 	"log/slog"
 	"net"
 	"net/url"
@@ -93,9 +92,9 @@ func ResolveSSLMode(mode, host string) (string, error) {
 	case SSLDisable, SSLPrefer, SSLRequire:
 		return mode, nil
 	case "verify-ca", "verify-full":
-		return "", fmt.Errorf("ssl mode %q needs a root certificate, which is not supported yet: use require, prefer or disable", mode)
+		return "", invalidf("ssl mode %q needs a root certificate, which is not supported yet: use require, prefer or disable", mode)
 	default:
-		return "", fmt.Errorf("unknown ssl mode %q: use automatic (empty), prefer, require or disable", mode)
+		return "", invalidf("unknown ssl mode %q: use automatic (empty), prefer, require or disable", mode)
 	}
 }
 
