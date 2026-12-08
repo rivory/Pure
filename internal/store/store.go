@@ -43,7 +43,7 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 
-	if err := migrate(context.Background(), db, migrationSteps); err != nil {
+	if err := migrate(context.Background(), db, migrations); err != nil {
 		db.Close()
 		return nil, err
 	}

@@ -1,4 +1,4 @@
-package migrations
+package store
 
 import (
 	"strings"
@@ -9,23 +9,22 @@ import (
 func fsOf(files map[string]string) fstest.MapFS {
 	m := fstest.MapFS{}
 	for name, body := range files {
-		m[name] = &fstest.MapFile{Data: []byte(body)}
+		m["migrations/"+name] = &fstest.MapFile{Data: []byte(body)}
 	}
 	return m
 }
 
 func TestEmbeddedMigrationsLoad(t *testing.T) {
-	steps := Steps()
-	if len(steps) < 1 {
+	if len(migrations) < 1 {
 		t.Fatal("no embedded migrations")
 	}
-	if !strings.Contains(steps[0], "CREATE TABLE connections") {
+	if !strings.Contains(migrations[0], "CREATE TABLE connections") {
 		t.Errorf("migration 0001 is not the initial schema")
 	}
 }
 
-func TestLoadOrdersAndValidates(t *testing.T) {
-	steps, err := Load(fsOf(map[string]string{
+func TestLoadMigrationsOrdersAndValidates(t *testing.T) {
+	steps, err := loadMigrations(fsOf(map[string]string{
 		"0002_second.sql": "SELECT 2;",
 		"0001_first.sql":  "SELECT 1;",
 	}))
@@ -45,7 +44,7 @@ func TestLoadOrdersAndValidates(t *testing.T) {
 		"none":        {},
 	}
 	for name, files := range bad {
-		if _, err := Load(fsOf(files)); err == nil {
+		if _, err := loadMigrations(fsOf(files)); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
 	}
