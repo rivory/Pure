@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input"
 import { model } from "../../wailsjs/go/models"
 
 
-// Interface pour le suivi de la cellule en cours d'édition
+// Tracks the cell being edited
 interface EditingCell {
 	rowIndex: number;
 	colIndex: number;
@@ -57,11 +57,11 @@ export function QueryInterface({
 	const [tableInfo, setTableInfo] = useState<TableInfo[]>([])
 	const { theme } = useTheme()
 
-	// État pour suivre la cellule en cours d'édition
+	// State for the cell being edited
 	const [editingCell, setEditingCell] = useState<EditingCell | null>(null)
-	// Référence pour le focus de l'input
+	// Ref used to focus the input
 	const inputRef = useRef<HTMLInputElement>(null)
-	// Stockage du nom de la table actuellement affichée
+	// Name of the table currently displayed
 	const [currentTableName, setCurrentTableName] = useState<string>("")
 
 	useEffect(() => {
@@ -78,10 +78,10 @@ export function QueryInterface({
 		})
 	}, [queryText, results])
 
-	// Déterminer la table actuellement affichée
+	// Work out which table is currently displayed
 	useEffect(() => {
 		if (results && queryText) {
-			// Extraction simple du nom de la table à partir de la requête
+			// Simple extraction of the table name from the query
 			const fromMatch = queryText.match(/FROM\s+(\w+)/i)
 			if (fromMatch && fromMatch[1]) {
 				setCurrentTableName(fromMatch[1])
@@ -89,7 +89,7 @@ export function QueryInterface({
 		}
 	}, [results, queryText])
 
-	// Focus sur l'input lorsqu'une cellule est en édition
+	// Focus the input when a cell is being edited
 	useEffect(() => {
 		if (editingCell && inputRef.current) {
 			inputRef.current.focus()
@@ -126,7 +126,7 @@ export function QueryInterface({
 			return
 		}
 
-		// Réinitialiser la cellule en cours d'édition
+		// Reset the cell being edited
 		setEditingCell(null)
 
 		try {
@@ -147,7 +147,7 @@ export function QueryInterface({
 	}
 
 	const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-		// Vérifie si une boîte d'autocomplétion est active
+		// Check whether an autocomplete popup is active
 		const completionActive = document.querySelector('.cm-tooltip-autocomplete')
 		if (completionActive) return console.log("PREVENT ----")
 
@@ -164,7 +164,7 @@ export function QueryInterface({
 		setQueryText(newIndex === -1 ? "" : queryHistory[lastIndex - newIndex])
 	}
 
-	// Commencer l'édition d'une cellule
+	// Start editing a cell
 	const startEditing = (rowIndex: number, colIndex: number, value: any) => {
 		if (!results) return
 
@@ -179,12 +179,12 @@ export function QueryInterface({
 		})
 	}
 
-	// Annuler l'édition
+	// Cancel the edit
 	const cancelEditing = () => {
 		setEditingCell(null)
 	}
 
-	// Gestion des touches spéciales lors de l'édition
+	// Handle special keys while editing
 	const handleEditInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
 		if (e.key === 'Escape') {
 			cancelEditing()
@@ -193,7 +193,7 @@ export function QueryInterface({
 		}
 	}
 
-	// Construire et exécuter une requête UPDATE
+	// Build and run an UPDATE query
 	const saveEdit = async () => {
 		if (!editingCell || !results || !selectedConnection) return
 
@@ -209,30 +209,30 @@ export function QueryInterface({
 				return
 			}
 
-			// Identifier la ligne pour construire la clause WHERE
+			// Identify the row to build the WHERE clause
 			const whereConditions = results.columns.map((col, idx) => {
 				const cellValue = results.rows[rowIndex][idx]
 
-				// Si c'est la colonne qu'on modifie, utiliser l'ancienne valeur
+				// The column being edited is skipped, the old value is used
 				if (idx === colIndex) {
 					return null
 				}
 
-				// Pour les valeurs NULL
+				// For NULL values
 				if (cellValue === null) {
 					return `${col} IS NULL`
 				}
 
-				// Pour les valeurs textuelles, entourer de guillemets simples
+				// For text values, wrap in single quotes
 				if (typeof cellValue === 'string') {
 					return `${col} = '${cellValue.replace(/'/g, "''")}'`
 				}
 
-				// Pour les autres types de valeurs
+				// For other value types
 				return `${col} = ${cellValue}`
 			}).filter(Boolean).join(' AND ')
 
-			// Si aucune condition WHERE, ne pas permettre l'UPDATE (trop dangereux)
+			// Without a WHERE condition, do not allow the UPDATE (too dangerous)
 			if (!whereConditions) {
 				toast({
 					title: "Error",
@@ -242,26 +242,26 @@ export function QueryInterface({
 				return
 			}
 
-			// Générer la requête UPDATE
+			// Build the UPDATE query
 			let updateValue = value
 			if (typeof results.rows[rowIndex][colIndex] === 'string') {
 				updateValue = `'${value.replace(/'/g, "''")}'`
 			} else if (value === '') {
-				// Traiter les champs vides comme NULL pour les types non-texte
+				// Treat empty fields as NULL for non-text types
 				updateValue = 'NULL'
 			}
 
 			const updateQuery = `UPDATE ${tableName} SET ${columnName} = ${updateValue} WHERE ${whereConditions}`
 
-			// Exécuter la requête UPDATE
+			// Run the UPDATE query
 			// await Query(selectedConnection, updateQuery) TODO fix call
 
-			// Mettre à jour localement le résultat affiché
+			// Update the displayed result locally
 			const newResults = { ...results }
 			newResults.rows[rowIndex][colIndex] = value === '' ? null : value
 			setResults(newResults)
 
-			// Notification de succès
+			// Success notification
 			toast({
 				title: "Update successful",
 				description: "The value has been updated in the database",

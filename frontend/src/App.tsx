@@ -33,7 +33,7 @@ export default function Page() {
 	])
 	const [tables, setTables] = useState<TableInfo[]>([])
 
-	// Fonction pour ajouter un nouvel onglet
+	// Add a new tab
 	const addNewTab = useCallback(() => {
 		// Find the next available query number
 		const usedNumbers = tabs.map(tab => {
@@ -60,26 +60,26 @@ export default function Page() {
 	}, [tabs])
 
 	// TODO: move this into a shortcut file maybe where we declare all shortcuts ? 
-	// Gestionnaire d'événements pour le raccourci Cmd+T
+	// Keyboard shortcut handler (Cmd+T, Cmd+K)
 	useEffect(() => {
 		const handleKeyDown = (e: KeyboardEvent) => {
-			// Cmd+T sur Mac (ou Ctrl+T sur Windows/Linux)
+			// Cmd+T on Mac (or Ctrl+T on Windows/Linux)
 			if ((e.metaKey || e.ctrlKey) && e.key === "t") {
-				e.preventDefault() // Empêcher le comportement par défaut du navigateur
+				e.preventDefault() // Prevent the browser default behaviour
 				addNewTab()
 			}
 
-			// Cmd+K pour activer/désactiver le champ de recherche
+			// Cmd+K toggles the search field
 			if ((e.metaKey || e.ctrlKey) && e.key === "k") {
 				e.preventDefault()
 				setIsSearchVisible(prev => !prev)
 			}
 		}
 
-		// Ajouter l'écouteur d'événement
+		// Add the event listener
 		window.addEventListener("keydown", handleKeyDown)
 
-		// Supprimer l'écouteur d'événement à la destruction du composant
+		// Remove the event listener when the component unmounts
 		return () => {
 			window.removeEventListener("keydown", handleKeyDown)
 		}
@@ -157,7 +157,7 @@ export default function Page() {
 					<div className="max-w-md w-full px-4" onClick={(e) => e.stopPropagation()}>
 						<input
 							type="text"
-							placeholder="Rechercher..."
+							placeholder="Search..."
 							className="w-full px-3 py-1 rounded border dark:border-gray-700 dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
 							autoFocus
 							onBlur={() => setIsSearchVisible(false)}
@@ -165,7 +165,7 @@ export default function Page() {
 						/>
 					</div>
 				) : (
-					<span>Appuyez sur Cmd+K pour rechercher</span>
+					<span>Press Cmd+K to search</span>
 				)}
 			</div>
 			<SidebarProvider>

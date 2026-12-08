@@ -8,7 +8,7 @@ export const createSqlCompletions = (tableInfo: TableInfo[]) => {
 
         const beforeText = context.state.doc.sliceString(0, context.pos)
         
-        // Suggestions au début de la requête ou sur Option+Escape
+        // Suggestions at the start of the query or on Option+Escape
         if (beforeText.trim() === '' || context.explicit) {
             return {
                 from: word.from,
@@ -24,7 +24,7 @@ export const createSqlCompletions = (tableInfo: TableInfo[]) => {
             }
         }
 
-        // Suggestions après CREATE
+        // Suggestions after CREATE
         if (/CREATE\s+\w*$/i.test(beforeText)) {
             return {
                 from: word.from,
@@ -40,7 +40,7 @@ export const createSqlCompletions = (tableInfo: TableInfo[]) => {
             }
         }
 
-        // Suggestions après CREATE TABLE
+        // Suggestions after CREATE TABLE
         if (/CREATE\s+TABLE\s+\w*$/i.test(beforeText)) {
             return {
                 from: word.from,
@@ -55,7 +55,7 @@ export const createSqlCompletions = (tableInfo: TableInfo[]) => {
             }
         }
 
-        // Suggestions pour les types de colonnes dans CREATE TABLE
+        // Suggestions for column types in CREATE TABLE
         if (/CREATE\s+TABLE\s+[\w\s]+\(\s*[\w\s,]*\w+\s+\w*$/i.test(beforeText)) {
             return {
                 from: word.from,
@@ -82,7 +82,7 @@ export const createSqlCompletions = (tableInfo: TableInfo[]) => {
             }
         }
 
-        // Suggestions après SELECT
+        // Suggestions after SELECT
         if (/SELECT\s+\w*$/i.test(beforeText)) {
             return {
                 from: word.from,
@@ -105,7 +105,7 @@ export const createSqlCompletions = (tableInfo: TableInfo[]) => {
             }
         }
 
-        // Suggestions après SELECT * ou après une virgule dans la liste des colonnes
+        // Suggestions after SELECT * or after a comma in the column list
         if (/SELECT\s+\*\s+\w*$|SELECT\s+(?:[\w\s,])+\s+\w*$/i.test(beforeText)) {
             return {
                 from: word.from,
@@ -120,7 +120,7 @@ export const createSqlCompletions = (tableInfo: TableInfo[]) => {
             }
         }
 
-        // Suggestions après FROM
+        // Suggestions after FROM
         if (/FROM\s+\w*$/i.test(beforeText)) {
             return {
                 from: word.from,
@@ -132,7 +132,7 @@ export const createSqlCompletions = (tableInfo: TableInfo[]) => {
             }
         }
 
-        // Suggestions après FROM <table>
+        // Suggestions after FROM <table>
         if (/FROM\s+\w+\s+\w*$/i.test(beforeText)) {
             return {
                 from: word.from,
@@ -149,7 +149,7 @@ export const createSqlCompletions = (tableInfo: TableInfo[]) => {
             }
         }
 
-        // Suggestions après WHERE ou AND/OR
+        // Suggestions after WHERE or AND/OR
         if (/WHERE\s+\w*$|AND\s+\w*$|OR\s+\w*$/i.test(beforeText)) {
             return {
                 from: word.from,
@@ -163,7 +163,7 @@ export const createSqlCompletions = (tableInfo: TableInfo[]) => {
             }
         }
 
-        // Suggestions après WHERE <column>
+        // Suggestions after WHERE <column>
         if (/WHERE\s+[\w.]+\s+\w*$/i.test(beforeText)) {
             return {
                 from: word.from,
