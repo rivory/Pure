@@ -2,6 +2,11 @@ package main
 
 import (
 	"embed"
+	"log/slog"
+
+	"pureSQL/app"
+	"pureSQL/internal/apperr"
+	"pureSQL/internal/config"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -12,17 +17,21 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-// type CustomError struct {
-// 	Message string `json:"message"`
-// 	Name    string `json:"name"`
-// }
-
 func main() {
-	// Create an instance of the app structure
-	app := NewApp()
+	// If the application directory cannot be found, the window still opens
+	// and every call reports why.
+	paths, err := config.Default()
+	var a *app.App
+	if err == nil {
+		a, err = app.New(paths)
+	}
+	if err != nil {
+		slog.Error("start", "err", err)
+		a = app.NewUnavailable(err)
+	}
 
 	// Create application with options
-	err := wails.Run(&options.App{
+	err = wails.Run(&options.App{
 		Title:     "pureSQL",
 		Width:     1024,
 		Height:    768,
@@ -32,27 +41,24 @@ func main() {
 			Assets: assets,
 		},
 		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
-		OnStartup:        app.startup,
-		OnShutdown:       app.shutdown,
+		OnStartup:        a.Startup,
+		OnShutdown:       a.Shutdown,
 		Bind: []interface{}{
-			app,
+			a.Connections,
+			a.Schema,
+			a.Query,
+			a.Window,
+			a.Settings,
 		},
 		Mac: &mac.Options{
 			TitleBar: mac.TitleBarHidden(),
 		},
-		// ErrorFormatter: func(err error) any {
-		// 	return CustomError{
-		// 		Message: err.Error(),
-		// 		Name:    "CustomError",
-		// 	}
-		// },
+		// Bound methods return *apperr.Error, and the frontend receives its
+		// message (see apperr.WireJSON).
+		ErrorFormatter: apperr.Format,
 	})
 
 	if err != nil {
-		println("Error:", err.Error())
+		slog.Error("run", "err", err)
 	}
 }
-
-// func (a *App) Query(connUUID string, query string) (*backend.QueryResult, error) {
-// 	return a.connService.Query(connUUID, query)
-// }

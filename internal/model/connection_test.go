@@ -1,6 +1,8 @@
 package model
 
 import (
+	"bytes"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -181,5 +183,22 @@ func TestGetDSNKeepsInvalidModeForTheDriverToRefuse(t *testing.T) {
 	}
 	if _, err := pgx.ParseConfig((Connection{Username: "u", Host: "localhost", Port: 5432, SSLMode: "sometimes"}).GetDSN()); err == nil {
 		t.Error("driver accepted an invalid mode")
+	}
+}
+
+func TestConnectionLogValueOmitsPassword(t *testing.T) {
+	c := Connection{Name: "prod", Host: "db.example.com", Port: 5432, Username: "app", Password: "hunter2"}
+
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, nil))
+	log.Info("value", "conn", c)
+	log.Info("pointer", "conn", &c)
+
+	out := buf.String()
+	if strings.Contains(out, "hunter2") {
+		t.Fatalf("password logged: %s", out)
+	}
+	if !strings.Contains(out, "db.example.com") || !strings.Contains(out, `"username":"app"`) {
+		t.Fatalf("settings missing from the log: %s", out)
 	}
 }

@@ -3,7 +3,7 @@ import { model } from "../../../wailsjs/go/models"
 import {
   ListConnections,
   SetActiveConnection,
-} from "../../../wailsjs/go/main/App"
+} from "../../../wailsjs/go/app/ConnectionsAPI"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 

@@ -3,8 +3,8 @@ import { model } from "../wailsjs/go/models"
 import {
   ListConnections,
   SetActiveConnection,
-  TitleBarPressedDouble,
-} from "../wailsjs/go/main/App"
+} from "../wailsjs/go/app/ConnectionsAPI"
+import { TitleBarPressedDouble } from "../wailsjs/go/app/WindowAPI"
 import { AppSidebar } from "@/components/sidebar"
 import {
   Breadcrumb,

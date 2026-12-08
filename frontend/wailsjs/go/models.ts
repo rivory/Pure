@@ -1,36 +1,3 @@
-export namespace backend {
-	
-	export class QueryResult {
-	    columns: string[];
-	    rows: any[][];
-	
-	    static createFrom(source: any = {}) {
-	        return new QueryResult(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.columns = source["columns"];
-	        this.rows = source["rows"];
-	    }
-	}
-	export class TableInfo {
-	    name: string;
-	    columns: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new TableInfo(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.columns = source["columns"];
-	    }
-	}
-
-}
-
 export namespace model {
 	
 	export class Connection {
@@ -73,6 +40,44 @@ export namespace model {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.Name = source["Name"];
 	        this.Tables = source["Tables"];
+	    }
+	}
+
+}
+
+export namespace query {
+	
+	export class QueryResult {
+	    columns: string[];
+	    rows: any[][];
+	
+	    static createFrom(source: any = {}) {
+	        return new QueryResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.columns = source["columns"];
+	        this.rows = source["rows"];
+	    }
+	}
+
+}
+
+export namespace schema {
+	
+	export class TableInfo {
+	    name: string;
+	    columns: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new TableInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.columns = source["columns"];
 	    }
 	}
 

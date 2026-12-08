@@ -5,8 +5,7 @@ import { z } from "zod"
 import {
   SetActiveConnection,
   UpdateConnection,
-} from "../../../wailsjs/go/main/App"
-
+} from "../../../wailsjs/go/app/ConnectionsAPI"
 import {
   Dialog,
   DialogContent,
