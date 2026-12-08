@@ -2,6 +2,7 @@ import { useState, type JSX } from 'react';
 import { useToast } from "@/hooks/use-toast"
 import { z } from "zod"
 import { AddConnection } from "../../../wailsjs/go/main/App";
+import { model } from "../../../wailsjs/go/models";
 
 
 
@@ -43,7 +44,12 @@ export function ConnectionAddDialog({ dialogTrigger, callback }: { dialogTrigger
         try {
             const validatedForm = validateSchema.parse(data);
 
-            AddConnection(validatedForm.name, validatedForm.username, validatedForm.password, validatedForm.host, validatedForm.port).then(() => {
+            AddConnection(model.Connection.createFrom({
+                name: validatedForm.name,
+                username: validatedForm.username,
+                host: validatedForm.host,
+                port: validatedForm.port,
+            }), validatedForm.password).then(() => {
                 setOpen(false);
                 callback();
             }).catch(err => {

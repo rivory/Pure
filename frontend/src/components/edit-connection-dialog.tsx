@@ -42,7 +42,7 @@ export function EditConnectionDialog({
         uuid: connection.uuid?.toString() || '',
         name: connection.name || '',
         username: connection.username || '',
-        password: connection.password || '',
+        password: '', // never prefilled: an empty value keeps the current password
         host: connection.host || '',
         port: connection.port || 5432,
     });
@@ -68,13 +68,12 @@ export function EditConnectionDialog({
                 name: validatedForm.name,
                 type: connection.type, // Keep the original type
                 username: validatedForm.username,
-                password: validatedForm.password,
                 host: validatedForm.host,
                 port: validatedForm.port,
             };
 
             // First update the connection
-            UpdateConnection(updatedConnection)
+            UpdateConnection(updatedConnection, validatedForm.password)
                 .then(() => {
                     // Then set it as active
                     return SetActiveConnection(updatedConnection);
@@ -167,6 +166,8 @@ export function EditConnectionDialog({
                                 name="password"
                                 value={formData.password}
                                 onChange={handleChange}
+                                placeholder="Unchanged"
+                                autoComplete="new-password"
                                 className="col-span-3"
                                 type="password"
                             />

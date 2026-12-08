@@ -41,7 +41,6 @@ export namespace model {
 	    host: string;
 	    port: number;
 	    username: string;
-	    password: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Connection(source);
@@ -56,7 +55,6 @@ export namespace model {
 	        this.host = source["host"];
 	        this.port = source["port"];
 	        this.username = source["username"];
-	        this.password = source["password"];
 	    }
 	}
 	export class Database {
