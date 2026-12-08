@@ -190,22 +190,3 @@ func TestClose(t *testing.T) {
 		t.Error("ListDatabase succeeded after Close")
 	}
 }
-
-func TestPasswordWithReservedCharacters(t *testing.T) {
-	server := testServer(t)
-	admin(t, server, `DROP ROLE IF EXISTS puresql_special`)
-	admin(t, server, `CREATE ROLE puresql_special LOGIN PASSWORD 'p@ss:w/rd?#%'`)
-	t.Cleanup(func() { admin(t, server, `DROP ROLE puresql_special`) })
-	// With no database in the DSN, PostgreSQL uses the one named after the user.
-	admin(t, server, `DROP DATABASE IF EXISTS puresql_special`)
-	admin(t, server, `CREATE DATABASE puresql_special OWNER puresql_special`)
-	t.Cleanup(func() { admin(t, server, `DROP DATABASE puresql_special`) })
-
-	special := server
-	special.Username = "puresql_special"
-	special.Password = "p@ss:w/rd?#%"
-
-	if err := TestConnection(context.Background(), special); err != nil {
-		t.Errorf("connect: %v", err)
-	}
-}

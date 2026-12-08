@@ -1,12 +1,13 @@
 package model
 
 import (
+	"fmt"
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type ConnectionType string
@@ -14,6 +15,19 @@ type ConnectionType string
 const (
 	Postgres ConnectionType = "postgres"
 	Mysql    ConnectionType = "mysql"
+)
+
+// DefaultDatabase is the database a connection points at when none is set.
+const DefaultDatabase = "postgres"
+
+// SSL modes a connection accepts. The empty mode means "automatic", see
+// ResolveSSLMode. verify-ca and verify-full need a root certificate, which
+// connections cannot hold yet.
+const (
+	SSLAuto    = ""
+	SSLDisable = "disable"
+	SSLPrefer  = "prefer"
+	SSLRequire = "require"
 )
 
 type Connection struct {
@@ -24,25 +38,113 @@ type Connection struct {
 	Host     string         `json:"host"`
 	Port     int            `json:"port"`
 	Username string         `json:"username"`
+	// Database is the database the connection works in. Empty means
+	// DefaultDatabase.
+	Database string `json:"database"`
+	// SSLMode is "", "disable", "prefer" or "require". Empty means prefer for
+	// a local host and require otherwise.
+	SSLMode string `json:"sslMode"`
 	// Password is never sent to or received from the frontend. It is filled
 	// from the secrets store just before a DSN is built.
 	Password string `json:"-"`
 }
 
-// GetDSN returns the connection URL, without a database name. Credentials are
-// escaped, so they may contain characters such as "@", ":" or "/".
+// EffectiveDatabase returns the database to connect to: name, or DefaultDatabase
+// when name is empty.
+func EffectiveDatabase(name string) string {
+	if name == "" {
+		return DefaultDatabase
+	}
+	return name
+}
+
+// EffectiveDatabase returns the database the connection works in.
+func (c Connection) EffectiveDatabase() string {
+	return EffectiveDatabase(c.Database)
+}
+
+// ResolveSSLMode returns the sslmode to send for the given mode and host. An
+// empty mode becomes prefer for a local host (localhost, a loopback address or
+// a unix socket path) and require otherwise. It returns an error for a mode
+// that is not accepted.
+func ResolveSSLMode(mode, host string) (string, error) {
+	switch mode {
+	case SSLAuto:
+		if isLocalHost(host) {
+			return SSLPrefer, nil
+		}
+		return SSLRequire, nil
+	case SSLDisable, SSLPrefer, SSLRequire:
+		return mode, nil
+	case "verify-ca", "verify-full":
+		return "", fmt.Errorf("ssl mode %q needs a root certificate, which is not supported yet: use require, prefer or disable", mode)
+	default:
+		return "", fmt.Errorf("unknown ssl mode %q: use automatic (empty), prefer, require or disable", mode)
+	}
+}
+
+// Validate reports a setting the connection cannot be used with.
+func (c Connection) Validate() error {
+	_, err := ResolveSSLMode(c.SSLMode, c.Host)
+	return err
+}
+
+// isLocalHost reports whether host is this machine: localhost, an address of
+// 127.0.0.0/8 or ::1 (with or without brackets), or a unix socket directory.
+func isLocalHost(host string) bool {
+	if strings.HasPrefix(host, "/") {
+		return true
+	}
+	host = unbracket(host)
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func unbracket(host string) string {
+	if len(host) >= 2 && host[0] == '[' && host[len(host)-1] == ']' {
+		return host[1 : len(host)-1]
+	}
+	return host
+}
+
+// GetDSN returns the connection URL, with the database and the sslmode.
+// Credentials are escaped, so they may contain characters such as "@", ":" or
+// "/". For a mode that is not valid (see Validate) the mode is sent as is, so
+// that the server library refuses it.
 func (c Connection) GetDSN() string {
+	return c.dsn(c.EffectiveDatabase())
+}
+
+// DSNFor is GetDSN for another database of the same server.
+func (c Connection) DSNFor(database string) string {
+	return c.dsn(EffectiveDatabase(database))
+}
+
+func (c Connection) dsn(database string) string {
+	mode, err := ResolveSSLMode(c.SSLMode, c.Host)
+	if err != nil {
+		mode = c.SSLMode
+	}
+
 	u := url.URL{
 		Scheme: "postgres",
 		User:   url.UserPassword(c.Username, c.Password),
-		Host:   net.JoinHostPort(c.Host, strconv.Itoa(c.Port)),
+		Path:   "/" + database,
 	}
-	return u.String()
-}
+	query := url.Values{"sslmode": {mode}}
+	if strings.HasPrefix(c.Host, "/") {
+		// A unix socket directory goes in the query, the URL host stays empty.
+		query.Set("host", c.Host)
+		query.Set("port", strconv.Itoa(c.Port))
+	} else {
+		u.Host = net.JoinHostPort(unbracket(c.Host), strconv.Itoa(c.Port))
+	}
+	u.RawQuery = query.Encode()
 
-type ActiveConnection struct {
-	Connection Connection
-	Pool       *pgxpool.Pool
+	return u.String()
 }
 
 type Table string
