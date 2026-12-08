@@ -107,7 +107,7 @@ Checked on GitHub, December 2026 (`rivory/puna`, `rivory/cria`).
 Recommendations follow the review.
 
 1. **Local model runtime. Decided:** embedded llama.cpp through `puna` (github.com/rivory/puna, built on `cria`), no external inference server. See "The local AI dependency (puna)" below for what it covers and what it does not.
-2. **Local store. Decided:** SQLite in the config directory with a pure Go driver (`modernc.org/sqlite`, no cgo). Created in stage 0a, so connections migrate once and later stages find it ready.
+2. **Local store. Decided:** SQLite in the config directory with a pure Go driver (`modernc.org/sqlite`, no cgo). Created in stage 0a, so later stages find it ready. The old `connection.json` is not imported (decided: it only held the owner's own development connections, which are added again).
 3. **One SQL editor.** Keep CodeMirror and delete Monaco. Since Monaco is unused, this costs almost nothing and happens in stage 0b.
 4. **Window frame on Windows and Linux. Decided:** the native frame, with the custom top bar inside the content. Frameless is fragile in Wails v2 on Linux. macOS keeps the hidden title bar.
 5. **Re-enabling query calls. Decided (reworded for the SQL-first plan):** frontend query calls come back on only after the query engine (stage S1) is merged, with a session per tab, cancel, row cap and paging, typed conversion and tests against PostgreSQL. No SQL is ever built by string concatenation in the frontend.
@@ -123,10 +123,10 @@ Recommendations follow the review.
 ## Stages, phase 1: a complete SQL client
 
 ### Stage 0a: config, store, secrets (M)
-- Create the config directory, the SQLite store (under `internal/store`, and secrets under `internal/secrets`, so stage F1 moves nothing), and move connection metadata into it in one migration. Add a versioned migration runner, so later stages add tables safely, and give history and saved-query tables an `origin` column (`user` now, `ai` later) (a one-time backup of any old `connection.json` until the migration succeeds, then remove the plain copy).
+- Create the config directory, the SQLite store (under `internal/store`, and secrets under `internal/secrets`, so stage F1 moves nothing), and keep connection metadata in it. Add a versioned migration runner, so later stages add tables safely, and give history and saved-query tables an `origin` column (`user` now, `ai` later).
 - Passwords to the system keychain (`zalando/go-keyring`). Linux without a keyring: keep the password in memory for the session and ask each time.
 - `ListConnections` no longer returns the password. Fix the ignored `save()` errors.
-- Done when: no password in any file or in any value sent to the UI, old connections survive the migration, and tests cover the migration.
+- Done when: no password in any file or in any value sent to the UI, and tests cover the migration runner.
 
 ### Stage 0b: connection model and housekeeping (S)
 - Add SSL parameters and a `Database` field to `Connection` and `GetDSN`. Default by host: prefer for a local host, require otherwise.
