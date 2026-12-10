@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -156,12 +157,23 @@ func TestSuccessReturnsNoError(t *testing.T) {
 	}
 }
 
-func TestErrorFormatterShowsTheSameMessage(t *testing.T) {
-	// What the frontend toast shows today is err.Error() of the service.
+func TestErrorFormatterSendsTheCodeAndTheSameMessage(t *testing.T) {
+	// The frontend decodes the JSON that Wails delivers as the message. It must
+	// carry the code, and the text of the message is that of the service error.
+	// (apperr tests both formats with its unexported format function.)
 	for _, f := range failures {
 		for method, err := range calls(f.err) {
-			if got := apperr.Format(err); got != f.err.Error() {
-				t.Errorf("%s/%s: formatted %q, want %q", f.name, method, got, f.err.Error())
+			s, ok := apperr.Format(err).(string)
+			if !ok {
+				t.Fatalf("%s/%s: Format must return a string", f.name, method)
+			}
+			var got apperr.Error
+			if jsonErr := json.Unmarshal([]byte(s), &got); jsonErr != nil {
+				t.Errorf("%s/%s: formatted %q is not JSON: %v", f.name, method, s, jsonErr)
+				continue
+			}
+			if got.Code != f.code || got.Message != f.err.Error() {
+				t.Errorf("%s/%s: decoded {%s, %q}, want {%s, %q}", f.name, method, got.Code, got.Message, f.code, f.err.Error())
 			}
 		}
 	}
