@@ -5,33 +5,33 @@ import {
   SetActiveConnection,
 } from "../wailsjs/go/app/ConnectionsAPI"
 import { TitleBarPressedDouble } from "../wailsjs/go/app/WindowAPI"
-import { AppSidebar } from "@/components/sidebar"
+import { AppSidebar } from "@/app/sidebar"
 import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb"
-import { Separator } from "@/components/ui/separator"
+} from "@/shared/ui/breadcrumb"
+import { Separator } from "@/shared/ui/separator"
 import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
-} from "@/components/ui/sidebar"
-import { cn } from "@/lib/utils"
-import { Toaster } from "@/components/ui/toaster"
+} from "@/shared/ui/sidebar"
+import { cn } from "@/shared/lib/utils"
+import { Toaster } from "@/shared/ui/toaster"
 import { useToast } from "@/hooks/use-toast"
-import { QueryTabs } from "@/components/query-tabs"
+import { QueryTabs } from "@/features/sql/query-tabs"
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { TableInfo } from "@/types/table-info"
-import type { Tab } from "@/components/query-tabs"
+} from "@/shared/ui/select"
+import { TableInfo } from "@/features/sql/types"
+import type { Tab } from "@/features/sql/query-tabs"
 
 export default function Page() {
   const [connections, SetConnections] = useState(Array<model.Connection>)
