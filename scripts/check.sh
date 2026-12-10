@@ -43,6 +43,9 @@ step "frontend: lint (no warnings allowed)"
 step "frontend: format check"
 (cd frontend && npm run format:check)
 
+step "frontend: unit tests"
+(cd frontend && npm test)
+
 step "frontend: type-check and build"
 (cd frontend && npm run build)
 
