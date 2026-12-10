@@ -1,22 +1,20 @@
 import React from "react"
-import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import "./style.css"
 import App from "./App"
 import { Button } from "@/shared/ui/button"
 import { Moon, Sun } from "lucide-react"
-import { ThemeProvider, useTheme } from "@/features/settings/theme-context"
+import { useTheme } from "@/features/settings/theme-context"
+import { Providers } from "@/app/providers"
 
 const container = document.getElementById("root")
 const root = createRoot(container!)
 
 function Root() {
   return (
-    <StrictMode>
-      <ThemeProvider>
-        <ThemedApp />
-      </ThemeProvider>
-    </StrictMode>
+    <Providers>
+      <ThemedApp />
+    </Providers>
   )
 }
 
