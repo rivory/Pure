@@ -1,0 +1,148 @@
+import { beforeEach, describe, expect, it } from "vitest"
+import { useTabsStore } from "./tabs-store"
+
+const { getState, setState } = useTabsStore
+
+beforeEach(() => {
+  setState(useTabsStore.getInitialState(), true)
+})
+
+function ids() {
+  return getState().tabs.map((t) => t.id)
+}
+
+describe("tabs store", () => {
+  it("starts with one empty query tab, Query 1", () => {
+    expect(getState().tabs).toEqual([
+      {
+        kind: "query",
+        id: "1",
+        title: "Query 1",
+        queryText: "",
+        results: null,
+      },
+    ])
+    expect(getState().activeTabId).toBe("1")
+  })
+
+  describe("addTab", () => {
+    it("adds the next query tab and makes it active", () => {
+      getState().addTab()
+      getState().addTab()
+
+      expect(getState().tabs.map((t) => t.title)).toEqual([
+        "Query 1",
+        "Query 2",
+        "Query 3",
+      ])
+      expect(ids()).toEqual(["1", "2", "3"])
+      expect(getState().activeTabId).toBe("3")
+    })
+
+    it("numbers after the highest number in use, not the count", () => {
+      getState().addTab()
+      getState().addTab()
+      getState().closeTab("2")
+
+      getState().addTab()
+
+      expect(ids()).toEqual(["1", "3", "4"])
+      expect(getState().tabs[2].title).toBe("Query 4")
+    })
+
+    it("reuses a number once the highest tab is closed", () => {
+      getState().addTab()
+      getState().closeTab("2")
+
+      getState().addTab()
+
+      expect(ids()).toEqual(["1", "2"])
+    })
+  })
+
+  describe("closeTab", () => {
+    beforeEach(() => {
+      getState().addTab()
+      getState().addTab()
+    })
+
+    it("activates the last remaining tab when the active one is closed", () => {
+      getState().setActive("2")
+
+      getState().closeTab("2")
+
+      expect(ids()).toEqual(["1", "3"])
+      expect(getState().activeTabId).toBe("3")
+    })
+
+    it("keeps the active tab when another one is closed", () => {
+      getState().setActive("1")
+
+      getState().closeTab("2")
+
+      expect(ids()).toEqual(["1", "3"])
+      expect(getState().activeTabId).toBe("1")
+    })
+
+    it("never closes the last tab", () => {
+      getState().closeTab("2")
+      getState().closeTab("3")
+      expect(ids()).toEqual(["1"])
+
+      getState().closeTab("1")
+
+      expect(ids()).toEqual(["1"])
+      expect(getState().activeTabId).toBe("1")
+    })
+  })
+
+  describe("setActive", () => {
+    it("changes the active tab", () => {
+      getState().addTab()
+
+      getState().setActive("1")
+
+      expect(getState().activeTabId).toBe("1")
+    })
+  })
+
+  describe("updateQueryTab", () => {
+    const results = { columns: ["id"], rows: [[1], [2]] }
+
+    it("stores the text and the results of one tab", () => {
+      getState().addTab()
+
+      getState().updateQueryTab("2", { queryText: "select 1", results })
+
+      expect(getState().tabs[0]).toMatchObject({ queryText: "", results: null })
+      expect(getState().tabs[1]).toMatchObject({
+        queryText: "select 1",
+        results,
+      })
+    })
+
+    it("leaves the state alone when nothing changed", () => {
+      getState().updateQueryTab("1", { queryText: "select 1", results })
+      const before = getState().tabs
+
+      getState().updateQueryTab("1", { queryText: "select 1", results })
+
+      expect(getState().tabs).toBe(before)
+    })
+
+    it("ignores a tab that does not exist and a tab that is not a query", () => {
+      setState({
+        tabs: [
+          { kind: "table", id: "t", title: "users", database: "d", table: "u" },
+        ],
+        activeTabId: "t",
+      })
+      const before = getState().tabs
+
+      getState().updateQueryTab("t", { queryText: "x", results: null })
+      getState().updateQueryTab("missing", { queryText: "x", results: null })
+
+      expect(getState().tabs).toBe(before)
+    })
+  })
+})

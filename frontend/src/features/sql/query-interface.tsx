@@ -15,12 +15,11 @@ import { strings } from "@/shared/strings"
 import { autocompletion, startCompletion } from "@codemirror/autocomplete"
 import { keymap } from "@codemirror/view"
 import { createSqlCompletions } from "@/features/sql/sql-completions"
-import { TableInfo } from "@/features/sql/types"
+import type { CellValue, TableInfo } from "@/features/sql/types"
+import { useTabsStore } from "@/features/sql/tabs-store"
 import { useTheme } from "@/features/settings/theme-context"
 import { Input } from "@/shared/ui/input"
-import { model } from "../../../wailsjs/go/models"
-
-type CellValue = string | number | boolean | null
+import type { model } from "@/api"
 
 // Tracks the cell being edited
 interface EditingCell {
@@ -34,29 +33,23 @@ interface EditingCell {
 interface QueryInterfaceProps {
   readonly selectedConnection?: model.Connection
   readonly selectedTable?: string // not used yet
-  readonly initialState?: {
-    queryText: string
-    results: {
-      columns: string[]
-      rows: CellValue[][]
-    } | null
-  }
-  readonly onStateChange?: (state: {
-    queryText: string
-    results: {
-      columns: string[]
-      rows: CellValue[][]
-    } | null
-  }) => void
+  // The query tab this editor belongs to. Its text and results are kept in the
+  // tabs store, so they survive a switch to another tab.
+  readonly tabId: string
 }
 
 export function QueryInterface({
   selectedConnection,
-  initialState,
-  onStateChange,
+  tabId,
 }: QueryInterfaceProps) {
-  const [queryText, setQueryText] = useState(initialState?.queryText ?? "")
-  const [results, setResults] = useState(initialState?.results ?? null)
+  const updateQueryTab = useTabsStore((s) => s.updateQueryTab)
+  // Read once: the editor owns its text from then on.
+  const [initial] = useState(() => {
+    const tab = useTabsStore.getState().tabs.find((t) => t.id === tabId)
+    return tab?.kind === "query" ? tab : undefined
+  })
+  const [queryText, setQueryText] = useState(initial?.queryText ?? "")
+  const [results, setResults] = useState(initial?.results ?? null)
   const [queryHistory, setQueryHistory] = useState<string[]>([])
   const [historyIndex, setHistoryIndex] = useState(-1)
   // Both setters are only used by the table calls that are disabled until the
@@ -101,18 +94,9 @@ export function QueryInterface({
     }
   }, [selectedConnection, loadTables, loadTableInfo])
 
-  // The parent may pass a new function on every render, so the latest one is
-  // kept in a ref: reporting the state must only follow queryText and results.
-  const onStateChangeRef = useRef(onStateChange)
   useEffect(() => {
-    onStateChangeRef.current = onStateChange
-  })
-  useEffect(() => {
-    onStateChangeRef.current?.({
-      queryText,
-      results,
-    })
-  }, [queryText, results])
+    updateQueryTab(tabId, { queryText, results })
+  }, [tabId, queryText, results, updateQueryTab])
 
   // Work out which table is currently displayed
   useEffect(() => {

@@ -31,7 +31,7 @@ import {
   SelectValue,
 } from "@/shared/ui/select"
 import { TableInfo } from "@/features/sql/types"
-import type { Tab } from "@/features/sql/query-tabs"
+import { useTabsStore } from "@/features/sql/tabs-store"
 
 export default function Page() {
   // The connection list, the selection and the activation live in the
@@ -41,46 +41,13 @@ export default function Page() {
   const selectedConnection = useActiveConnection()
   const [isSearchVisible, setIsSearchVisible] = useState(false)
 
-  const [activeTab, setActiveTab] = useState("1")
-  const [tabs, setTabs] = useState<Tab[]>([
-    {
-      id: "1",
-      title: strings.sql.queryTabTitle("1"),
-      queryState: {
-        queryText: "",
-        results: null,
-      },
-    },
-  ])
+  const tabs = useTabsStore((s) => s.tabs)
+  const activeTabId = useTabsStore((s) => s.activeTabId)
+  const setActive = useTabsStore((s) => s.setActive)
+  const addTab = useTabsStore((s) => s.addTab)
   // Kept for the table info call, which is disabled until the query engine is back (loadTableInfo).
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [tables, setTables] = useState<TableInfo[]>([])
-
-  // Add a new tab
-  const addNewTab = useCallback(() => {
-    // Find the next available query number
-    const usedNumbers = tabs.map((tab) => {
-      const match = tab.title.match(/Query (\d+)/)
-      return match ? parseInt(match[1], 10) : 0
-    })
-    const nextNumber = Math.max(...usedNumbers, 0) + 1
-
-    const newId = String(nextNumber)
-    const newTitle = strings.sql.queryTabTitle(newId)
-
-    setTabs((prevTabs) => [
-      ...prevTabs,
-      {
-        id: newId,
-        title: newTitle,
-        queryState: {
-          queryText: "",
-          results: null,
-        },
-      },
-    ])
-    setActiveTab(newId)
-  }, [tabs])
 
   // TODO: move this into a shortcut file maybe where we declare all shortcuts ?
   // Keyboard shortcut handler (Cmd+T, Cmd+K)
@@ -89,7 +56,7 @@ export default function Page() {
       // Cmd+T on Mac (or Ctrl+T on Windows/Linux)
       if ((e.metaKey || e.ctrlKey) && e.key === "t") {
         e.preventDefault() // Prevent the browser default behaviour
-        addNewTab()
+        addTab()
       }
 
       // Cmd+K toggles the search field
@@ -106,7 +73,7 @@ export default function Page() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown)
     }
-  }, [addNewTab])
+  }, [addTab])
 
   const loadTableInfo = useCallback(async () => {
     if (!selectedConnection) return
@@ -184,7 +151,7 @@ export default function Page() {
                     </BreadcrumbItem>
                     <BreadcrumbSeparator className="hidden md:block" />
                     <BreadcrumbItem>
-                      <Select value={activeTab} onValueChange={setActiveTab}>
+                      <Select value={activeTabId} onValueChange={setActive}>
                         <SelectTrigger className="h-8 w-[200px]">
                           <SelectValue placeholder={strings.sql.selectQuery} />
                         </SelectTrigger>
@@ -203,14 +170,7 @@ export default function Page() {
             </header>
             <div className="flex flex-1 flex-col gap-4 p-2 pt-0">
               <div className="flex-1 rounded-xl bg-muted/50 md:min-h-min">
-                <QueryTabs
-                  selectedConnection={selectedConnection}
-                  activeTab={activeTab}
-                  onActiveTabChange={setActiveTab}
-                  tabs={tabs}
-                  onTabsChange={(newTabs) => setTabs(newTabs)}
-                  onAddTab={addNewTab}
-                />
+                <QueryTabs selectedConnection={selectedConnection} />
               </div>
             </div>
           </SidebarInset>
