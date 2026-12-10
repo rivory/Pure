@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/ui/table"
-import { toastFailure, toastSuccess } from "@/shared/toast"
+import { toastError, toastFailure, toastSuccess } from "@/shared/toast"
 import { strings } from "@/shared/strings"
 import { autocompletion, startCompletion } from "@codemirror/autocomplete"
 import { keymap } from "@codemirror/view"
@@ -134,10 +134,7 @@ export function QueryInterface({
       }
     } catch (err) {
       console.error("Query error", err)
-      toastFailure(
-        strings.sql.queryErrorTitle,
-        err instanceof Error ? err.message : strings.common.genericError,
-      )
+      toastError(err, strings.sql.queryErrorTitle)
     }
   }
 
@@ -267,10 +264,7 @@ export function QueryInterface({
       )
     } catch (err) {
       console.error("Update error", err)
-      toastFailure(
-        strings.sql.updateErrorTitle,
-        err instanceof Error ? err.message : strings.common.genericError,
-      )
+      toastError(err, strings.sql.updateErrorTitle)
     } finally {
       setEditingCell(null)
     }

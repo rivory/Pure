@@ -2,7 +2,6 @@
 // i18n library yet: components import this object instead of writing literals.
 export const strings = {
   common: {
-    genericError: "An error occurred",
     defaultErrorTitle: "Something went wrong",
     errorTitle: "Error",
     requestFailedTitle: "Uh oh! Something went wrong.",
