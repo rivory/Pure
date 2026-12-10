@@ -16,6 +16,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
       richColors
       style={
         {
+          // A modal dialog sets pointer-events: none on the page; the toaster must
+          // stay clickable on top of it (see shared/lib/toaster.ts).
+          pointerEvents: "auto",
           "--normal-bg": "hsl(var(--popover))",
           "--normal-text": "hsl(var(--popover-foreground))",
           "--normal-border": "hsl(var(--border))",
