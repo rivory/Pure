@@ -13,10 +13,8 @@ import {
 } from "@/shared/ui/sidebar"
 import { Cable } from "lucide-react"
 import { strings } from "@/shared/strings"
-import { useIsConnected } from "@/features/connections/store"
 
 export function AppSidebar() {
-  const connected = useIsConnected()
   const connectionListTrigger = (
     <SidebarMenuButton onSelect={(e) => e.preventDefault()}>
       <div className="flex size-6 items-center justify-center rounded-md border bg-background">
@@ -36,7 +34,7 @@ export function AppSidebar() {
         <ConnectionSwitcher />
       </SidebarHeader>
       <SidebarContent>
-        <NavDatabase connected={connected} />
+        <NavDatabase />
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
