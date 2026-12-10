@@ -22,7 +22,7 @@ import { z } from "zod"
 import { AddConnection } from "../../../wailsjs/go/app/ConnectionsAPI"
 import { model } from "../../../wailsjs/go/models"
 import { useState, type JSX } from "react"
-import { useToast } from "@/hooks/use-toast"
+import { toastError, toastFailure } from "@/shared/toast"
 
 const validateSchema = z.object({
   username: z.string({}),
@@ -44,7 +44,6 @@ export function AddDBDialog({
   dialogTrigger: JSX.Element
 }) {
   const [open, setOpen] = useState(false)
-  const { toast } = useToast()
   const [sslMode, setSslMode] = useState<SSLMode>("")
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -74,15 +73,7 @@ export function AddDBDialog({
           refreshDB()
         })
         .catch((err) => {
-          let message
-          if (err instanceof Error) message = err.message
-          else message = String(err)
-
-          toast({
-            variant: "destructive",
-            title: "Uh oh! Something went wrong.",
-            description: message,
-          })
+          toastError(err, "Uh oh! Something went wrong.")
         })
     } catch (err) {
       let errorMessage = "There was a problem with your request."
@@ -90,11 +81,7 @@ export function AddDBDialog({
         errorMessage = err.message
       }
 
-      toast({
-        variant: "destructive",
-        title: "Uh oh! Something went wrong.",
-        description: errorMessage,
-      })
+      toastFailure("Uh oh! Something went wrong.", errorMessage)
     }
   }
 

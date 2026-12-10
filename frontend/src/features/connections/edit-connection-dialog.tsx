@@ -17,7 +17,7 @@ import { Input } from "@/shared/ui/input"
 import { Label } from "@/shared/ui/label"
 import { z } from "zod"
 import { useState, type JSX } from "react"
-import { useToast } from "@/hooks/use-toast"
+import { toastError, toastFailure, toastSuccess } from "@/shared/toast"
 import { model } from "../../../wailsjs/go/models"
 import {
   SetActiveConnection,
@@ -48,7 +48,6 @@ export function EditConnectionDialog({
   onUpdateSuccess?: (updatedConnection: model.Connection) => void
 }) {
   const [open, setOpen] = useState(false)
-  const { toast } = useToast()
   const [formData, setFormData] = useState({
     uuid: connection.uuid?.toString() || "",
     name: connection.name || "",
@@ -95,10 +94,10 @@ export function EditConnectionDialog({
           return SetActiveConnection(updatedConnection)
         })
         .then(() => {
-          toast({
-            title: "Connection updated",
-            description: "Connection updated and reconnected successfully.",
-          })
+          toastSuccess(
+            "Connection updated",
+            "Connection updated and reconnected successfully.",
+          )
 
           setOpen(false)
 
@@ -111,15 +110,7 @@ export function EditConnectionDialog({
           }
         })
         .catch((err: unknown) => {
-          let message: string
-          if (err instanceof Error) message = err.message
-          else message = String(err)
-
-          toast({
-            variant: "destructive",
-            title: "Connection error",
-            description: message,
-          })
+          toastError(err, "Connection error")
         })
     } catch (err) {
       let errorMessage = "There was a problem with your request."
@@ -129,11 +120,7 @@ export function EditConnectionDialog({
           .join(", ")
       }
 
-      toast({
-        variant: "destructive",
-        title: "Validation error",
-        description: errorMessage,
-      })
+      toastFailure("Validation error", errorMessage)
     }
   }
 

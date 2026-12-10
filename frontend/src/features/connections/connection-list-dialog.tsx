@@ -4,7 +4,7 @@ import {
   ListConnections,
   SetActiveConnection,
 } from "../../../wailsjs/go/app/ConnectionsAPI"
-import { useToast } from "@/hooks/use-toast"
+import { toastFailure } from "@/shared/toast"
 import { cn } from "@/shared/lib/utils"
 
 import { ConnectionAddDialog } from "./connection-add-dialog"
@@ -28,7 +28,6 @@ export function ConnectionListDialog({
 }: {
   dialogTrigger: JSX.Element
 }) {
-  const { toast } = useToast()
   const [open, setOpen] = useState(false)
   const [connections, SetConnections] = useState(Array<model.Connection>)
   const [activeItem, setActiveItem] = useState<number | null>(null)
@@ -44,13 +43,12 @@ export function ConnectionListDialog({
       })
       .catch((err) => {
         console.error(err)
-        toast({
-          title: "Error loading connections",
-          description: err instanceof Error ? err.message : "An error occurred",
-          variant: "destructive",
-        })
+        toastFailure(
+          "Error loading connections",
+          err instanceof Error ? err.message : "An error occurred",
+        )
       })
-  }, [toast])
+  }, [])
 
   useEffect(() => {
     // only fetch the list when the dialog is open
@@ -76,11 +74,10 @@ export function ConnectionListDialog({
       })
       .catch((err) => {
         console.error(err) // TODO: better error handling
-        toast({
-          title: "Error setting active connections",
-          description: err instanceof Error ? err.message : "An error occurred",
-          variant: "destructive",
-        })
+        toastFailure(
+          "Error setting active connections",
+          err instanceof Error ? err.message : "An error occurred",
+        )
       })
   }
 

@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/ui/table"
-import { useToast } from "@/hooks/use-toast"
+import { toastFailure, toastSuccess } from "@/shared/toast"
 import { autocompletion, startCompletion } from "@codemirror/autocomplete"
 import { keymap } from "@codemirror/view"
 import { createSqlCompletions } from "@/features/sql/sql-completions"
@@ -56,7 +56,6 @@ export function QueryInterface({
 }: QueryInterfaceProps) {
   const [queryText, setQueryText] = useState(initialState?.queryText ?? "")
   const [results, setResults] = useState(initialState?.results ?? null)
-  const { toast } = useToast()
   const [queryHistory, setQueryHistory] = useState<string[]>([])
   const [historyIndex, setHistoryIndex] = useState(-1)
   // Both setters are only used by the table calls that are disabled until the
@@ -134,11 +133,7 @@ export function QueryInterface({
 
   const handleQuery = async () => {
     if (!selectedConnection) {
-      toast({
-        title: "Error",
-        description: "Please select a connection first",
-        variant: "destructive",
-      })
+      toastFailure("Error", "Please select a connection first")
       return
     }
 
@@ -154,11 +149,10 @@ export function QueryInterface({
       }
     } catch (err) {
       console.error("Query error", err)
-      toast({
-        title: "Query Error",
-        description: err instanceof Error ? err.message : "An error occurred",
-        variant: "destructive",
-      })
+      toastFailure(
+        "Query Error",
+        err instanceof Error ? err.message : "An error occurred",
+      )
     }
   }
 
@@ -224,11 +218,7 @@ export function QueryInterface({
       const { rowIndex, colIndex, value, tableName, columnName } = editingCell
 
       if (!tableName || !columnName) {
-        toast({
-          title: "Error",
-          description: "Unable to determine table or column name",
-          variant: "destructive",
-        })
+        toastFailure("Error", "Unable to determine table or column name")
         return
       }
 
@@ -260,11 +250,7 @@ export function QueryInterface({
 
       // Without a WHERE condition, do not allow the UPDATE (too dangerous)
       if (!whereConditions) {
-        toast({
-          title: "Error",
-          description: "Cannot update without WHERE conditions",
-          variant: "destructive",
-        })
+        toastFailure("Error", "Cannot update without WHERE conditions")
         return
       }
 
@@ -290,17 +276,16 @@ export function QueryInterface({
       setResults(newResults)
 
       // Success notification
-      toast({
-        title: "Update successful",
-        description: "The value has been updated in the database",
-      })
+      toastSuccess(
+        "Update successful",
+        "The value has been updated in the database",
+      )
     } catch (err) {
       console.error("Update error", err)
-      toast({
-        title: "Update Error",
-        description: err instanceof Error ? err.message : "An error occurred",
-        variant: "destructive",
-      })
+      toastFailure(
+        "Update Error",
+        err instanceof Error ? err.message : "An error occurred",
+      )
     } finally {
       setEditingCell(null)
     }

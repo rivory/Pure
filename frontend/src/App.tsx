@@ -20,8 +20,8 @@ import {
   SidebarTrigger,
 } from "@/shared/ui/sidebar"
 import { cn } from "@/shared/lib/utils"
-import { Toaster } from "@/shared/ui/toaster"
-import { useToast } from "@/hooks/use-toast"
+import { Toaster } from "@/shared/ui/sonner"
+import { toastFailure } from "@/shared/toast"
 import { QueryTabs } from "@/features/sql/query-tabs"
 import {
   Select,
@@ -35,7 +35,6 @@ import type { Tab } from "@/features/sql/query-tabs"
 
 export default function Page() {
   const [connections, SetConnections] = useState(Array<model.Connection>)
-  const { toast } = useToast()
   const [selectedConnection, setSelectedConnection] =
     useState<model.Connection>()
   const [connected, setConnected] = useState(false)
@@ -132,13 +131,12 @@ export default function Page() {
       })
       .catch((err) => {
         console.error(err)
-        toast({
-          title: "Error loading connections",
-          description: err instanceof Error ? err.message : "An error occurred",
-          variant: "destructive",
-        })
+        toastFailure(
+          "Error loading connections",
+          err instanceof Error ? err.message : "An error occurred",
+        )
       })
-  }, [toast])
+  }, [])
 
   useEffect(() => {
     if (selectedConnection) {
@@ -151,15 +149,13 @@ export default function Page() {
         })
         .catch((err) => {
           console.error(err) // TODO: better error handling
-          toast({
-            title: "Error setting active connections",
-            description:
-              err instanceof Error ? err.message : "An error occurred",
-            variant: "destructive",
-          })
+          toastFailure(
+            "Error setting active connections",
+            err instanceof Error ? err.message : "An error occurred",
+          )
         })
     }
-  }, [selectedConnection, loadTableInfo, toast])
+  }, [selectedConnection, loadTableInfo])
 
   useEffect(() => {
     refreshConnection()

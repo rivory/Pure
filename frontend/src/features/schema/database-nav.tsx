@@ -18,11 +18,9 @@ import { CornerLeftUp } from "lucide-react"
 import { ListDatabase } from "../../../wailsjs/go/app/SchemaAPI"
 import { useEffect, useState } from "react"
 import { model } from "../../../wailsjs/go/models"
-import { useToast } from "@/hooks/use-toast"
+import { toastFailure, toastInfo, toastSuccess } from "@/shared/toast"
 
 export function NavDatabase({ connected }: { connected: boolean }) {
-  const { toast } = useToast()
-
   const [databases, setDatabases] = useState(Array<model.Database>)
 
   useEffect(() => {
@@ -31,10 +29,7 @@ export function NavDatabase({ connected }: { connected: boolean }) {
     if (!connected) return
 
     // Toast notification for database loading
-    toast({
-      title: "Loading databases",
-      description: "Fetching database information...",
-    })
+    toastInfo("Loading databases", "Fetching database information...")
 
     ListDatabase()
       .then((result) => {
@@ -42,13 +37,12 @@ export function NavDatabase({ connected }: { connected: boolean }) {
         setDatabases(result || [])
 
         // Success toast
-        toast({
-          title: "Databases loaded",
-          description: result
+        toastSuccess(
+          "Databases loaded",
+          result
             ? `Successfully loaded ${result.length} databases`
             : "No databases found or connection issue",
-          variant: "default",
-        })
+        )
       })
       .catch((err) => {
         console.log(err)
@@ -63,13 +57,9 @@ export function NavDatabase({ connected }: { connected: boolean }) {
           errorMessage = JSON.stringify(err)
         }
 
-        toast({
-          title: "Database loading error",
-          description: errorMessage,
-          variant: "destructive",
-        })
+        toastFailure("Database loading error", errorMessage)
       })
-  }, [connected, toast])
+  }, [connected])
   if (!connected) {
     return (
       <SidebarGroup className="group-data-[collapsible=icon]:hidden">
