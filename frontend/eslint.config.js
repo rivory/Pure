@@ -22,4 +22,22 @@ export default tseslint.config(
       globals: globals.browser,
     },
   },
+  // Only src/api talks to Wails: everything else imports from "@/api".
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/api/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/wailsjs", "**/wailsjs/**"],
+              message: "Import from @/api, the only place that talks to Wails.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 )

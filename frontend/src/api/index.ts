@@ -1,4 +1,4 @@
-// The only module allowed to import wailsjs (enforced by ESLint later).
+// The only module allowed to import wailsjs (enforced by ESLint, see eslint.config.js).
 export * as connections from "./connections"
 export * as schema from "./schema"
 export * as query from "./query"
