@@ -30,7 +30,11 @@ export function NavDatabase({ connected }: { connected: boolean }) {
     if (!connected) return
 
     // Toast notification for database loading
-    toastInfo(strings.schema.loadingTitle, strings.schema.loadingDescription)
+    // The result replaces this toast instead of stacking under it.
+    const loadingId = toastInfo(
+      strings.schema.loadingTitle,
+      strings.schema.loadingDescription,
+    )
 
     ListDatabase()
       .then((result) => {
@@ -43,6 +47,7 @@ export function NavDatabase({ connected }: { connected: boolean }) {
           result
             ? strings.schema.loadedDescription(result.length)
             : strings.schema.noneFound,
+          loadingId,
         )
       })
       .catch((err) => {
@@ -58,7 +63,7 @@ export function NavDatabase({ connected }: { connected: boolean }) {
           errorMessage = JSON.stringify(err)
         }
 
-        toastFailure(strings.schema.loadErrorTitle, errorMessage)
+        toastFailure(strings.schema.loadErrorTitle, errorMessage, loadingId)
       })
   }, [connected])
   if (!connected) {

@@ -13,15 +13,27 @@ export function toastError(e: unknown, title?: string) {
   toast.error(title ?? DEFAULT_ERROR_TITLE, { description: error.message })
 }
 
+// An optional id lets a later toast replace an earlier one (for example a
+// "loading" toast replaced by its result), as the old single-toast viewport did.
+type ToastId = string | number
+
 // toastFailure shows a red toast for a failure whose message is already known.
-export function toastFailure(title: string, description?: string) {
-  toast.error(title, { description })
+export function toastFailure(
+  title: string,
+  description?: string,
+  id?: ToastId,
+) {
+  return toast.error(title, { description, id })
 }
 
-export function toastSuccess(title: string, description?: string) {
-  toast.success(title, { description })
+export function toastSuccess(
+  title: string,
+  description?: string,
+  id?: ToastId,
+) {
+  return toast.success(title, { description, id })
 }
 
-export function toastInfo(title: string, description?: string) {
-  toast.info(title, { description })
+export function toastInfo(title: string, description?: string, id?: ToastId) {
+  return toast.info(title, { description, id })
 }

@@ -71,3 +71,27 @@ describe("the other helpers", () => {
     })
   })
 })
+
+describe("toast ids", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it("passes the id through so a result can replace a loading toast", () => {
+    vi.mocked(toast.info).mockReturnValue("load-1")
+
+    const id = toastInfo("Loading", "wait")
+    toastSuccess("Loaded", "ok", id)
+    toastFailure("Failed", "nope", id)
+
+    expect(id).toBe("load-1")
+    expect(toast.success).toHaveBeenCalledWith("Loaded", {
+      description: "ok",
+      id: "load-1",
+    })
+    expect(toast.error).toHaveBeenCalledWith("Failed", {
+      description: "nope",
+      id: "load-1",
+    })
+  })
+})
