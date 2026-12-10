@@ -25,11 +25,10 @@ export function createTestQueryClient(): QueryClient {
 
 function wrapperFor(queryClient: QueryClient, Extra?: Wrapper) {
   return function TestProviders({ children }: { children?: ReactNode }) {
-    return (
-      <QueryClientProvider client={queryClient}>
-        {Extra ? <Extra>{children}</Extra> : children}
-      </QueryClientProvider>
+    const tree = (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     )
+    return Extra ? <Extra>{tree}</Extra> : tree
   }
 }
 

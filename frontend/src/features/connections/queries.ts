@@ -1,0 +1,124 @@
+import { useEffect, useRef } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { connections, type model } from "@/api"
+import { queryKeys } from "@/shared/lib/query-keys"
+import { strings } from "@/shared/strings"
+import { connectionKey } from "./connection-key"
+import { useConnectionStore, useIsConnected } from "./store"
+
+// Stands in for the list while it loads, so that callers get a stable value.
+export const noConnections: ReadonlyArray<model.Connection> = []
+
+// Go sends null for an empty list.
+function normalise(list: Array<model.Connection> | null) {
+  return list ?? []
+}
+
+export function useConnections() {
+  return useQuery({
+    queryKey: queryKeys.connections,
+    queryFn: () => connections.list(),
+    select: normalise,
+    meta: { errorTitle: strings.connections.loadFailedTitle },
+  })
+}
+
+// The selected connection, read from the list by key so that it is always the
+// current copy (an edit replaces it in the list).
+export function useActiveConnection(): model.Connection | undefined {
+  const { data } = useConnections()
+  const activeKey = useConnectionStore((s) => s.activeKey)
+
+  if (activeKey === null) return undefined
+  return data?.find((c) => connectionKey(c) === activeKey)
+}
+
+// Selects the first connection when none is selected, or when the selected one
+// is gone from the list.
+export function useAutoSelectFirst() {
+  const { data } = useConnections()
+  const activeKey = useConnectionStore((s) => s.activeKey)
+  const select = useConnectionStore((s) => s.select)
+
+  useEffect(() => {
+    if (!data || data.length === 0) return
+    const stillThere =
+      activeKey !== null && data.some((c) => connectionKey(c) === activeKey)
+    if (!stillThere) select(connectionKey(data[0]))
+  }, [data, activeKey, select])
+}
+
+// Tells the backend which connection is active, once for every connection the
+// user selects. It returns whether the backend has activated the selected one:
+// requests that need an active connection must wait for it.
+export function useActivateConnection(): { connected: boolean } {
+  const active = useActiveConnection()
+  const markActivated = useConnectionStore((s) => s.markActivated)
+  const connected = useIsConnected()
+  // The key last sent, so that StrictMode's second effect run (and a new copy
+  // of the same connection after an edit) does not send it again.
+  const requestedKey = useRef<string | null>(null)
+
+  const { mutate } = useMutation({
+    mutationFn: (c: model.Connection) => connections.setActive(c),
+    meta: { errorTitle: strings.connections.setActiveFailedTitle },
+    onSuccess: (_result, c) => {
+      // An answer for a connection the user has left since is stale.
+      const key = connectionKey(c)
+      if (requestedKey.current === key) markActivated(key)
+    },
+  })
+
+  useEffect(() => {
+    if (!active) return
+    const key = connectionKey(active)
+    if (requestedKey.current === key) return
+    requestedKey.current = key
+    mutate(active)
+  }, [active, mutate])
+
+  return { connected }
+}
+
+interface ConnectionInput {
+  connection: model.Connection
+  // Empty on an edit means: keep the stored password.
+  password: string
+}
+
+export function useAddConnection() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ connection, password }: ConnectionInput) =>
+      connections.add(connection, password),
+    meta: { errorTitle: strings.common.requestFailedTitle },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.connections }),
+  })
+}
+
+export function useUpdateConnection() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ connection, password }: ConnectionInput) => {
+      await connections.update(connection, password)
+      // The backend keeps a pool per connection: the active one has to be
+      // opened again to use the new settings.
+      if (
+        useConnectionStore.getState().activeKey === connectionKey(connection)
+      ) {
+        await connections.setActive(connection)
+      }
+    },
+    meta: { errorTitle: strings.connections.connectionErrorTitle },
+    onSuccess: (_result, { connection }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.connections }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.schema(connectionKey(connection)),
+        }),
+      ]),
+  })
+}
