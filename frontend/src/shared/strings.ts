@@ -7,12 +7,14 @@ export const strings = {
     errorTitle: "Error",
     requestFailedTitle: "Uh oh! Something went wrong.",
     requestProblem: "There was a problem with your request.",
+    tryAgain: "Try again",
   },
 
   app: {
     searchPlaceholder: "Search...",
     searchHint: "Press Cmd+K to search",
     breadcrumbQueries: "Queries",
+    crashDescription: "This part of the app hit an unexpected error.",
   },
 
   connections: {

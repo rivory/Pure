@@ -6,6 +6,9 @@ import { Button } from "@/shared/ui/button"
 import { assertNever } from "@/shared/lib/assert-never"
 import type { model } from "@/api"
 
+// TODO: the table list and table info calls (ListTables, GetTableInfo) are
+// disabled until the query engine is back: see loadTables and loadTableInfo in
+// query-interface.tsx. They come back with the table views.
 interface QueryTabsProps {
   selectedConnection?: model.Connection
 }
