@@ -15,58 +15,17 @@ import {
   SidebarMenuSubItem,
 } from "@/shared/ui/sidebar"
 import { CornerLeftUp } from "lucide-react"
-import { ListDatabase } from "../../../wailsjs/go/app/SchemaAPI"
-import { useEffect, useState } from "react"
-import { model } from "../../../wailsjs/go/models"
-import { toastFailure, toastInfo, toastSuccess } from "@/shared/toast"
 import { strings } from "@/shared/strings"
+import { useIsConnected } from "@/features/connections/store"
+import { useDatabases } from "./queries"
 
-export function NavDatabase({ connected }: { connected: boolean }) {
-  const [databases, setDatabases] = useState(Array<model.Database>)
+export function NavDatabase() {
+  const connected = useIsConnected()
+  const { data: databases } = useDatabases()
 
-  useEffect(() => {
-    // The list needs an active connection, which is set after the first render
-    // (and after a restart, once the saved connections are loaded).
-    if (!connected) return
-
-    // Toast notification for database loading
-    // The result replaces this toast instead of stacking under it.
-    const loadingId = toastInfo(
-      strings.schema.loadingTitle,
-      strings.schema.loadingDescription,
-    )
-
-    ListDatabase()
-      .then((result) => {
-        console.log(result)
-        setDatabases(result || [])
-
-        // Success toast
-        toastSuccess(
-          strings.schema.loadedTitle,
-          result
-            ? strings.schema.loadedDescription(result.length)
-            : strings.schema.noneFound,
-          loadingId,
-        )
-      })
-      .catch((err) => {
-        console.log(err)
-
-        // Error toast
-        let errorMessage: string
-        if (err instanceof Error) {
-          errorMessage = err.message
-        } else if (typeof err === "string") {
-          errorMessage = err
-        } else {
-          errorMessage = JSON.stringify(err)
-        }
-
-        toastFailure(strings.schema.loadErrorTitle, errorMessage, loadingId)
-      })
-  }, [connected])
-  if (!connected) {
+  // Before the first list there is nothing to show. While another connection
+  // is being activated the list of the previous one stays.
+  if (!connected && !databases) {
     return (
       <SidebarGroup className="group-data-[collapsible=icon]:hidden">
         <SidebarMenu>

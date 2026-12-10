@@ -1,15 +1,13 @@
-import { useState, useEffect, useCallback, type JSX } from "react"
-import { model } from "../../../wailsjs/go/models"
-import {
-  ListConnections,
-  SetActiveConnection,
-} from "../../../wailsjs/go/app/ConnectionsAPI"
-import { toastFailure } from "@/shared/toast"
+import { useState, type JSX } from "react"
+import type { model } from "@/api"
 import { strings } from "@/shared/strings"
 import { cn } from "@/shared/lib/utils"
 
 import { ConnectionAddDialog } from "./connection-add-dialog"
 import { ConnectionEditDialog } from "./connection-edit-dialog"
+import { connectionKey } from "./connection-key"
+import { noConnections, useConnections } from "./queries"
+import { useConnectionStore } from "./store"
 
 import { PlugZap, Pencil, Trash2 } from "lucide-react"
 import {
@@ -30,33 +28,14 @@ export function ConnectionListDialog({
   dialogTrigger: JSX.Element
 }) {
   const [open, setOpen] = useState(false)
-  const [connections, SetConnections] = useState(Array<model.Connection>)
   const [activeItem, setActiveItem] = useState<number | null>(null)
+  const { data } = useConnections()
+  const connections = data ?? noConnections
+  const select = useConnectionStore((s) => s.select)
 
   // Calculate the height of the container
   const maxVisibleItems = 5
   const maxHeight = `${Math.min(maxVisibleItems, maxVisibleItems) * 3.5}rem`
-
-  const GetListConnections = useCallback(() => {
-    ListConnections()
-      .then((result) => {
-        SetConnections(result)
-      })
-      .catch((err) => {
-        console.error(err)
-        toastFailure(
-          strings.connections.loadFailedTitle,
-          err instanceof Error ? err.message : strings.common.genericError,
-        )
-      })
-  }, [])
-
-  useEffect(() => {
-    // only fetch the list when the dialog is open
-    if (open === true) {
-      GetListConnections()
-    }
-  }, [open, GetListConnections])
 
   const connectionAddTrigger = (
     <Button>{strings.connections.newConnection}</Button>
@@ -68,20 +47,10 @@ export function ConnectionListDialog({
     </button>
   )
 
+  // The same path as the switcher: the app activates the selected connection.
   const onItemClick = (item: model.Connection) => {
-    console.log(`Clicked: ${item.name}`)
-    SetActiveConnection(item)
-      .then(() => {
-        console.log("connected to db ")
-        setOpen(false)
-      })
-      .catch((err) => {
-        console.error(err) // TODO: better error handling
-        toastFailure(
-          strings.connections.setActiveFailedTitle,
-          err instanceof Error ? err.message : strings.common.genericError,
-        )
-      })
+    select(connectionKey(item))
+    setOpen(false)
   }
 
   // TODO: delete item
@@ -104,7 +73,7 @@ export function ConnectionListDialog({
             <div className="pr-4">
               {connections.map((item, index) => (
                 <div
-                  key={item.id}
+                  key={connectionKey(item)}
                   className={cn(
                     "group flex items-center w-full text-left",
                     "transition-colors duration-200 ease-in-out",
@@ -140,7 +109,6 @@ export function ConnectionListDialog({
                   <div className="flex items-center pr-2">
                     <ConnectionEditDialog
                       dialogTrigger={connectionEditTrigger}
-                      callback={GetListConnections}
                       connection={item}
                     />
                     <button
@@ -162,10 +130,7 @@ export function ConnectionListDialog({
           </ScrollArea>
         </div>
         <DialogFooter>
-          <ConnectionAddDialog
-            dialogTrigger={connectionAddTrigger}
-            callback={GetListConnections}
-          />
+          <ConnectionAddDialog dialogTrigger={connectionAddTrigger} />
         </DialogFooter>
       </DialogContent>
     </Dialog>

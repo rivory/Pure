@@ -1,0 +1,202 @@
+import { screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { AppError, connections } from "@/api"
+import { queryKeys } from "@/shared/lib/query-keys"
+import { toastError, toastSuccess } from "@/shared/toast"
+import { makeConnection } from "@/test/fixtures"
+import { createTestQueryClient, renderWithProviders } from "@/test/render"
+import { ConnectionAddDialog } from "./connection-add-dialog"
+import { ConnectionEditDialog } from "./connection-edit-dialog"
+import { ConnectionListDialog } from "./connection-list-dialog"
+import { useConnectionStore } from "./store"
+
+vi.mock("@/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api")>()),
+  connections: {
+    list: vi.fn(),
+    add: vi.fn(),
+    update: vi.fn(),
+    setActive: vi.fn(),
+  },
+}))
+vi.mock("@/shared/toast", () => ({
+  toastError: vi.fn(),
+  toastFailure: vi.fn(),
+  toastSuccess: vi.fn(),
+  toastInfo: vi.fn(),
+}))
+
+const initialStore = useConnectionStore.getState()
+const local = makeConnection({ uuid: "uuid-1", name: "Local" })
+const staging = makeConnection({
+  id: 2,
+  uuid: "uuid-2",
+  name: "Staging",
+  host: "db.example.com",
+  port: 6543,
+})
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  useConnectionStore.setState(initialStore, true)
+  vi.mocked(connections.list).mockResolvedValue([local, staging])
+  vi.mocked(connections.add).mockResolvedValue(undefined)
+  vi.mocked(connections.update).mockResolvedValue(undefined)
+  vi.mocked(connections.setActive).mockResolvedValue(undefined)
+})
+
+describe("ConnectionEditDialog", () => {
+  async function openEditDialog(onUpdated?: () => void) {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <ConnectionEditDialog
+        connection={local}
+        onUpdated={onUpdated}
+        dialogTrigger={<button>Edit</button>}
+      />,
+    )
+    await user.click(screen.getByRole("button", { name: "Edit" }))
+    return user
+  }
+
+  it("saves with the typed password as the second argument", async () => {
+    const onUpdated = vi.fn()
+    const user = await openEditDialog(onUpdated)
+
+    await user.type(screen.getByLabelText("Password"), "s3cret")
+    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+
+    await waitFor(() => expect(connections.update).toHaveBeenCalledTimes(1))
+    expect(connections.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uuid: local.uuid,
+        name: "Local",
+        host: "localhost",
+        port: 5432,
+      }),
+      "s3cret",
+    )
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith(
+        "Connection updated",
+        "Connection updated and reconnected successfully.",
+      ),
+    )
+    expect(onUpdated).toHaveBeenCalledWith(
+      expect.objectContaining({ uuid: local.uuid }),
+    )
+  })
+
+  it("sends an empty password when it is left blank, to keep the stored one", async () => {
+    const user = await openEditDialog()
+
+    expect(screen.getByLabelText("Password")).toHaveAttribute(
+      "placeholder",
+      "Unchanged",
+    )
+    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+
+    await waitFor(() =>
+      expect(connections.update).toHaveBeenCalledWith(
+        expect.objectContaining({ uuid: local.uuid }),
+        "",
+      ),
+    )
+  })
+
+  it("shows the error when the update is rejected", async () => {
+    const error = new AppError("AUTH_FAILED", "Password rejected")
+    vi.mocked(connections.update).mockRejectedValue(error)
+    const onUpdated = vi.fn()
+    const user = await openEditDialog(onUpdated)
+
+    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(error, "Connection error"),
+    )
+    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(onUpdated).not.toHaveBeenCalled()
+  })
+})
+
+describe("ConnectionAddDialog", () => {
+  it("adds the connection with its password", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <ConnectionAddDialog dialogTrigger={<button>New</button>} />,
+    )
+    await user.click(screen.getByRole("button", { name: "New" }))
+
+    expect(screen.getByText("New connection")).toBeInTheDocument()
+    expect(screen.getByText("Add a new connection.")).toBeInTheDocument()
+    expect(screen.getByLabelText("Database")).toHaveAttribute(
+      "placeholder",
+      "postgres",
+    )
+
+    await user.type(screen.getByLabelText("Name"), "Prod")
+    await user.type(screen.getByLabelText("Username"), "app")
+    await user.type(screen.getByLabelText("Password"), "pw")
+    await user.type(screen.getByLabelText("Host"), "db.example.com")
+    await user.type(screen.getByLabelText("Port"), "5432")
+    await user.click(screen.getByRole("button", { name: "Add" }))
+
+    await waitFor(() => expect(connections.add).toHaveBeenCalledTimes(1))
+    expect(connections.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Prod",
+        username: "app",
+        host: "db.example.com",
+        port: 5432,
+        sslMode: "",
+      }),
+      "pw",
+    )
+  })
+
+  it("shows the error when the add is rejected", async () => {
+    const error = new AppError("CONN_REFUSED", "Cannot reach the server")
+    vi.mocked(connections.add).mockRejectedValue(error)
+    const user = userEvent.setup()
+    renderWithProviders(
+      <ConnectionAddDialog dialogTrigger={<button>New</button>} />,
+    )
+    await user.click(screen.getByRole("button", { name: "New" }))
+    await user.type(screen.getByLabelText("Port"), "5432")
+    await user.click(screen.getByRole("button", { name: "Add" }))
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        error,
+        "Uh oh! Something went wrong.",
+      ),
+    )
+  })
+})
+
+describe("ConnectionListDialog", () => {
+  it("selects the clicked connection through the store, not by activating it itself", async () => {
+    const user = userEvent.setup()
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.connections, [local, staging])
+    renderWithProviders(
+      <ConnectionListDialog dialogTrigger={<button>Connections</button>} />,
+      { queryClient },
+    )
+    await user.click(screen.getByRole("button", { name: "Connections" }))
+
+    await user.click(screen.getByText("Staging"))
+
+    expect(useConnectionStore.getState().activeKey).toBe("uuid-2")
+    expect(connections.setActive).not.toHaveBeenCalled()
+    // The dialog closes after the selection.
+    await waitFor(() =>
+      expect(screen.queryByText("Establish or create a new connection.")).toBe(
+        null,
+      ),
+    )
+  })
+})

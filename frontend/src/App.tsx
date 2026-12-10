@@ -1,9 +1,4 @@
 import { useState, useEffect, useCallback } from "react"
-import { model } from "../wailsjs/go/models"
-import {
-  ListConnections,
-  SetActiveConnection,
-} from "../wailsjs/go/app/ConnectionsAPI"
 import { TitleBarPressedDouble } from "../wailsjs/go/app/WindowAPI"
 import { AppSidebar } from "@/app/sidebar"
 import {
@@ -21,9 +16,13 @@ import {
 } from "@/shared/ui/sidebar"
 import { cn } from "@/shared/lib/utils"
 import { Toaster } from "@/shared/ui/sonner"
-import { toastFailure } from "@/shared/toast"
 import { strings } from "@/shared/strings"
 import { QueryTabs } from "@/features/sql/query-tabs"
+import {
+  useActivateConnection,
+  useActiveConnection,
+  useAutoSelectFirst,
+} from "@/features/connections/queries"
 import {
   Select,
   SelectContent,
@@ -35,10 +34,11 @@ import { TableInfo } from "@/features/sql/types"
 import type { Tab } from "@/features/sql/query-tabs"
 
 export default function Page() {
-  const [connections, SetConnections] = useState(Array<model.Connection>)
-  const [selectedConnection, setSelectedConnection] =
-    useState<model.Connection>()
-  const [connected, setConnected] = useState(false)
+  // The connection list, the selection and the activation live in the
+  // connections feature (queries and store).
+  useAutoSelectFirst()
+  useActivateConnection()
+  const selectedConnection = useActiveConnection()
   const [isSearchVisible, setIsSearchVisible] = useState(false)
 
   const [activeTab, setActiveTab] = useState("1")
@@ -121,46 +121,11 @@ export default function Page() {
     }
   }, [selectedConnection])
 
-  const refreshConnection = useCallback(() => {
-    ListConnections()
-      .then((result) => {
-        SetConnections(result)
-        // Keep the current choice, otherwise take the first connection.
-        if (result.length > 0) {
-          setSelectedConnection((current) => current ?? result[0])
-        }
-      })
-      .catch((err) => {
-        console.error(err)
-        toastFailure(
-          strings.connections.loadFailedTitle,
-          err instanceof Error ? err.message : strings.common.genericError,
-        )
-      })
-  }, [])
-
   useEffect(() => {
     if (selectedConnection) {
       loadTableInfo()
-
-      SetActiveConnection(selectedConnection)
-        .then(() => {
-          console.log("connected to db ")
-          setConnected(true)
-        })
-        .catch((err) => {
-          console.error(err) // TODO: better error handling
-          toastFailure(
-            strings.connections.setActiveFailedTitle,
-            err instanceof Error ? err.message : strings.common.genericError,
-          )
-        })
     }
   }, [selectedConnection, loadTableInfo])
-
-  useEffect(() => {
-    refreshConnection()
-  }, [refreshConnection])
 
   return (
     <div>
@@ -194,12 +159,7 @@ export default function Page() {
         )}
       </div>
       <SidebarProvider>
-        <AppSidebar
-          connections={connections}
-          refreshConnection={refreshConnection}
-          onSelectConnection={setSelectedConnection}
-          connected={connected}
-        />
+        <AppSidebar />
         <div
           id="content"
           className={cn(

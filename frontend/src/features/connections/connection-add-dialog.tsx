@@ -1,9 +1,8 @@
 import { useState, type JSX } from "react"
-import { toastError, toastFailure } from "@/shared/toast"
+import { toastFailure } from "@/shared/toast"
 import { strings } from "@/shared/strings"
 import { z } from "zod"
-import { AddConnection } from "../../../wailsjs/go/app/ConnectionsAPI"
-import { model } from "../../../wailsjs/go/models"
+import { model } from "@/api"
 
 import {
   Dialog,
@@ -18,6 +17,7 @@ import { Input } from "@/shared/ui/input"
 import { Label } from "@/shared/ui/label"
 import { Button } from "@/shared/ui/button"
 import { SSLModeSelect, sslModeSchema, type SSLMode } from "./ssl-mode-select"
+import { useAddConnection } from "./queries"
 
 const validateSchema = z.object({
   username: z.string({}),
@@ -33,43 +33,23 @@ const validateSchema = z.object({
 
 export function ConnectionAddDialog({
   dialogTrigger,
-  callback,
 }: {
   dialogTrigger: JSX.Element
-  callback: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [sslMode, setSslMode] = useState<SSLMode>("")
+  const addConnection = useAddConnection()
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     // Prevent the browser from reloading the page
     e.preventDefault()
     const form = e.currentTarget
     const formData = new FormData(form)
     const data = Object.fromEntries(formData)
 
+    let validatedForm: z.infer<typeof validateSchema>
     try {
-      const validatedForm = validateSchema.parse({ ...data, sslMode })
-
-      AddConnection(
-        model.Connection.createFrom({
-          name: validatedForm.name,
-          username: validatedForm.username,
-          host: validatedForm.host,
-          port: validatedForm.port,
-          database: validatedForm.database,
-          sslMode: validatedForm.sslMode,
-        }),
-        validatedForm.password,
-      )
-        .then(() => {
-          setOpen(false)
-          setSslMode("")
-          callback()
-        })
-        .catch((err) => {
-          toastError(err, strings.common.requestFailedTitle)
-        })
+      validatedForm = validateSchema.parse({ ...data, sslMode })
     } catch (err) {
       let errorMessage: string = strings.common.requestProblem
       if (err instanceof z.ZodError) {
@@ -77,6 +57,25 @@ export function ConnectionAddDialog({
       }
 
       toastFailure(strings.common.requestFailedTitle, errorMessage)
+      return
+    }
+
+    try {
+      await addConnection.mutateAsync({
+        connection: model.Connection.createFrom({
+          name: validatedForm.name,
+          username: validatedForm.username,
+          host: validatedForm.host,
+          port: validatedForm.port,
+          database: validatedForm.database,
+          sslMode: validatedForm.sslMode,
+        }),
+        password: validatedForm.password,
+      })
+      setOpen(false)
+      setSslMode("")
+    } catch {
+      // The query client shows the error toast (see useAddConnection).
     }
   }
 
@@ -126,7 +125,7 @@ export function ConnectionAddDialog({
               <Input id="host" name="host" className="col-span-3" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="host" className="text-right">
+              <Label htmlFor="port" className="text-right">
                 {strings.connections.fields.port}
               </Label>
               <Input

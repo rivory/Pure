@@ -1,4 +1,3 @@
-import * as React from "react"
 import { ChevronsUpDown, Plus, Database, Edit3 } from "lucide-react"
 import {
   DropdownMenu,
@@ -14,11 +13,13 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/shared/ui/sidebar"
-import { model } from "../../../wailsjs/go/models"
 import { Button } from "@/shared/ui/button"
 import { strings } from "@/shared/strings"
-import { AddDBDialog } from "@/features/connections/add-db-dialog"
-import { EditConnectionDialog } from "@/features/connections/edit-connection-dialog"
+import { ConnectionAddDialog } from "./connection-add-dialog"
+import { ConnectionEditDialog } from "./connection-edit-dialog"
+import { connectionKey } from "./connection-key"
+import { noConnections, useActiveConnection, useConnections } from "./queries"
+import { useConnectionStore } from "./store"
 import {
   Tooltip,
   TooltipContent,
@@ -26,43 +27,36 @@ import {
   TooltipTrigger,
 } from "@/shared/ui/tooltip"
 
-export function ConnectionSwitcher({
-  connections,
-  refreshConnection,
-  onSelectConnection,
-}: {
-  connections: Array<model.Connection>
-  refreshConnection: () => void
-  onSelectConnection: (connection: model.Connection) => void
-}) {
+export function ConnectionSwitcher() {
+  // Every hook runs on every render, before any early return.
   const { isMobile } = useSidebar()
-  const hasConnections =
-    connections !== null && connections.length !== 0 ? true : false
+  const { data } = useConnections()
+  const connections = data ?? noConnections
+  const activeConnection = useActiveConnection()
+  const select = useConnectionStore((s) => s.select)
 
-  let trigger = (
-    <SidebarMenuButton variant="outline">
-      <Plus />
-      {strings.connections.addDatabase}
-    </SidebarMenuButton>
-  )
-
-  if (hasConnections === false) {
+  if (connections.length === 0) {
     return (
       <SidebarMenu>
         <SidebarMenuItem>
-          <AddDBDialog refreshDB={refreshConnection} dialogTrigger={trigger} />
+          <ConnectionAddDialog
+            dialogTrigger={
+              <SidebarMenuButton variant="outline">
+                <Plus />
+                {strings.connections.addDatabase}
+              </SidebarMenuButton>
+            }
+          />
         </SidebarMenuItem>
       </SidebarMenu>
     )
   }
 
-  // FIXME: this hook is called after the early return above, which breaks the
-  // rules of hooks (the hook count changes once the first connection exists).
-  // Left as is here because this change must not alter behaviour.
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  const [activeConnection, setActiveConnection] = React.useState(connections[0])
+  // Until the first connection is selected, the trigger shows the first one,
+  // which is the one that gets selected.
+  const shown = activeConnection ?? connections[0]
 
-  trigger = (
+  const trigger = (
     <DropdownMenuItem
       onSelect={(e) => e.preventDefault()}
       className="gap-2 p-2"
@@ -89,12 +83,8 @@ export function ConnectionSwitcher({
                 <Database className="size-4" />
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-semibold">
-                  {activeConnection.name}
-                </span>
-                <span className="truncate text-xs">
-                  {activeConnection.name}
-                </span>
+                <span className="truncate font-semibold">{shown.name}</span>
+                <span className="truncate text-xs">{shown.name}</span>
               </div>
               <ChevronsUpDown className="ml-auto" />
             </SidebarMenuButton>
@@ -108,60 +98,46 @@ export function ConnectionSwitcher({
             <DropdownMenuLabel className="text-xs text-muted-foreground">
               {strings.connections.title}
             </DropdownMenuLabel>
-            {connections !== null && connections.length !== 0
-              ? connections.map((connection) => (
-                  <div key={connection.name} className="flex">
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setActiveConnection(connection)
-                        onSelectConnection(connection)
-                      }}
-                      className="flex-1 gap-2 p-2"
-                    >
-                      <div className="flex size-6 items-center justify-center rounded-sm border">
-                        <Database className="size-4 shrink-0" />
-                      </div>
-                      {connection.name}
-                    </DropdownMenuItem>
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <EditConnectionDialog
-                            connection={connection}
-                            refreshDB={refreshConnection}
-                            onUpdateSuccess={(
-                              updatedConnection: model.Connection,
-                            ) => {
-                              setActiveConnection(updatedConnection)
-                              onSelectConnection(updatedConnection)
-                            }}
-                            dialogTrigger={
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 mr-1 my-auto"
-                                onClick={(e) => {
-                                  e.stopPropagation() // Prevent triggering dropdown item click
-                                }}
-                              >
-                                <Edit3 className="size-4" />
-                              </Button>
-                            }
-                          />
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>{strings.connections.editConnection}</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
+            {connections.map((connection) => (
+              <div key={connectionKey(connection)} className="flex">
+                <DropdownMenuItem
+                  onClick={() => select(connectionKey(connection))}
+                  className="flex-1 gap-2 p-2"
+                >
+                  <div className="flex size-6 items-center justify-center rounded-sm border">
+                    <Database className="size-4 shrink-0" />
                   </div>
-                ))
-              : ""}
+                  {connection.name}
+                </DropdownMenuItem>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <ConnectionEditDialog
+                        connection={connection}
+                        onUpdated={(updated) => select(connectionKey(updated))}
+                        dialogTrigger={
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 mr-1 my-auto"
+                            onClick={(e) => {
+                              e.stopPropagation() // Prevent triggering dropdown item click
+                            }}
+                          >
+                            <Edit3 className="size-4" />
+                          </Button>
+                        }
+                      />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>{strings.connections.editConnection}</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
+            ))}
             <DropdownMenuSeparator />
-            <AddDBDialog
-              refreshDB={refreshConnection}
-              dialogTrigger={trigger}
-            />
+            <ConnectionAddDialog dialogTrigger={trigger} />
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

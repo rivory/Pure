@@ -1,12 +1,8 @@
 import { useState, type JSX } from "react"
-import { toastError, toastFailure, toastSuccess } from "@/shared/toast"
+import { toastFailure, toastSuccess } from "@/shared/toast"
 import { strings } from "@/shared/strings"
-import { model } from "../../../wailsjs/go/models"
+import type { model } from "@/api"
 import { z } from "zod"
-import {
-  SetActiveConnection,
-  UpdateConnection,
-} from "../../../wailsjs/go/app/ConnectionsAPI"
 import {
   Dialog,
   DialogContent,
@@ -20,9 +16,9 @@ import { Input } from "@/shared/ui/input"
 import { Label } from "@/shared/ui/label"
 import { Button } from "@/shared/ui/button"
 import { SSLModeSelect, sslModeSchema, type SSLMode } from "./ssl-mode-select"
+import { useUpdateConnection } from "./queries"
 
 const validateSchema = z.object({
-  uuid: z.string({}),
   name: z.string({}),
   username: z.string({}),
   password: z.string({}),
@@ -36,16 +32,17 @@ const validateSchema = z.object({
 
 export function ConnectionEditDialog({
   dialogTrigger,
-  callback,
   connection,
+  onUpdated,
 }: {
   dialogTrigger: JSX.Element
-  callback: () => void
   connection: model.Connection
+  // Called with the saved connection, once the update went through.
+  onUpdated?: (connection: model.Connection) => void
 }) {
   const [open, setOpen] = useState(false)
+  const updateConnection = useUpdateConnection()
   const [formData, setFormData] = useState({
-    uuid: connection.uuid?.toString() || "",
     name: connection.name || "",
     username: connection.username || "",
     password: "", // never prefilled: an empty value keeps the current password
@@ -64,50 +61,12 @@ export function ConnectionEditDialog({
     }))
   }
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
 
+    let validatedForm: z.infer<typeof validateSchema>
     try {
-      const validatedForm = validateSchema.parse(formData)
-
-      // Create a connection object
-      const updatedConnection: model.Connection = {
-        id: connection.id, // Keep the original ID
-        uuid: connection.uuid, // Keep the original UUID
-        name: validatedForm.name,
-        type: connection.type, // Keep the original type
-        username: validatedForm.username,
-        host: validatedForm.host,
-        port: validatedForm.port,
-        database: validatedForm.database,
-        sslMode: validatedForm.sslMode,
-      }
-
-      // First update the connection
-      UpdateConnection(updatedConnection, validatedForm.password)
-        .then(() => {
-          // Then set it as active
-          return SetActiveConnection(updatedConnection)
-        })
-        .then(() => {
-          toastSuccess(
-            strings.connections.edit.updatedTitle,
-            strings.connections.edit.updatedDescription,
-          )
-
-          setOpen(false)
-
-          // Refresh the connection list
-          callback()
-
-          // // Notify parent component
-          // if (onUpdateSuccess) {
-          //     onUpdateSuccess(updatedConnection);
-          // }
-        })
-        .catch((err: unknown) => {
-          toastError(err, strings.connections.connectionErrorTitle)
-        })
+      validatedForm = validateSchema.parse(formData)
     } catch (err) {
       let errorMessage: string = strings.common.requestProblem
       if (err instanceof z.ZodError) {
@@ -117,6 +76,35 @@ export function ConnectionEditDialog({
       }
 
       toastFailure(strings.connections.validationErrorTitle, errorMessage)
+      return
+    }
+
+    // Create a connection object
+    const updatedConnection: model.Connection = {
+      id: connection.id, // Keep the original ID
+      uuid: connection.uuid, // Keep the original UUID
+      name: validatedForm.name,
+      type: connection.type, // Keep the original type
+      username: validatedForm.username,
+      host: validatedForm.host,
+      port: validatedForm.port,
+      database: validatedForm.database,
+      sslMode: validatedForm.sslMode,
+    }
+
+    try {
+      await updateConnection.mutateAsync({
+        connection: updatedConnection,
+        password: validatedForm.password,
+      })
+      toastSuccess(
+        strings.connections.edit.updatedTitle,
+        strings.connections.edit.updatedDescription,
+      )
+      setOpen(false)
+      onUpdated?.(updatedConnection)
+    } catch {
+      // The query client shows the error toast (see useUpdateConnection).
     }
   }
 

@@ -50,19 +50,11 @@ export const strings = {
     list: {
       description: "Establish or create a new connection.",
     },
-    // The newer dialog, used from the connection list.
     add: {
       title: "New connection",
       description: "Add a new connection.",
       submit: "Add",
     },
-    // The older dialog, used from the sidebar connection switcher.
-    addLegacy: {
-      title: "Add Connection",
-      description: "Add a connection to connect to it.",
-      submit: "Add",
-    },
-    // The newer and the older edit dialogs have the same text.
     edit: {
       title: "Edit Connection",
       description: "Edit your database connection settings.",

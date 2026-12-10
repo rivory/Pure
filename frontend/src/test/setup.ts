@@ -2,6 +2,30 @@ import "@testing-library/jest-dom/vitest"
 import { cleanup } from "@testing-library/react"
 import { afterEach } from "vitest"
 
+// jsdom has no matchMedia, which the sidebar reads to tell a phone from a
+// desktop. Tests see a desktop. (Plain functions, not vi.fn: a test that resets
+// all mocks must not break it.)
+Object.defineProperty(window, "matchMedia", {
+  writable: true,
+  value: (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  }),
+})
+
+// Radix's scroll area measures itself with a ResizeObserver, which jsdom lacks.
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
 afterEach(() => {
   cleanup()
 })
