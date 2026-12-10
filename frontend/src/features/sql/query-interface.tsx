@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/shared/ui/table"
 import { toastFailure, toastSuccess } from "@/shared/toast"
+import { strings } from "@/shared/strings"
 import { autocompletion, startCompletion } from "@codemirror/autocomplete"
 import { keymap } from "@codemirror/view"
 import { createSqlCompletions } from "@/features/sql/sql-completions"
@@ -133,7 +134,7 @@ export function QueryInterface({
 
   const handleQuery = async () => {
     if (!selectedConnection) {
-      toastFailure("Error", "Please select a connection first")
+      toastFailure(strings.common.errorTitle, strings.sql.selectConnectionFirst)
       return
     }
 
@@ -150,8 +151,8 @@ export function QueryInterface({
     } catch (err) {
       console.error("Query error", err)
       toastFailure(
-        "Query Error",
-        err instanceof Error ? err.message : "An error occurred",
+        strings.sql.queryErrorTitle,
+        err instanceof Error ? err.message : strings.common.genericError,
       )
     }
   }
@@ -218,7 +219,7 @@ export function QueryInterface({
       const { rowIndex, colIndex, value, tableName, columnName } = editingCell
 
       if (!tableName || !columnName) {
-        toastFailure("Error", "Unable to determine table or column name")
+        toastFailure(strings.common.errorTitle, strings.sql.unknownTarget)
         return
       }
 
@@ -250,7 +251,7 @@ export function QueryInterface({
 
       // Without a WHERE condition, do not allow the UPDATE (too dangerous)
       if (!whereConditions) {
-        toastFailure("Error", "Cannot update without WHERE conditions")
+        toastFailure(strings.common.errorTitle, strings.sql.updateNeedsWhere)
         return
       }
 
@@ -277,14 +278,14 @@ export function QueryInterface({
 
       // Success notification
       toastSuccess(
-        "Update successful",
-        "The value has been updated in the database",
+        strings.sql.updateSuccessTitle,
+        strings.sql.updateSuccessDescription,
       )
     } catch (err) {
       console.error("Update error", err)
       toastFailure(
-        "Update Error",
-        err instanceof Error ? err.message : "An error occurred",
+        strings.sql.updateErrorTitle,
+        err instanceof Error ? err.message : strings.common.genericError,
       )
     } finally {
       setEditingCell(null)
@@ -337,7 +338,7 @@ export function QueryInterface({
             }}
           />
         </div>
-        <Button onClick={handleQuery}>Run Query</Button>
+        <Button onClick={handleQuery}>{strings.sql.runQuery}</Button>
       </div>
 
       {results && (
@@ -377,7 +378,7 @@ export function QueryInterface({
                         />
                       ) : (
                         <span className="px-1 py-0.5 rounded hover:bg-muted">
-                          {cell === null ? "NULL" : String(cell)}
+                          {cell === null ? strings.sql.nullCell : String(cell)}
                         </span>
                       )}
                     </TableCell>

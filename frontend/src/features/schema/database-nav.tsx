@@ -19,6 +19,7 @@ import { ListDatabase } from "../../../wailsjs/go/app/SchemaAPI"
 import { useEffect, useState } from "react"
 import { model } from "../../../wailsjs/go/models"
 import { toastFailure, toastInfo, toastSuccess } from "@/shared/toast"
+import { strings } from "@/shared/strings"
 
 export function NavDatabase({ connected }: { connected: boolean }) {
   const [databases, setDatabases] = useState(Array<model.Database>)
@@ -29,7 +30,7 @@ export function NavDatabase({ connected }: { connected: boolean }) {
     if (!connected) return
 
     // Toast notification for database loading
-    toastInfo("Loading databases", "Fetching database information...")
+    toastInfo(strings.schema.loadingTitle, strings.schema.loadingDescription)
 
     ListDatabase()
       .then((result) => {
@@ -38,10 +39,10 @@ export function NavDatabase({ connected }: { connected: boolean }) {
 
         // Success toast
         toastSuccess(
-          "Databases loaded",
+          strings.schema.loadedTitle,
           result
-            ? `Successfully loaded ${result.length} databases`
-            : "No databases found or connection issue",
+            ? strings.schema.loadedDescription(result.length)
+            : strings.schema.noneFound,
         )
       })
       .catch((err) => {
@@ -57,7 +58,7 @@ export function NavDatabase({ connected }: { connected: boolean }) {
           errorMessage = JSON.stringify(err)
         }
 
-        toastFailure("Database loading error", errorMessage)
+        toastFailure(strings.schema.loadErrorTitle, errorMessage)
       })
   }, [connected])
   if (!connected) {
@@ -69,8 +70,9 @@ export function NavDatabase({ connected }: { connected: boolean }) {
               <CornerLeftUp className="text-muted-foreground"></CornerLeftUp>
 
               <p className="text-sm text-muted-foreground">
-                You need to add <br />
-                an active connection.
+                {strings.schema.needConnectionLead}
+                <br />
+                {strings.schema.needConnectionTail}
               </p>
             </div>
           </div>
@@ -81,7 +83,7 @@ export function NavDatabase({ connected }: { connected: boolean }) {
   return (
     <SidebarGroup className="group-data-[collapsible=icon]:hidden">
       <SidebarMenu>
-        <SidebarGroupLabel>Databases</SidebarGroupLabel>
+        <SidebarGroupLabel>{strings.schema.databases}</SidebarGroupLabel>
         {databases?.map((db) => (
           <Collapsible
             key={db.Name}

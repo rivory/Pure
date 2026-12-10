@@ -3,7 +3,9 @@ import { toast } from "sonner"
 // Wails runtime, which a toast helper must not pull in.
 import { toAppError } from "@/api/errors"
 
-const DEFAULT_ERROR_TITLE = "Something went wrong"
+import { strings } from "@/shared/strings"
+
+const DEFAULT_ERROR_TITLE = strings.common.defaultErrorTitle
 
 // toastError shows any rejection (AppError, Error, string) as a red toast.
 export function toastError(e: unknown, title?: string) {

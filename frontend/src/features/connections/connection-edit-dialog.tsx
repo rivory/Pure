@@ -1,5 +1,6 @@
 import { useState, type JSX } from "react"
 import { toastError, toastFailure, toastSuccess } from "@/shared/toast"
+import { strings } from "@/shared/strings"
 import { model } from "../../../wailsjs/go/models"
 import { z } from "zod"
 import {
@@ -90,8 +91,8 @@ export function ConnectionEditDialog({
         })
         .then(() => {
           toastSuccess(
-            "Connection updated",
-            "Connection updated and reconnected successfully.",
+            strings.connections.edit.updatedTitle,
+            strings.connections.edit.updatedDescription,
           )
 
           setOpen(false)
@@ -105,17 +106,17 @@ export function ConnectionEditDialog({
           // }
         })
         .catch((err: unknown) => {
-          toastError(err, "Connection error")
+          toastError(err, strings.connections.connectionErrorTitle)
         })
     } catch (err) {
-      let errorMessage = "There was a problem with your request."
+      let errorMessage: string = strings.common.requestProblem
       if (err instanceof z.ZodError) {
         errorMessage = err.issues
           .map((e) => `${e.path}: ${e.message}`)
           .join(", ")
       }
 
-      toastFailure("Validation error", errorMessage)
+      toastFailure(strings.connections.validationErrorTitle, errorMessage)
     }
   }
 
@@ -124,16 +125,16 @@ export function ConnectionEditDialog({
       <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle>Edit Connection</DialogTitle>
+          <DialogTitle>{strings.connections.edit.title}</DialogTitle>
           <DialogDescription>
-            Edit your database connection settings.
+            {strings.connections.edit.description}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit}>
           <div className="grid gap-4 py-4">
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="name" className="text-right">
-                Name
+                {strings.connections.fields.name}
               </Label>
               <Input
                 id="name"
@@ -145,7 +146,7 @@ export function ConnectionEditDialog({
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="username" className="text-right">
-                Username
+                {strings.connections.fields.username}
               </Label>
               <Input
                 id="username"
@@ -157,14 +158,14 @@ export function ConnectionEditDialog({
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="password" className="text-right">
-                Password
+                {strings.connections.fields.password}
               </Label>
               <Input
                 id="password"
                 name="password"
                 value={formData.password}
                 onChange={handleChange}
-                placeholder="Unchanged"
+                placeholder={strings.connections.placeholders.passwordUnchanged}
                 autoComplete="new-password"
                 className="col-span-3"
                 type="password"
@@ -172,7 +173,7 @@ export function ConnectionEditDialog({
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="host" className="text-right">
-                Host
+                {strings.connections.fields.host}
               </Label>
               <Input
                 id="host"
@@ -184,7 +185,7 @@ export function ConnectionEditDialog({
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="port" className="text-right">
-                Port
+                {strings.connections.fields.port}
               </Label>
               <Input
                 id="port"
@@ -197,14 +198,14 @@ export function ConnectionEditDialog({
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="database" className="text-right">
-                Database
+                {strings.connections.fields.database}
               </Label>
               <Input
                 id="database"
                 name="database"
                 value={formData.database}
                 onChange={handleChange}
-                placeholder="postgres"
+                placeholder={strings.connections.placeholders.database}
                 className="col-span-3"
               />
             </div>
@@ -216,7 +217,7 @@ export function ConnectionEditDialog({
             />
           </div>
           <DialogFooter>
-            <Button type="submit">Save Changes</Button>
+            <Button type="submit">{strings.connections.edit.submit}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -1,5 +1,6 @@
 import { useState, type JSX } from "react"
 import { toastError, toastFailure } from "@/shared/toast"
+import { strings } from "@/shared/strings"
 import { z } from "zod"
 import { AddConnection } from "../../../wailsjs/go/app/ConnectionsAPI"
 import { model } from "../../../wailsjs/go/models"
@@ -67,15 +68,15 @@ export function ConnectionAddDialog({
           callback()
         })
         .catch((err) => {
-          toastError(err, "Uh oh! Something went wrong.")
+          toastError(err, strings.common.requestFailedTitle)
         })
     } catch (err) {
-      let errorMessage = "There was a problem with your request."
+      let errorMessage: string = strings.common.requestProblem
       if (err instanceof z.ZodError) {
         errorMessage = err.message
       }
 
-      toastFailure("Uh oh! Something went wrong.", errorMessage)
+      toastFailure(strings.common.requestFailedTitle, errorMessage)
     }
   }
 
@@ -88,26 +89,28 @@ export function ConnectionAddDialog({
       <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle>New connection</DialogTitle>
-          <DialogDescription>Add a new connection.</DialogDescription>
+          <DialogTitle>{strings.connections.add.title}</DialogTitle>
+          <DialogDescription>
+            {strings.connections.add.description}
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit}>
           <div className="grid gap-4 py-4">
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="name" className="text-right">
-                Name
+                {strings.connections.fields.name}
               </Label>
               <Input id="name" name="name" className="col-span-3" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="username" className="text-right">
-                Username
+                {strings.connections.fields.username}
               </Label>
               <Input id="username" name="username" className="col-span-3" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="password" className="text-right">
-                Password
+                {strings.connections.fields.password}
               </Label>
               <Input
                 id="password"
@@ -118,13 +121,13 @@ export function ConnectionAddDialog({
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="host" className="text-right">
-                Host
+                {strings.connections.fields.host}
               </Label>
               <Input id="host" name="host" className="col-span-3" />
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="host" className="text-right">
-                Port
+                {strings.connections.fields.port}
               </Label>
               <Input
                 id="port"
@@ -135,19 +138,19 @@ export function ConnectionAddDialog({
             </div>
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="database" className="text-right">
-                Database
+                {strings.connections.fields.database}
               </Label>
               <Input
                 id="database"
                 name="database"
-                placeholder="postgres"
+                placeholder={strings.connections.placeholders.database}
                 className="col-span-3"
               />
             </div>
             <SSLModeSelect value={sslMode} onChange={setSslMode} />
           </div>
           <DialogFooter>
-            <Button type="submit">Add</Button>
+            <Button type="submit">{strings.connections.add.submit}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -5,6 +5,7 @@ import {
   SetActiveConnection,
 } from "../../../wailsjs/go/app/ConnectionsAPI"
 import { toastFailure } from "@/shared/toast"
+import { strings } from "@/shared/strings"
 import { cn } from "@/shared/lib/utils"
 
 import { ConnectionAddDialog } from "./connection-add-dialog"
@@ -44,8 +45,8 @@ export function ConnectionListDialog({
       .catch((err) => {
         console.error(err)
         toastFailure(
-          "Error loading connections",
-          err instanceof Error ? err.message : "An error occurred",
+          strings.connections.loadFailedTitle,
+          err instanceof Error ? err.message : strings.common.genericError,
         )
       })
   }, [])
@@ -57,7 +58,9 @@ export function ConnectionListDialog({
     }
   }, [open, GetListConnections])
 
-  const connectionAddTrigger = <Button>New connection</Button>
+  const connectionAddTrigger = (
+    <Button>{strings.connections.newConnection}</Button>
+  )
 
   const connectionEditTrigger = (
     <button className="p-2 hover:bg-primary/90 hover:text-primary-foreground aspect-square  rounded-lg transition-colors duration-200 ease-in-out">
@@ -75,8 +78,8 @@ export function ConnectionListDialog({
       .catch((err) => {
         console.error(err) // TODO: better error handling
         toastFailure(
-          "Error setting active connections",
-          err instanceof Error ? err.message : "An error occurred",
+          strings.connections.setActiveFailedTitle,
+          err instanceof Error ? err.message : strings.common.genericError,
         )
       })
   }
@@ -91,9 +94,9 @@ export function ConnectionListDialog({
       <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Connections</DialogTitle>
+          <DialogTitle>{strings.connections.title}</DialogTitle>
           <DialogDescription>
-            Establish or create a new connection.
+            {strings.connections.list.description}
           </DialogDescription>
         </DialogHeader>
         <div className="rounded-md border" style={{ height: maxHeight }}>
@@ -146,7 +149,9 @@ export function ConnectionListDialog({
                         e.stopPropagation()
                         onDeleteItem(item)
                       }}
-                      aria-label={`Delete ${item.name}`}
+                      aria-label={strings.connections.deleteConnection(
+                        item.name,
+                      )}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

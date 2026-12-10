@@ -22,6 +22,7 @@ import {
 import { cn } from "@/shared/lib/utils"
 import { Toaster } from "@/shared/ui/sonner"
 import { toastFailure } from "@/shared/toast"
+import { strings } from "@/shared/strings"
 import { QueryTabs } from "@/features/sql/query-tabs"
 import {
   Select,
@@ -44,7 +45,7 @@ export default function Page() {
   const [tabs, setTabs] = useState<Tab[]>([
     {
       id: "1",
-      title: "Query 1",
+      title: strings.sql.queryTabTitle("1"),
       queryState: {
         queryText: "",
         results: null,
@@ -65,7 +66,7 @@ export default function Page() {
     const nextNumber = Math.max(...usedNumbers, 0) + 1
 
     const newId = String(nextNumber)
-    const newTitle = `Query ${newId}`
+    const newTitle = strings.sql.queryTabTitle(newId)
 
     setTabs((prevTabs) => [
       ...prevTabs,
@@ -132,8 +133,8 @@ export default function Page() {
       .catch((err) => {
         console.error(err)
         toastFailure(
-          "Error loading connections",
-          err instanceof Error ? err.message : "An error occurred",
+          strings.connections.loadFailedTitle,
+          err instanceof Error ? err.message : strings.common.genericError,
         )
       })
   }, [])
@@ -150,8 +151,8 @@ export default function Page() {
         .catch((err) => {
           console.error(err) // TODO: better error handling
           toastFailure(
-            "Error setting active connections",
-            err instanceof Error ? err.message : "An error occurred",
+            strings.connections.setActiveFailedTitle,
+            err instanceof Error ? err.message : strings.common.genericError,
           )
         })
     }
@@ -181,7 +182,7 @@ export default function Page() {
           >
             <input
               type="text"
-              placeholder="Search..."
+              placeholder={strings.app.searchPlaceholder}
               className="w-full px-3 py-1 rounded border dark:border-gray-700 dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
               autoFocus
               onBlur={() => setIsSearchVisible(false)}
@@ -189,7 +190,7 @@ export default function Page() {
             />
           </div>
         ) : (
-          <span>Press Cmd+K to search</span>
+          <span>{strings.app.searchHint}</span>
         )}
       </div>
       <SidebarProvider>
@@ -217,13 +218,15 @@ export default function Page() {
                 <Breadcrumb>
                   <BreadcrumbList>
                     <BreadcrumbItem className="hidden md:block">
-                      <BreadcrumbLink href="#">Queries</BreadcrumbLink>
+                      <BreadcrumbLink href="#">
+                        {strings.app.breadcrumbQueries}
+                      </BreadcrumbLink>
                     </BreadcrumbItem>
                     <BreadcrumbSeparator className="hidden md:block" />
                     <BreadcrumbItem>
                       <Select value={activeTab} onValueChange={setActiveTab}>
                         <SelectTrigger className="h-8 w-[200px]">
-                          <SelectValue placeholder="Select a query" />
+                          <SelectValue placeholder={strings.sql.selectQuery} />
                         </SelectTrigger>
                         <SelectContent>
                           {tabs.map((tab) => (

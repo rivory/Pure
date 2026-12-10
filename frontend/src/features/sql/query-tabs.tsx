@@ -2,6 +2,7 @@ import * as Tabs from "@radix-ui/react-tabs"
 import { QueryInterface } from "@/features/sql/query-interface"
 import { Plus, X } from "lucide-react"
 import { Button } from "@/shared/ui/button"
+import { strings } from "@/shared/strings"
 import type { model } from "../../../wailsjs/go/models"
 
 interface QueryState {
@@ -47,7 +48,7 @@ export function QueryTabs({
       const nextNumber = Math.max(...usedNumbers, 0) + 1
 
       const newId = String(nextNumber)
-      const newTitle = `Query ${newId}`
+      const newTitle = strings.sql.queryTabTitle(newId)
       onTabsChange([
         ...tabs,
         {

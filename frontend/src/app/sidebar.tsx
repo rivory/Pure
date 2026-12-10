@@ -14,6 +14,7 @@ import {
 import { model } from "../../wailsjs/go/models"
 import { Dispatch, SetStateAction } from "react"
 import { Cable } from "lucide-react"
+import { strings } from "@/shared/strings"
 
 interface AppSidebarProps {
   readonly connections: model.Connection[]
@@ -33,7 +34,7 @@ export function AppSidebar({
       <div className="flex size-6 items-center justify-center rounded-md border bg-background">
         <Cable className="size-4" />
       </div>
-      <div className="text-muted-foreground">Connections</div>
+      <div className="text-muted-foreground">{strings.connections.title}</div>
     </SidebarMenuButton>
   )
 

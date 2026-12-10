@@ -16,6 +16,7 @@ import {
 } from "@/shared/ui/sidebar"
 import { model } from "../../../wailsjs/go/models"
 import { Button } from "@/shared/ui/button"
+import { strings } from "@/shared/strings"
 import { AddDBDialog } from "@/features/connections/add-db-dialog"
 import { EditConnectionDialog } from "@/features/connections/edit-connection-dialog"
 import {
@@ -41,7 +42,7 @@ export function ConnectionSwitcher({
   let trigger = (
     <SidebarMenuButton variant="outline">
       <Plus />
-      Add Database
+      {strings.connections.addDatabase}
     </SidebarMenuButton>
   )
 
@@ -69,7 +70,9 @@ export function ConnectionSwitcher({
       <div className="flex size-6 items-center justify-center rounded-md border bg-background">
         <Plus className="size-4" />
       </div>
-      <div className="font-medium text-muted-foreground">Add Connection</div>
+      <div className="font-medium text-muted-foreground">
+        {strings.connections.addConnection}
+      </div>
     </DropdownMenuItem>
   )
 
@@ -103,7 +106,7 @@ export function ConnectionSwitcher({
             sideOffset={4}
           >
             <DropdownMenuLabel className="text-xs text-muted-foreground">
-              Connections
+              {strings.connections.title}
             </DropdownMenuLabel>
             {connections !== null && connections.length !== 0
               ? connections.map((connection) => (
@@ -147,7 +150,7 @@ export function ConnectionSwitcher({
                           />
                         </TooltipTrigger>
                         <TooltipContent>
-                          <p>Edit connection</p>
+                          <p>{strings.connections.editConnection}</p>
                         </TooltipContent>
                       </Tooltip>
                     </TooltipProvider>

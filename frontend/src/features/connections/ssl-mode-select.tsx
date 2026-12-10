@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { Label } from "@/shared/ui/label"
+import { strings } from "@/shared/strings"
 import {
   Select,
   SelectContent,
@@ -20,10 +21,10 @@ export type SSLMode = z.infer<typeof sslModeSchema>
 const AUTO = "auto"
 
 const options: { value: SSLMode; label: string }[] = [
-  { value: "", label: "Automatic" },
-  { value: "prefer", label: "Prefer encryption" },
-  { value: "require", label: "Require encryption" },
-  { value: "disable", label: "No encryption" },
+  { value: "", label: strings.connections.sslModes.automatic },
+  { value: "prefer", label: strings.connections.sslModes.prefer },
+  { value: "require", label: strings.connections.sslModes.require },
+  { value: "disable", label: strings.connections.sslModes.disable },
 ]
 
 // A row of the connection forms: the label and the select.
@@ -37,7 +38,7 @@ export function SSLModeSelect({
   return (
     <div className="grid grid-cols-4 items-center gap-4">
       <Label htmlFor="sslMode" className="text-right">
-        SSL
+        {strings.connections.fields.ssl}
       </Label>
       <Select
         value={value === "" ? AUTO : value}
