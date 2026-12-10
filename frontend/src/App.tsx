@@ -5,37 +5,37 @@ import {
   SetActiveConnection,
 } from "../wailsjs/go/app/ConnectionsAPI"
 import { TitleBarPressedDouble } from "../wailsjs/go/app/WindowAPI"
-import { AppSidebar } from "@/components/sidebar"
+import { AppSidebar } from "@/app/sidebar"
 import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb"
-import { Separator } from "@/components/ui/separator"
+} from "@/shared/ui/breadcrumb"
+import { Separator } from "@/shared/ui/separator"
 import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
-} from "@/components/ui/sidebar"
-import { cn } from "@/lib/utils"
-import { Toaster } from "@/components/ui/toaster"
-import { useToast } from "@/hooks/use-toast"
-import { QueryTabs } from "@/components/query-tabs"
+} from "@/shared/ui/sidebar"
+import { cn } from "@/shared/lib/utils"
+import { Toaster } from "@/shared/ui/sonner"
+import { toastFailure } from "@/shared/toast"
+import { strings } from "@/shared/strings"
+import { QueryTabs } from "@/features/sql/query-tabs"
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { TableInfo } from "@/types/table-info"
-import type { Tab } from "@/components/query-tabs"
+} from "@/shared/ui/select"
+import { TableInfo } from "@/features/sql/types"
+import type { Tab } from "@/features/sql/query-tabs"
 
 export default function Page() {
   const [connections, SetConnections] = useState(Array<model.Connection>)
-  const { toast } = useToast()
   const [selectedConnection, setSelectedConnection] =
     useState<model.Connection>()
   const [connected, setConnected] = useState(false)
@@ -45,7 +45,7 @@ export default function Page() {
   const [tabs, setTabs] = useState<Tab[]>([
     {
       id: "1",
-      title: "Query 1",
+      title: strings.sql.queryTabTitle("1"),
       queryState: {
         queryText: "",
         results: null,
@@ -66,7 +66,7 @@ export default function Page() {
     const nextNumber = Math.max(...usedNumbers, 0) + 1
 
     const newId = String(nextNumber)
-    const newTitle = `Query ${newId}`
+    const newTitle = strings.sql.queryTabTitle(newId)
 
     setTabs((prevTabs) => [
       ...prevTabs,
@@ -132,13 +132,12 @@ export default function Page() {
       })
       .catch((err) => {
         console.error(err)
-        toast({
-          title: "Error loading connections",
-          description: err instanceof Error ? err.message : "An error occurred",
-          variant: "destructive",
-        })
+        toastFailure(
+          strings.connections.loadFailedTitle,
+          err instanceof Error ? err.message : strings.common.genericError,
+        )
       })
-  }, [toast])
+  }, [])
 
   useEffect(() => {
     if (selectedConnection) {
@@ -151,15 +150,13 @@ export default function Page() {
         })
         .catch((err) => {
           console.error(err) // TODO: better error handling
-          toast({
-            title: "Error setting active connections",
-            description:
-              err instanceof Error ? err.message : "An error occurred",
-            variant: "destructive",
-          })
+          toastFailure(
+            strings.connections.setActiveFailedTitle,
+            err instanceof Error ? err.message : strings.common.genericError,
+          )
         })
     }
-  }, [selectedConnection, loadTableInfo, toast])
+  }, [selectedConnection, loadTableInfo])
 
   useEffect(() => {
     refreshConnection()
@@ -185,7 +182,7 @@ export default function Page() {
           >
             <input
               type="text"
-              placeholder="Search..."
+              placeholder={strings.app.searchPlaceholder}
               className="w-full px-3 py-1 rounded border dark:border-gray-700 dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
               autoFocus
               onBlur={() => setIsSearchVisible(false)}
@@ -193,7 +190,7 @@ export default function Page() {
             />
           </div>
         ) : (
-          <span>Press Cmd+K to search</span>
+          <span>{strings.app.searchHint}</span>
         )}
       </div>
       <SidebarProvider>
@@ -221,13 +218,15 @@ export default function Page() {
                 <Breadcrumb>
                   <BreadcrumbList>
                     <BreadcrumbItem className="hidden md:block">
-                      <BreadcrumbLink href="#">Queries</BreadcrumbLink>
+                      <BreadcrumbLink href="#">
+                        {strings.app.breadcrumbQueries}
+                      </BreadcrumbLink>
                     </BreadcrumbItem>
                     <BreadcrumbSeparator className="hidden md:block" />
                     <BreadcrumbItem>
                       <Select value={activeTab} onValueChange={setActiveTab}>
                         <SelectTrigger className="h-8 w-[200px]">
-                          <SelectValue placeholder="Select a query" />
+                          <SelectValue placeholder={strings.sql.selectQuery} />
                         </SelectTrigger>
                         <SelectContent>
                           {tabs.map((tab) => (

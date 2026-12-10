@@ -9,7 +9,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: "@", replacement: path.resolve(__dirname, "src") },
-      { find: "@libs", replacement: path.resolve(__dirname, "src/lib") },
+      { find: "@libs", replacement: path.resolve(__dirname, "src/shared/lib") },
     ],
   },
   test: {

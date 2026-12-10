@@ -3,9 +3,9 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import "./style.css"
 import App from "./App"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/shared/ui/button"
 import { Moon, Sun } from "lucide-react"
-import { ThemeProvider, useTheme } from "./contexts/theme-context"
+import { ThemeProvider, useTheme } from "@/features/settings/theme-context"
 
 const container = document.getElementById("root")
 const root = createRoot(container!)
