@@ -17,7 +17,7 @@ import { keymap } from "@codemirror/view"
 import { createSqlCompletions } from "@/features/sql/sql-completions"
 import type { CellValue, TableInfo } from "@/features/sql/types"
 import { useTabsStore } from "@/features/sql/tabs-store"
-import { useTheme } from "@/features/settings/theme-context"
+import { useTheme } from "@/features/settings/theme-store"
 import { Input } from "@/shared/ui/input"
 import type { model } from "@/api"
 

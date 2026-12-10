@@ -1,6 +1,6 @@
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
-import { useTheme } from "@/features/settings/theme-context"
+import { useTheme } from "@/features/settings/theme-store"
 
 // The old toast sat at the bottom right for 5 seconds and had a close button.
 const Toaster = ({ ...props }: ToasterProps) => {
