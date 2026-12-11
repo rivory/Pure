@@ -19,7 +19,7 @@ export function TitleBar() {
 
   return (
     <div
-      className="w-full size-9 py-1 text-center text-sm dark:bg-black dark:text-white bg-white text-black flex items-center justify-center"
+      className="w-full size-9 py-1 text-center text-sm bg-ps-side text-ps-text2 flex items-center justify-center"
       style={
         {
           "--wails-draggable": "drag",
@@ -35,7 +35,7 @@ export function TitleBar() {
           <input
             type="text"
             placeholder={strings.app.searchPlaceholder}
-            className="w-full px-3 py-1 rounded border dark:border-gray-700 dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3 py-1 rounded border border-input bg-card text-ps-text placeholder:text-ps-muted"
             autoFocus
             onBlur={() => setSearchVisible(false)}
             onClick={(e) => e.stopPropagation()}

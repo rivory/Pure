@@ -19,9 +19,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
           // A modal dialog sets pointer-events: none on the page; the toaster must
           // stay clickable on top of it (see shared/lib/toaster.ts).
           pointerEvents: "auto",
-          "--normal-bg": "hsl(var(--popover))",
-          "--normal-text": "hsl(var(--popover-foreground))",
-          "--normal-border": "hsl(var(--border))",
+          "--normal-bg": "var(--popover)",
+          "--normal-text": "var(--popover-foreground)",
+          "--normal-border": "var(--border)",
         } as React.CSSProperties
       }
       {...props}

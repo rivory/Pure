@@ -1,92 +1,213 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+@plugin "tailwind-scrollbar";
 
 @custom-variant dark (&:is(.dark *));
-@config "../tailwind.config.js";
 
-/* @font-face {
-    font-family: "Nunito";
-    font-style: normal;
-    font-weight: 400;
-    src: local(""),
-        url("assets/fonts/nunito-v16-latin-regular.woff2") format("woff2");
-} */
+/*
+  This file is the one source of truth for the look of the app.
 
-#app {
-  height: 100vh;
-  text-align: center;
+  1. The --ps-* variables are the design tokens, with the names and values of
+     the design canvas (there without the "ps-" prefix). :root holds the light
+     theme and .dark the dark theme. The theme store puts the "light" or "dark"
+     class on <html>.
+  2. The shadcn names (--background, --primary, ...) are aliases of the tokens.
+     The components in shared/ui keep using them.
+  3. @theme inline hands both sets to Tailwind, as colours (bg-ps-side,
+     text-ps-ok, bg-background), radii, fonts, shadows and motion.
+
+  The canvas names clash with shadcn on --muted, --accent and --card: in the
+  canvas --muted is a text colour, in shadcn it is a background. That is why the
+  tokens carry a prefix and the shadcn names are mapped, not renamed.
+*/
+
+:root {
+  --ps-font: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --ps-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Motion: 140 ms for hover, focus and selection, 200 ms for messages and
+     dialogs, 260 ms for rows and cards arriving (the canvas says 240 to 300). */
+  --ps-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ps-dur-fast: 140ms;
+  --ps-dur-base: 200ms;
+  --ps-dur-slow: 260ms;
+
+  /* Light theme. */
+  --ps-cust: #257de0;
+  /* The canvas has #e0661f and #009e80 here. They measure 2.92 and 2.87 on
+     --ps-raise, under the 3:1 of the contrast test, so both are 3 to 4 percent
+     darker (same hue). */
+  --ps-sales: #d8631e;
+  --ps-cat: #00977b;
+  --ps-bg: #fafafa;
+  --ps-side: #f2f2f3;
+  --ps-card: #fefeff;
+  --ps-raise: #ececee;
+  --ps-line: rgba(23, 23, 23, 0.11);
+  --ps-edge: rgba(23, 23, 23, 0.2);
+  --ps-text: #171717;
+  --ps-text2: #4b4b50;
+  --ps-muted: #66666b;
+  --ps-link: #1d4ed8;
+  --ps-warn: #855400;
+  --ps-onwarn: #fffcf7;
+  --ps-ok: #15703f;
+  --ps-err: #b4232a;
+  --ps-veil: rgba(23, 23, 23, 0.32);
+  --ps-shadow: 0 16px 48px rgba(23, 23, 23, 0.18);
+  --ps-sheen: rgba(254, 254, 255, 0.9);
+  /* The canvas does not change these between the themes. */
+  --ps-accent: #1d4ed8;
+  --ps-on: #fbfcff;
+  --ps-danger: #b4282d;
+  --ps-onerr: #fffafa;
+
+  /* The shadcn names, as aliases. */
+  --background: var(--ps-bg);
+  --foreground: var(--ps-text);
+  --card: var(--ps-card);
+  --card-foreground: var(--ps-text);
+  --popover: var(--ps-card);
+  --popover-foreground: var(--ps-text);
+  --primary: var(--ps-accent);
+  --primary-foreground: var(--ps-on);
+  --secondary: var(--ps-raise);
+  --secondary-foreground: var(--ps-text);
+  --muted: var(--ps-raise);
+  --muted-foreground: var(--ps-muted);
+  --accent: var(--ps-raise);
+  --accent-foreground: var(--ps-text);
+  --destructive: var(--ps-danger);
+  --destructive-foreground: var(--ps-onerr);
+  --border: var(--ps-line);
+  --input: var(--ps-edge);
+  --ring: var(--ps-link);
+  --chart-1: var(--ps-cust);
+  --chart-2: var(--ps-sales);
+  --chart-3: var(--ps-cat);
+  --chart-4: var(--ps-warn);
+  --chart-5: var(--ps-link);
+  --sidebar-background: var(--ps-side);
+  --sidebar-foreground: var(--ps-text);
+  --sidebar-primary: var(--ps-accent);
+  --sidebar-primary-foreground: var(--ps-on);
+  --sidebar-accent: var(--ps-raise);
+  --sidebar-accent-foreground: var(--ps-text);
+  --sidebar-border: var(--ps-line);
+  --sidebar-ring: var(--ps-link);
+
+  color-scheme: light;
 }
 
-@layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 240 10% 3.9%;
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
-    --radius: 0.5rem;
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-  }
+.dark {
+  --ps-cust: #338ced;
+  --ps-sales: #e76624;
+  --ps-cat: #00a888;
+  --ps-bg: #141415;
+  --ps-side: #0f0f10;
+  --ps-card: #19191b;
+  --ps-raise: #232325;
+  --ps-line: rgba(237, 237, 237, 0.1);
+  --ps-edge: rgba(237, 237, 237, 0.18);
+  --ps-text: #ededed;
+  --ps-text2: #a1a1a6;
+  --ps-muted: #8a8a90;
+  --ps-link: #7ea2ff;
+  --ps-warn: #e0b070;
+  --ps-onwarn: #141415;
+  --ps-ok: #4cc38a;
+  --ps-err: #ff8b8e;
+  --ps-veil: rgba(0, 0, 0, 0.62);
+  --ps-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  --ps-sheen: rgba(237, 237, 237, 0.11);
 
-  .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-  }
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar-background);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* The design tokens themselves: bg-ps-side, text-ps-ok, bg-ps-veil, ... */
+  --color-ps-bg: var(--ps-bg);
+  --color-ps-side: var(--ps-side);
+  --color-ps-card: var(--ps-card);
+  --color-ps-raise: var(--ps-raise);
+  --color-ps-line: var(--ps-line);
+  --color-ps-edge: var(--ps-edge);
+  --color-ps-text: var(--ps-text);
+  --color-ps-text2: var(--ps-text2);
+  --color-ps-muted: var(--ps-muted);
+  --color-ps-link: var(--ps-link);
+  --color-ps-accent: var(--ps-accent);
+  --color-ps-on: var(--ps-on);
+  --color-ps-ok: var(--ps-ok);
+  --color-ps-warn: var(--ps-warn);
+  --color-ps-onwarn: var(--ps-onwarn);
+  --color-ps-err: var(--ps-err);
+  --color-ps-danger: var(--ps-danger);
+  --color-ps-onerr: var(--ps-onerr);
+  --color-ps-cust: var(--ps-cust);
+  --color-ps-sales: var(--ps-sales);
+  --color-ps-cat: var(--ps-cat);
+  --color-ps-veil: var(--ps-veil);
+  --color-ps-sheen: var(--ps-sheen);
+
+  /* Radii of the canvas: 4, 8, 12 and 16 px. */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --font-sans: var(--ps-font);
+  --font-mono: var(--ps-mono);
+
+  /* The canvas type uses the weights 400 and 500 only. */
+  --font-weight-semibold: 500;
+  --font-weight-bold: 500;
+
+  /* The type scale is 28/36, 16/24, 14/20, 13/20 and 12/16. text-base, text-sm
+     and text-xs already are 16, 14 and 12 px; these two are the others. */
+  --text-display: 28px;
+  --text-display--line-height: 36px;
+  --text-body: 13px;
+  --text-body--line-height: 20px;
+
+  --shadow-ps: var(--ps-shadow);
+  --ease-ps: var(--ps-ease);
+  --default-transition-duration: var(--ps-dur-fast);
+  --default-transition-timing-function: var(--ps-ease);
 }
 
 .CollapsibleContent {
@@ -106,43 +227,21 @@
     @apply border-border outline-ring/50;
   }
 
+  /* The one focus ring of the app: 2 px in the link colour, 2 px off the edge.
+     It shows at once (outline has no transition) and only for keyboard focus
+     and for text fields. The components in shared/ui carry no ring classes of
+     their own, so nothing draws a second ring. The menu items keep their
+     highlight, which is how Radix shows the roving focus. */
+  :focus-visible {
+    outline: 2px solid var(--ps-link);
+    outline-offset: 2px;
+  }
+
   html {
     @apply overflow-x-hidden;
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans text-body;
   }
-}
-
-.rt-TabsTrigger {
-  padding: 0.5rem 2rem;
-  border-bottom: 2px solid transparent;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.rt-TabsTrigger[data-state="active"] {
-  border-bottom-color: var(--accent-9);
-  font-weight: 500;
-}
-
-.rt-TabsTrigger:hover {
-  background-color: var(--accent-3);
-}
-
-.rt-TabsList {
-  border-bottom: 1px solid var(--accent-6);
-}
-
-.rt-TabsContent {
-  outline: none;
-}
-
-.rt-BaseTabListTriggerInnerHidden {
-  display: none;
-}
-
-.rt-TabsTriggerInnerHidden {
-  display: none;
 }
