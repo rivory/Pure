@@ -4,14 +4,17 @@
  * reduced motion nothing follows the scroll: the path fills up to the node of the section in view. */
 
 /* Sections that are not stations belong to the station before them. */
-const STATION_OF = { top: null, pain: null, promise: null, try: 'try', how: 'how', who: 'how', faq: 'faq', roadmap: 'roadmap', pricing: 'pricing', start: 'pricing' };
+const STATION_OF = { top: null, how: 'how', try: 'try', who: 'try', faq: 'faq', roadmap: 'roadmap', pricing: 'pricing', start: 'pricing' };
 const COMPACT_AFTER = 40;
+
+import { onMotion } from '../world/motion.js';
 
 export function startDock() {
   const dock = document.getElementById('dock');
   if (!dock) return;
   const nodes = [...dock.querySelectorAll('.dock__node')];
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const still = () => query.matches || document.documentElement.classList.contains('motion-off');
   const fine = window.matchMedia('(hover: hover) and (pointer: fine)');
   const phone = window.matchMedia('(max-width: 40rem)');
   const hasTimeline = window.CSS && CSS.supports('timeline-scope', '--a') && CSS.supports('animation-range', 'exit-crossing');
@@ -23,7 +26,7 @@ export function startDock() {
    * the window. With reduced motion it steps to the node of the section in view instead. */
   function progress() {
     queued = false;
-    if (reduce.matches) dock.style.setProperty('--p', String(Math.max(0, current) / (nodes.length - 1)));
+    if (still()) dock.style.setProperty('--p', String(Math.max(0, current) / (nodes.length - 1)));
     else if (hasTimeline) dock.style.removeProperty('--p');
     else {
       let p = 0;
@@ -41,10 +44,10 @@ export function startDock() {
       const apply = () => dock.classList.toggle('is-compact', compact);
       // the morph is a nicety: without it, with reduced motion, or on a phone (the thumb bar keeps its shape), the
       // pill simply changes
-      if (document.startViewTransition && !reduce.matches && !phone.matches && !document.hidden) document.startViewTransition(apply);
+      if (document.startViewTransition && !still() && !phone.matches && !document.hidden) document.startViewTransition(apply);
       else apply();
     }
-    if (!hasTimeline && !reduce.matches && !queued) {
+    if (!hasTimeline && !still() && !queued) {
       queued = true;
       requestAnimationFrame(progress);
     }
@@ -73,7 +76,8 @@ export function startDock() {
 
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', progress, { passive: true });
-  reduce.addEventListener('change', progress);
+  query.addEventListener('change', progress);
+  onMotion(progress);
   onScroll();
   progress();
 
@@ -82,7 +86,7 @@ export function startDock() {
   const dots = nodes.map((n) => n.querySelector('.dock__dot'));
   const release = () => dots.forEach((d) => d.removeAttribute('style'));
   path.addEventListener('pointermove', (ev) => {
-    if (reduce.matches || !fine.matches) return;
+    if (still() || !fine.matches) return;
     for (const d of dots) {
       const r = d.getBoundingClientRect();
       const dx = ev.clientX - (r.left + r.width / 2);

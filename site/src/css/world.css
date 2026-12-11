@@ -1,0 +1,89 @@
+/* The database world: a canvas that stays put while the scenes scroll over it. */
+.world { position: relative; border-bottom: 1px solid var(--color-rule); }
+/* the track is as tall as the world, so the stage stays put inside it and leaves with the last scene */
+.world__track { position: absolute; inset: 0; }
+.world__stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+.world__canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+.world__canvas.is-dragging { cursor: grabbing; }
+.world__tip { position: absolute; left: 0; top: 0; min-width: 15rem; max-width: 17rem; padding: var(--space-sm) var(--space-md); border: 1px solid var(--glass-edge); border-radius: var(--radius-ctl); background: var(--glass-solid); box-shadow: var(--glass-shadow); font: 400 var(--text-xs)/1.7 var(--font-mono); pointer-events: none; }
+.world__tip div { display: flex; justify-content: space-between; gap: var(--space-md); }
+.world__tip span { color: var(--color-muted); }
+.world__tip b { overflow: hidden; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.world__tip-name span { color: var(--color-ink); font-weight: 600; }
+
+/* the still drawing is for visitors without script or canvas */
+.world__still { position: absolute; right: 4%; top: 18%; width: min(46%, 40rem); }
+.world.is-live .world__still { display: none; }
+
+.scene { position: relative; z-index: 1; display: flex; align-items: center; min-height: 100vh; min-height: 100svh; padding-block: var(--space-3xl); pointer-events: none; }
+.scene > .container { display: flex; }
+.scene__card { width: min(100%, 27rem); pointer-events: auto; }
+.scene h1 { font-size: var(--text-display); line-height: 1.02; font-weight: 600; letter-spacing: -0.045em; }
+.scene h1 span { display: block; }
+@media (min-width: 52.0625rem) { .scene[data-scene="top"] .scene__card { width: min(100%, 36rem); } .scene h1 span { white-space: nowrap; } }
+.scene h2 { font-size: var(--text-section); line-height: 1.04; font-weight: 600; letter-spacing: -0.04em; }
+.scene p { margin-top: var(--space-md); color: var(--color-ink-2); font-size: var(--text-lead); line-height: 1.45; }
+.scene .labels { margin-top: var(--space-lg); }
+html:not(.js) .scene__hint { display: none; }
+.scene:focus-visible { outline-color: transparent; }
+.scene__hint { font-family: var(--font-mono); font-size: var(--text-sm) !important; }
+
+.prompt { min-height: 6.5rem; padding: var(--space-md) var(--space-lg); border: 1px solid var(--glass-edge); border-radius: var(--radius-card); background: var(--glass); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--color-ink) !important; }
+.prompt [data-out]::after { content: ""; display: inline-block; width: 0.55ch; height: 1.1em; margin-left: 2px; vertical-align: text-bottom; background: var(--color-link); }
+
+.steps { display: flex; flex-direction: column; gap: var(--space-xs); margin-top: var(--space-lg); }
+.steps li { padding: var(--space-sm) var(--space-md); border: 1px dashed var(--color-rule-2); border-radius: var(--radius-ctl); background: var(--glass); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.steps b { display: block; font-weight: 500; }
+.steps code { display: block; overflow: hidden; color: var(--color-muted); font: 400 var(--text-xs)/1.6 var(--font-mono); white-space: nowrap; text-overflow: ellipsis; }
+.world.is-approved .steps li { border-style: solid; border-color: var(--ps-cat); }
+.scene__acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); margin-top: var(--space-lg); }
+.scene__note { font: 500 var(--text-sm)/1.4 var(--font-mono); color: var(--color-ink-2); }
+
+.diff { margin: var(--space-lg) 0 0; padding: var(--space-sm) var(--space-md); border: 1px solid var(--color-rule-2); border-radius: var(--radius-ctl); background: var(--glass); font: 400 var(--text-sm)/1.9 var(--font-mono); }
+.diff li { display: flex; gap: var(--space-md); }
+.diff del { color: var(--color-muted); }
+.diff ins { color: var(--ps-warn); text-decoration: none; }
+.world[data-write="committed"] .diff ins { color: var(--ps-ok); }
+.world[data-write="discarded"] .diff ins { color: var(--color-muted); text-decoration: line-through; }
+.world[data-write="discarded"] .diff del { color: var(--color-ink); text-decoration: none; }
+
+html:not(.js) .world [data-act], html:not(.js) .world .when-waiting, html:not(.js) .diff:empty { display: none; }
+/* what shows before and after a decision (without script, the finished state) */
+.js .world:not(.is-approved) .when-done, .world.is-approved .when-waiting { display: none; }
+.world[data-write="staged"] .when-decided, .world:not([data-write="staged"]) .when-staged { display: none; }
+.world:not([data-write="committed"]) .when-committed, .world:not([data-write="discarded"]) .when-discarded { display: none; }
+
+.motion-off { scroll-behavior: auto; }
+.motion-off *, .motion-off *::before, .motion-off *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
+
+@media (max-width: 52rem) {
+  .scene { align-items: flex-end; padding-block: var(--space-xl) calc(var(--space-3xl) + var(--space-md)); }
+  .scene__card { padding: var(--space-lg) var(--space-md); margin-inline: auto; border: 1px solid var(--glass-edge); border-radius: var(--radius-card); background: color-mix(in srgb, var(--color-paper) 88%, transparent); }
+  .scene > .container { justify-content: center; }
+  .scene__card p { margin-top: var(--space-sm); font-size: var(--text-md); }
+  .scene h1 { font-size: clamp(2rem, 10vw, 3rem); }
+  .scene h2 { font-size: 1.625rem; }
+  .scene .labels, .scene__acts, .steps, .diff { margin-top: var(--space-sm); }
+  .scene__hint, .scene__aside, .steps code { display: none; }
+  .steps li { padding-block: var(--space-2xs); }
+  .diff { line-height: 1.6; }
+  .prompt { min-height: 5rem; padding: var(--space-sm) var(--space-md); }
+  .js .world__still { display: none; }
+}
+
+/* ---------- try it: the tables stand beside each window ---------- */
+.station.is-lensed { position: relative; isolation: isolate; }
+.station__depth { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+.lens { position: relative; flex: 1 1 auto; min-height: 26rem; margin-top: var(--space-md); }
+.station__copy .lens__say { margin: 0; font: 500 var(--text-sm)/1.5 var(--font-mono); color: var(--color-ink); }
+.station.is-lensed .thread { display: none; }
+.appwin tbody tr[tabindex]:hover td, .appwin tbody tr[tabindex]:focus-visible td, .appwin tbody tr[data-id]:hover td { background: var(--ps-raise); }
+@media (min-width: 64.0625rem) {
+  .station.is-lensed { align-items: stretch; min-height: min(100svh, 52rem); }
+  .station.is-lensed .station__demo { justify-content: center; }
+  .station.is-lensed .appwin { height: 540px; box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--ps-line); transform: perspective(1800px) rotateY(-7deg); transition: transform var(--dur-long) var(--ease), border-color var(--dur-long) var(--ease); }
+  .station--flip.is-lensed .appwin { transform: perspective(1800px) rotateY(7deg); }
+  /* flat as soon as it is used, so text and the caret are exact */
+  .station.is-lensed .appwin:hover, .station.is-lensed .appwin:focus-within { transform: none; }
+}
+@media (max-width: 64rem) { .lens { flex: none; min-height: 15rem; height: 15rem; } }

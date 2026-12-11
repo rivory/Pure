@@ -91,7 +91,7 @@
       host.innerHTML =
         '<div class="aw-tabs" role="tablist"><div class="aw-tab is-on"><span role="tab" aria-selected="true" id="sq-tab"></span></div></div>' +
         '<div class="aw-ed"><pre class="ed__nums" aria-hidden="true"></pre><div class="ed__field"><pre class="ed__hl" aria-hidden="true"><code></code></pre>' +
-        '<textarea class="ed__ta" id="sq-ta" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="SQL editor" aria-describedby="sq-help" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="sq-list" role="combobox"></textarea>' +
+        '<textarea class="ed__ta" id="sq-ta" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="SQL editor" aria-describedby="sq-help" aria-autocomplete="list" aria-controls="sq-list"></textarea>' +
         '<ul class="ed__list" id="sq-list" role="listbox" aria-label="Suggestions" hidden></ul><span class="ed__probe" aria-hidden="true">0000000000</span></div></div>' +
         '<div class="aw-bar"><button type="button" class="abtn abtn--primary" data-run>Run<kbd>⌘↵</kbd></button><span class="aw-hint" id="sq-help">Cmd or Ctrl+Enter runs. Tab accepts a suggestion, Esc closes it.</span></div>' +
         '<div class="aw-out" data-out></div>';
@@ -112,14 +112,14 @@
 
       /* ---- completion ---- */
       function closeList() {
-        S.items = []; list.hidden = true; ta.setAttribute('aria-expanded', 'false'); ta.removeAttribute('aria-activedescendant');
+        S.items = []; list.hidden = true; ta.removeAttribute('aria-activedescendant');
       }
       function openList(items, from) {
         S.items = items; S.at = 0; S.from = from;
         list.innerHTML = items.map(function (it, i) {
           return '<li role="option" id="sq-o' + i + '" data-i="' + i + '" aria-selected="' + (i === 0) + '"><span class="opt__t">' + esc(it.text) + '</span><span class="opt__k">' + esc(it.kind) + '</span></li>';
         }).join('');
-        list.hidden = false; ta.setAttribute('aria-expanded', 'true'); ta.setAttribute('aria-activedescendant', 'sq-o0');
+        list.hidden = false; ta.setAttribute('aria-activedescendant', 'sq-o0');
         place();
       }
       function place() {
