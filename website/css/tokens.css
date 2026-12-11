@@ -1,0 +1,67 @@
+/* pureSQL site tokens. The colours and faces are the app's own, read from the canvas style sheet
+   (dark steps, one blue accent, the system sans and mono). --light is the one warm colour and it is
+   used for the schema light and nothing else. Every colour and font in the other files comes from here. */
+:root {
+  color-scheme: dark;
+
+  /* space and type scale */
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5625rem;
+  --text-display: clamp(2.75rem, 7.2vw, 6rem);
+  --text-section: clamp(1.75rem, 2.4vw + 0.75rem, 2.75rem);
+  --text-lead: clamp(1.0625rem, 0.4vw + 0.95rem, 1.3125rem);
+
+  /* motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --light-leg: 720ms; /* time the light takes along one key */
+
+  /* layout */
+  --container: 1200px; --sheet: 820px; --gutter: 32px; --section-gap: 112px;
+  --z-base: 1; --z-raised: 10; --z-sticky: 200; --z-top: 300;
+
+  /* the app's dark steps, darkest first: page, surface, raised */
+  --color-paper: #0f0f10;
+  --color-paper-2: #141415;
+  --color-paper-3: #1b1b1d;
+  --color-raise: #232325;
+  --color-ink: #ededed;
+  --color-ink-2: #a1a1a6;
+  --color-muted: #8a8a90;
+  --color-rule: #2a2a2d;
+  --color-rule-2: #3a3a3e;
+  --color-accent: #1d4ed8;
+  --color-accent-ink: #fbfcff;
+  --color-link: #7ea2ff;
+  --color-focus: #7ea2ff;
+  --color-ok: #4cc38a;
+  --color-bad: #ff8b8e;
+  --color-bad-ink: #fffafa;
+  --color-shade: rgba(15, 15, 16, 0.92);
+
+  /* the schema light, and the ledger's own dim steps */
+  --color-light: #ffd27a;
+  --color-light-ink: #141415;
+  --ledger-card: #121214;
+  --ledger-edge: #34343a;
+  --ledger-name: #66666b;
+  --ledger-type: #55555b;
+  --ledger-key: #7a7a80;
+
+  /* SQL colouring in the editor and the plan */
+  --sql-kw: #7ea2ff;
+  --sql-str: #4cc38a;
+  --sql-num: #e0b070;
+  --sql-com: #8a8a90;
+
+  --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-outlier: var(--font-mono);
+
+  --radius-card: 12px; --radius-ctl: 8px; --radius-tag: 4px;
+  --tracking-display: -0.045em;
+}
+
+@media (max-width: 60rem) { :root { --gutter: 24px; --section-gap: 88px; } }
+@media (max-width: 40rem) { :root { --gutter: 12px; --section-gap: 64px; } }

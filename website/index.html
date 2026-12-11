@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pureSQL: plain questions, pure sequel (not released)</title>
+<meta name="description" content="pureSQL is an AI-native desktop client for PostgreSQL, being built in the open and not yet released. The demos on this page are simulations on invented sample data.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f0f10">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/site.css">
+<script>document.documentElement.className = 'js';</script>
+</head>
+<body>
+<a class="skip" href="#ask">Skip to the demos</a>
+
+<div class="backdrop" aria-hidden="true">
+<!--bake:ledger-->
+<svg class="ledger ledger--wide" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">
+<g class="edges">
+<g class="edge" data-fk="orders.customer_id&gt;customers.id"><path class="edge__base" pathLength="1000" d="M1164 168C826.56 168 613.44 198 276 198"/><path class="edge__mark" d="M1164 168l-10 -6M1164 168l-10 6M1164 168l-10 0M284 192v12"/><path class="edge__lit" pathLength="1000" d="M1164 168C826.56 168 613.44 198 276 198"/></g>
+<g class="edge" data-fk="payments.order_id&gt;orders.id"><path class="edge__base" pathLength="1000" d="M1164 416C1080 416 1080 144 1164 144"/><path class="edge__mark" d="M1164 416l-10 -6M1164 416l-10 6M1164 416l-10 0M1156 138v12"/><path class="edge__lit" pathLength="1000" d="M1164 416C1080 416 1080 144 1164 144"/></g>
+<g class="edge" data-fk="shipments.order_id&gt;orders.id"><path class="edge__base" pathLength="1000" d="M1164 642C1080 642 1080 144 1164 144"/><path class="edge__mark" d="M1164 642l-10 -6M1164 642l-10 6M1164 642l-10 0M1156 138v12"/><path class="edge__lit" pathLength="1000" d="M1164 642C1080 642 1080 144 1164 144"/></g>
+</g>
+<g class="tbl" data-table="customers" transform="translate(28 150)"><rect class="tbl__card" width="248" height="214" rx="10"/><text class="tbl__name" x="14" y="23">customers</text><path class="tbl__rule" d="M0 36H248"/>
+<g class="col" data-col="customers.id"><rect class="col__bg" x="3" y="36" width="242" height="24" rx="5"/><text class="col__name" x="14" y="52">id</text><text class="col__type" x="194" y="52" text-anchor="end">int4</text><rect class="col__badge" x="202" y="41" width="32" height="14" rx="3"/><text class="col__key" x="218" y="51.5" text-anchor="middle">PK</text></g>
+<g class="col" data-col="customers.name"><rect class="col__bg" x="3" y="60" width="242" height="24" rx="5"/><text class="col__name" x="14" y="76">name</text><text class="col__type" x="194" y="76" text-anchor="end">text</text></g>
+<g class="col" data-col="customers.email"><rect class="col__bg" x="3" y="84" width="242" height="24" rx="5"/><text class="col__name" x="14" y="100">email</text><text class="col__type" x="194" y="100" text-anchor="end">text</text></g>
+<g class="col" data-col="customers.country"><rect class="col__bg" x="3" y="108" width="242" height="24" rx="5"/><text class="col__name" x="14" y="124">country</text><text class="col__type" x="194" y="124" text-anchor="end">text</text></g>
+<g class="col" data-col="customers.vip"><rect class="col__bg" x="3" y="132" width="242" height="24" rx="5"/><text class="col__name" x="14" y="148">vip</text><text class="col__type" x="194" y="148" text-anchor="end">bool</text></g>
+<g class="col" data-col="customers.joined_on"><rect class="col__bg" x="3" y="156" width="242" height="24" rx="5"/><text class="col__name" x="14" y="172">joined_on</text><text class="col__type" x="194" y="172" text-anchor="end">date</text></g>
+<g class="col" data-col="customers.notes"><rect class="col__bg" x="3" y="180" width="242" height="24" rx="5"/><text class="col__name" x="14" y="196">notes</text><text class="col__type" x="194" y="196" text-anchor="end">text</text></g>
+</g>
+<g class="tbl" data-table="products" transform="translate(28 520)"><rect class="tbl__card" width="248" height="166" rx="10"/><text class="tbl__name" x="14" y="23">products</text><path class="tbl__rule" d="M0 36H248"/>
+<g class="col" data-col="products.id"><rect class="col__bg" x="3" y="36" width="242" height="24" rx="5"/><text class="col__name" x="14" y="52">id</text><text class="col__type" x="194" y="52" text-anchor="end">int4</text><rect class="col__badge" x="202" y="41" width="32" height="14" rx="3"/><text class="col__key" x="218" y="51.5" text-anchor="middle">PK</text></g>
+<g class="col" data-col="products.name"><rect class="col__bg" x="3" y="60" width="242" height="24" rx="5"/><text class="col__name" x="14" y="76">name</text><text class="col__type" x="194" y="76" text-anchor="end">text</text></g>
+<g class="col" data-col="products.category"><rect class="col__bg" x="3" y="84" width="242" height="24" rx="5"/><text class="col__name" x="14" y="100">category</text><text class="col__type" x="194" y="100" text-anchor="end">text</text></g>
+<g class="col" data-col="products.price"><rect class="col__bg" x="3" y="108" width="242" height="24" rx="5"/><text class="col__name" x="14" y="124">price</text><text class="col__type" x="194" y="124" text-anchor="end">numeric</text></g>
+<g class="col" data-col="products.active"><rect class="col__bg" x="3" y="132" width="242" height="24" rx="5"/><text class="col__name" x="14" y="148">active</text><text class="col__type" x="194" y="148" text-anchor="end">bool</text></g>
+</g>
+<g class="tbl" data-table="orders" transform="translate(1164 96)"><rect class="tbl__card" width="248" height="190" rx="10"/><text class="tbl__name" x="14" y="23">orders</text><path class="tbl__rule" d="M0 36H248"/>
+<g class="col" data-col="orders.id"><rect class="col__bg" x="3" y="36" width="242" height="24" rx="5"/><text class="col__name" x="14" y="52">id</text><text class="col__type" x="194" y="52" text-anchor="end">int4</text><rect class="col__badge" x="202" y="41" width="32" height="14" rx="3"/><text class="col__key" x="218" y="51.5" text-anchor="middle">PK</text></g>
+<g class="col" data-col="orders.customer_id"><rect class="col__bg" x="3" y="60" width="242" height="24" rx="5"/><text class="col__name" x="14" y="76">customer_id</text><text class="col__type" x="194" y="76" text-anchor="end">int4</text><rect class="col__badge" x="202" y="65" width="32" height="14" rx="3"/><text class="col__key" x="218" y="75.5" text-anchor="middle">FK</text></g>
+<g class="col" data-col="orders.status"><rect class="col__bg" x="3" y="84" width="242" height="24" rx="5"/><text class="col__name" x="14" y="100">status</text><text class="col__type" x="194" y="100" text-anchor="end">text</text></g>
+<g class="col" data-col="orders.total"><rect class="col__bg" x="3" y="108" width="242" height="24" rx="5"/><text class="col__name" x="14" y="124">total</text><text class="col__type" x="194" y="124" text-anchor="end">numeric</text></g>
+<g class="col" data-col="orders.created_at"><rect class="col__bg" x="3" y="132" width="242" height="24" rx="5"/><text class="col__name" x="14" y="148">created_at</text><text class="col__type" x="194" y="148" text-anchor="end">timestamptz</text></g>
+<g class="col" data-col="orders.shipped_at"><rect class="col__bg" x="3" y="156" width="242" height="24" rx="5"/><text class="col__name" x="14" y="172">shipped_at</text><text class="col__type" x="194" y="172" text-anchor="end">timestamptz</text></g>
+</g>
+<g class="tbl" data-table="payments" transform="translate(1164 344)"><rect class="tbl__card" width="248" height="166" rx="10"/><text class="tbl__name" x="14" y="23">payments</text><path class="tbl__rule" d="M0 36H248"/>
+<g class="col" data-col="payments.id"><rect class="col__bg" x="3" y="36" width="242" height="24" rx="5"/><text class="col__name" x="14" y="52">id</text><text class="col__type" x="194" y="52" text-anchor="end">int4</text><rect class="col__badge" x="202" y="41" width="32" height="14" rx="3"/><text class="col__key" x="218" y="51.5" text-anchor="middle">PK</text></g>
+<g class="col" data-col="payments.order_id"><rect class="col__bg" x="3" y="60" width="242" height="24" rx="5"/><text class="col__name" x="14" y="76">order_id</text><text class="col__type" x="194" y="76" text-anchor="end">int4</text><rect class="col__badge" x="202" y="65" width="32" height="14" rx="3"/><text class="col__key" x="218" y="75.5" text-anchor="middle">FK</text></g>
+<g class="col" data-col="payments.amount"><rect class="col__bg" x="3" y="84" width="242" height="24" rx="5"/><text class="col__name" x="14" y="100">amount</text><text class="col__type" x="194" y="100" text-anchor="end">numeric</text></g>
+<g class="col" data-col="payments.method"><rect class="col__bg" x="3" y="108" width="242" height="24" rx="5"/><text class="col__name" x="14" y="124">method</text><text class="col__type" x="194" y="124" text-anchor="end">text</text></g>
+<g class="col" data-col="payments.paid_at"><rect class="col__bg" x="3" y="132" width="242" height="24" rx="5"/><text class="col__name" x="14" y="148">paid_at</text><text class="col__type" x="194" y="148" text-anchor="end">timestamptz</text></g>
+</g>
+<g class="tbl" data-table="shipments" transform="translate(1164 570)"><rect class="tbl__card" width="248" height="166" rx="10"/><text class="tbl__name" x="14" y="23">shipments</text><path class="tbl__rule" d="M0 36H248"/>
+<g class="col" data-col="shipments.id"><rect class="col__bg" x="3" y="36" width="242" height="24" rx="5"/><text class="col__name" x="14" y="52">id</text><text class="col__type" x="194" y="52" text-anchor="end">int4</text><rect class="col__badge" x="202" y="41" width="32" height="14" rx="3"/><text class="col__key" x="218" y="51.5" text-anchor="middle">PK</text></g>
+<g class="col" data-col="shipments.order_id"><rect class="col__bg" x="3" y="60" width="242" height="24" rx="5"/><text class="col__name" x="14" y="76">order_id</text><text class="col__type" x="194" y="76" text-anchor="end">int4</text><rect class="col__badge" x="202" y="65" width="32" height="14" rx="3"/><text class="col__key" x="218" y="75.5" text-anchor="middle">FK</text></g>
+<g class="col" data-col="shipments.service"><rect class="col__bg" x="3" y="84" width="242" height="24" rx="5"/><text class="col__name" x="14" y="100">service</text><text class="col__type" x="194" y="100" text-anchor="end">text</text></g>
+<g class="col" data-col="shipments.shipped_at"><rect class="col__bg" x="3" y="108" width="242" height="24" rx="5"/><text class="col__name" x="14" y="124">shipped_at</text><text class="col__type" x="194" y="124" text-anchor="end">timestamptz</text></g>
+<g class="col" data-col="shipments.delivered_at"><rect class="col__bg" x="3" y="132" width="242" height="24" rx="5"/><text class="col__name" x="14" y="148">delivered_at</text><text class="col__type" x="194" y="148" text-anchor="end">timestamptz</text></g>
+</g>
+<text class="ledger__note" x="28" y="736">The sample shop database, invented.</text><text class="ledger__note" x="28" y="754">It lights where a demo's query goes.</text>
+</svg>
+<svg class="ledger ledger--narrow" viewBox="0 0 400 860" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">
+<g class="edges">
+<g class="edge" data-fk="orders.customer_id&gt;customers.id"><path class="edge__base" pathLength="1000" d="M50 418C16 418 16 140 50 140"/><path class="edge__mark" d="M50 418l-10 -6M50 418l-10 6M50 418l-10 0M42 134v12"/><path class="edge__lit" pathLength="1000" d="M50 418C16 418 16 140 50 140"/></g>
+<g class="edge" data-fk="shipments.order_id&gt;orders.id"><path class="edge__base" pathLength="1000" d="M50 650C16 650 16 394 50 394"/><path class="edge__mark" d="M50 650l-10 -6M50 650l-10 6M50 650l-10 0M42 388v12"/><path class="edge__lit" pathLength="1000" d="M50 650C16 650 16 394 50 394"/></g>
+</g>
+<g class="tbl" data-table="customers" transform="translate(50 92)"><rect class="tbl__card" width="300" height="214" rx="10"/><text class="tbl__name" x="14" y="23">customers</text><path class="tbl__rule" d="M0 36H300"/>
+<g class="col" data-col="customers.id"><rect class="col__bg" x="3" y="36" width="294" height="24" rx="5"/><text class="col__name" x="14" y="52">id</text><text class="col__type" x="246" y="52" text-anchor="end">int4</text><rect class="col__badge" x="254" y="41" width="32" height="14" rx="3"/><text class="col__key" x="270" y="51.5" text-anchor="middle">PK</text></g>
+<g class="col" data-col="customers.name"><rect class="col__bg" x="3" y="60" width="294" height="24" rx="5"/><text class="col__name" x="14" y="76">name</text><text class="col__type" x="246" y="76" text-anchor="end">text</text></g>
+<g class="col" data-col="customers.email"><rect class="col__bg" x="3" y="84" width="294" height="24" rx="5"/><text class="col__name" x="14" y="100">email</text><text class="col__type" x="246" y="100" text-anchor="end">text</text></g>
+<g class="col" data-col="customers.country"><rect class="col__bg" x="3" y="108" width="294" height="24" rx="5"/><text class="col__name" x="14" y="124">country</text><text class="col__type" x="246" y="124" text-anchor="end">text</text></g>
+<g class="col" data-col="customers.vip"><rect class="col__bg" x="3" y="132" width="294" height="24" rx="5"/><text class="col__name" x="14" y="148">vip</text><text class="col__type" x="246" y="148" text-anchor="end">bool</text></g>
+<g class="col" data-col="customers.joined_on"><rect class="col__bg" x="3" y="156" width="294" height="24" rx="5"/><text class="col__name" x="14" y="172">joined_on</text><text class="col__type" x="246" y="172" text-anchor="end">date</text></g>
+<g class="col" data-col="customers.notes"><rect class="col__bg" x="3" y="180" width="294" height="24" rx="5"/><text class="col__name" x="14" y="196">notes</text><text class="col__type" x="246" y="196" text-anchor="end">text</text></g>
+</g>
+<g class="tbl" data-table="orders" transform="translate(50 346)"><rect class="tbl__card" width="300" height="190" rx="10"/><text class="tbl__name" x="14" y="23">orders</text><path class="tbl__rule" d="M0 36H300"/>
+<g class="col" data-col="orders.id"><rect class="col__bg" x="3" y="36" width="294" height="24" rx="5"/><text class="col__name" x="14" y="52">id</text><text class="col__type" x="246" y="52" text-anchor="end">int4</text><rect class="col__badge" x="254" y="41" width="32" height="14" rx="3"/><text class="col__key" x="270" y="51.5" text-anchor="middle">PK</text></g>
+<g class="col" data-col="orders.customer_id"><rect class="col__bg" x="3" y="60" width="294" height="24" rx="5"/><text class="col__name" x="14" y="76">customer_id</text><text class="col__type" x="246" y="76" text-anchor="end">int4</text><rect class="col__badge" x="254" y="65" width="32" height="14" rx="3"/><text class="col__key" x="270" y="75.5" text-anchor="middle">FK</text></g>
+<g class="col" data-col="orders.status"><rect class="col__bg" x="3" y="84" width="294" height="24" rx="5"/><text class="col__name" x="14" y="100">status</text><text class="col__type" x="246" y="100" text-anchor="end">text</text></g>
+<g class="col" data-col="orders.total"><rect class="col__bg" x="3" y="108" width="294" height="24" rx="5"/><text class="col__name" x="14" y="124">total</text><text class="col__type" x="246" y="124" text-anchor="end">numeric</text></g>
+<g class="col" data-col="orders.created_at"><rect class="col__bg" x="3" y="132" width="294" height="24" rx="5"/><text class="col__name" x="14" y="148">created_at</text><text class="col__type" x="246" y="148" text-anchor="end">timestamptz</text></g>
+<g class="col" data-col="orders.shipped_at"><rect class="col__bg" x="3" y="156" width="294" height="24" rx="5"/><text class="col__name" x="14" y="172">shipped_at</text><text class="col__type" x="246" y="172" text-anchor="end">timestamptz</text></g>
+</g>
+<g class="tbl" data-table="shipments" transform="translate(50 578)"><rect class="tbl__card" width="300" height="166" rx="10"/><text class="tbl__name" x="14" y="23">shipments</text><path class="tbl__rule" d="M0 36H300"/>
+<g class="col" data-col="shipments.id"><rect class="col__bg" x="3" y="36" width="294" height="24" rx="5"/><text class="col__name" x="14" y="52">id</text><text class="col__type" x="246" y="52" text-anchor="end">int4</text><rect class="col__badge" x="254" y="41" width="32" height="14" rx="3"/><text class="col__key" x="270" y="51.5" text-anchor="middle">PK</text></g>
+<g class="col" data-col="shipments.order_id"><rect class="col__bg" x="3" y="60" width="294" height="24" rx="5"/><text class="col__name" x="14" y="76">order_id</text><text class="col__type" x="246" y="76" text-anchor="end">int4</text><rect class="col__badge" x="254" y="65" width="32" height="14" rx="3"/><text class="col__key" x="270" y="75.5" text-anchor="middle">FK</text></g>
+<g class="col" data-col="shipments.service"><rect class="col__bg" x="3" y="84" width="294" height="24" rx="5"/><text class="col__name" x="14" y="100">service</text><text class="col__type" x="246" y="100" text-anchor="end">text</text></g>
+<g class="col" data-col="shipments.shipped_at"><rect class="col__bg" x="3" y="108" width="294" height="24" rx="5"/><text class="col__name" x="14" y="124">shipped_at</text><text class="col__type" x="246" y="124" text-anchor="end">timestamptz</text></g>
+<g class="col" data-col="shipments.delivered_at"><rect class="col__bg" x="3" y="132" width="294" height="24" rx="5"/><text class="col__name" x="14" y="148">delivered_at</text><text class="col__type" x="246" y="148" text-anchor="end">timestamptz</text></g>
+</g>
+<text class="ledger__note" x="50" y="800">The sample shop database, invented.</text><text class="ledger__note" x="50" y="818">It lights where a demo's query goes.</text>
+</svg>
+<!--/bake:ledger-->
+</div>
+
+<header class="nav">
+  <div class="container nav__in">
+    <a class="brand" href="#top" aria-label="pureSQL, top of the page">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"></ellipse><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"></path></svg>
+      <span>pureSQL</span>
+    </a>
+    <nav class="nav__links" aria-label="Sections">
+      <a href="#ask">Ask</a>
+      <a href="#workflow">Workflow</a>
+      <a href="#sql">SQL editor</a>
+      <a href="#review">Review</a>
+      <a href="#status">Status</a>
+    </nav>
+    <div class="nav__r">
+      <span class="tag tag--solid">Not released</span>
+      <a class="btn btn--ghost btn--sm" href="https://github.com/rivory/Pure">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" aria-labelledby="h-hero">
+    <div class="container hero__in">
+      <h1 id="h-hero">Plain questions. Pure&nbsp;sequel.</h1>
+      <p class="hero__sub">An AI-native PostgreSQL client, being built in the open and not yet released.</p>
+      <p class="hero__say">pureSQL, said &ldquo;pure sequel&rdquo;</p>
+      <p class="hero__acts">
+        <a class="btn btn--primary" href="https://github.com/rivory/Pure">Follow progress on GitHub</a>
+        <a class="link" href="#status">What is built, and what is not</a>
+      </p>
+    </div>
+  </section>
+
+  <section class="block" id="ask" aria-labelledby="ask-h">
+    <div class="sheet">
+      <header class="sheet__head">
+        <h2 id="ask-h">Ask a question</h2>
+        <p class="sheet__lead">Pick a question. Read the plan, step by step, before the answer.</p>
+        <ul class="labels">
+          <li class="label label--future">Designed, AI phase: not built yet</li>
+          <li class="label">Simulation on invented sample data</li>
+        </ul>
+      </header>
+      <div class="demo" data-demo="ask">
+<!--bake:ask-->
+<p class="ask__q"><span class="ask__k">Question</span> Who are our best customers since 1 October, and have their orders shipped?</p><div class="plan"><h3 class="plan__title">Plan, 3 steps</h3><ol class="steps"><li class="step step--done"><span class="step__n">1</span><span class="step__name">Kept orders since 1 October, without cancelled</span><span class="step__rows">31 orders</span><pre class="code step__sql"><code><span class="sql-kw">SELECT</span> * <span class="sql-kw">FROM</span> orders
+<span class="sql-kw">WHERE</span> created_at &gt;= <span class="sql-str">'2026-10-01'</span>
+  <span class="sql-kw">AND</span> status &lt;&gt; <span class="sql-str">'cancelled'</span>;</code></pre></li><li class="step step--done"><span class="step__n">2</span><span class="step__name">Totalled spend for each customer</span><span class="step__rows">11 customers</span><pre class="code step__sql"><code><span class="sql-kw">SELECT</span> c.name <span class="sql-kw">AS</span> customer, COUNT(*) <span class="sql-kw">AS</span> orders, SUM(o.total) <span class="sql-kw">AS</span> spend
+<span class="sql-kw">FROM</span> orders o
+<span class="sql-kw">JOIN</span> customers c <span class="sql-kw">ON</span> c.id = o.customer_id
+<span class="sql-kw">WHERE</span> o.created_at &gt;= <span class="sql-str">'2026-10-01'</span>
+  <span class="sql-kw">AND</span> o.status &lt;&gt; <span class="sql-str">'cancelled'</span>
+<span class="sql-kw">GROUP</span> <span class="sql-kw">BY</span> c.name
+<span class="sql-kw">ORDER</span> <span class="sql-kw">BY</span> spend <span class="sql-kw">DESC</span>;</code></pre></li><li class="step step--done"><span class="step__n">3</span><span class="step__name">Counted shipped orders for the top five</span><span class="step__rows">5 rows</span><pre class="code step__sql"><code><span class="sql-kw">SELECT</span> c.name <span class="sql-kw">AS</span> customer, COUNT(o.id) <span class="sql-kw">AS</span> orders, SUM(o.total) <span class="sql-kw">AS</span> spend, COUNT(o.shipped_at) <span class="sql-kw">AS</span> shipped
+<span class="sql-kw">FROM</span> orders o
+<span class="sql-kw">JOIN</span> customers c <span class="sql-kw">ON</span> c.id = o.customer_id
+<span class="sql-kw">WHERE</span> o.created_at &gt;= <span class="sql-str">'2026-10-01'</span>
+  <span class="sql-kw">AND</span> o.status &lt;&gt; <span class="sql-str">'cancelled'</span>
+<span class="sql-kw">GROUP</span> <span class="sql-kw">BY</span> c.name
+<span class="sql-kw">ORDER</span> <span class="sql-kw">BY</span> spend <span class="sql-kw">DESC</span>
+<span class="sql-kw">LIMIT</span> <span class="sql-num">5</span>;</code></pre></li></ol><p class="answer"><span class="answer__k">Answer</span> Amara Okafor spends the most, 1,060.11. 2 of the top five have an order that has not shipped: Hana Novak, Priya Raman.</p></div><p class="fine">Scripted for this page: no model wrote this plan or answer. Each step’s SQL ran on a small demo engine over invented data. This is one of three questions you can pick with JavaScript on.</p>
+<!--/bake:ask-->
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="workflow" aria-labelledby="workflow-h">
+    <div class="sheet">
+      <header class="sheet__head">
+        <h2 id="workflow-h">Keep the good ones as workflows</h2>
+        <p class="sheet__lead">Steps in a line. Anything that changes data stops at a review.</p>
+        <ul class="labels">
+          <li class="label label--future">Designed, AI phase: not built yet</li>
+          <li class="label">Simulation on invented sample data</li>
+        </ul>
+      </header>
+      <div class="demo" data-demo="flow">
+<!--bake:flow-->
+<h3 class="flow__title">Late shipment credits</h3><p class="fine">Late means delivered after the cut-off, 2026-11-18, because the demo engine cannot subtract dates.</p><ol class="steps"><li class="step step--done"><span class="step__n">1</span><span class="step__name">Found shipments delivered after the cut-off</span><span class="step__rows">7 shipments</span><pre class="code step__sql"><code><span class="sql-kw">SELECT</span> * <span class="sql-kw">FROM</span> shipments
+<span class="sql-kw">WHERE</span> delivered_at &gt;= <span class="sql-str">'2026-11-18'</span>;</code></pre></li><li class="step step--done"><span class="step__n">2</span><span class="step__name">Kept the standard ones, with order and customer</span><span class="step__rows">4 shipments</span><pre class="code step__sql"><code><span class="sql-kw">SELECT</span> s.id <span class="sql-kw">AS</span> shipment_id, s.order_id, c.name <span class="sql-kw">AS</span> customer, s.delivered_at
+<span class="sql-kw">FROM</span> shipments s
+<span class="sql-kw">JOIN</span> orders o <span class="sql-kw">ON</span> o.id = s.order_id
+<span class="sql-kw">JOIN</span> customers c <span class="sql-kw">ON</span> c.id = o.customer_id
+<span class="sql-kw">WHERE</span> s.service = <span class="sql-str">'standard'</span>
+  <span class="sql-kw">AND</span> s.delivered_at &gt;= <span class="sql-str">'2026-11-18'</span>
+<span class="sql-kw">ORDER</span> <span class="sql-kw">BY</span> s.delivered_at;</code></pre></li><li class="step step--done"><span class="step__n">3</span><span class="step__name">Worked out a credit of 10% of each order</span><span class="step__rows">4 credits</span><pre class="code step__sql"><code><span class="sql-kw">SELECT</span> s.order_id, c.name <span class="sql-kw">AS</span> customer, s.delivered_at, ROUND(o.total * <span class="sql-num">0.1</span>, <span class="sql-num">2</span>) <span class="sql-kw">AS</span> credit
+<span class="sql-kw">FROM</span> shipments s
+<span class="sql-kw">JOIN</span> orders o <span class="sql-kw">ON</span> o.id = s.order_id
+<span class="sql-kw">JOIN</span> customers c <span class="sql-kw">ON</span> c.id = o.customer_id
+<span class="sql-kw">WHERE</span> s.service = <span class="sql-str">'standard'</span>
+  <span class="sql-kw">AND</span> s.delivered_at &gt;= <span class="sql-str">'2026-11-18'</span>
+<span class="sql-kw">ORDER</span> <span class="sql-kw">BY</span> s.delivered_at;</code></pre></li></ol><div class="gate"><h3 class="gate__title">Review before anything changes</h3><p>Adding 4 credits to payments. Nothing is written until you approve.</p><div class="grid__wrap"><table class="grid" aria-label="Proposed credits"><thead><tr><th scope="col">order</th><th scope="col">customer</th><th scope="col" class="num">credit</th><th scope="col">change</th></tr></thead><tbody><tr><td class="num">1033</td><td>Amara Okafor</td><td class="num">21.12</td><td>new payment row</td></tr><tr><td class="num">1032</td><td>Jonas Weber</td><td class="num">21.69</td><td>new payment row</td></tr><tr><td class="num">1034</td><td>Hana Novak</td><td class="num">2.14</td><td>new payment row</td></tr><tr><td class="num">1039</td><td>Ingrid Larsen</td><td class="num">24.38</td><td>new payment row</td></tr></tbody></table></div><pre class="code"><code><span class="sql-kw">INSERT</span> <span class="sql-kw">INTO</span> payments (order_id, amount, method, paid_at)
+<span class="sql-kw">VALUES</span>
+  (<span class="sql-num">1033</span>, -<span class="sql-num">21.12</span>, <span class="sql-str">'credit'</span>, <span class="sql-str">'2026-12-09 10:00'</span>),
+  (<span class="sql-num">1032</span>, -<span class="sql-num">21.69</span>, <span class="sql-str">'credit'</span>, <span class="sql-str">'2026-12-09 10:00'</span>),
+  (<span class="sql-num">1034</span>, -<span class="sql-num">2.14</span>, <span class="sql-str">'credit'</span>, <span class="sql-str">'2026-12-09 10:00'</span>),
+  (<span class="sql-num">1039</span>, -<span class="sql-num">24.38</span>, <span class="sql-str">'credit'</span>, <span class="sql-str">'2026-12-09 10:00'</span>);</code></pre><p class="fine">Approve and Decline need JavaScript. This is the output the page would show.</p></div>
+<!--/bake:flow-->
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="sql" aria-labelledby="sql-h">
+    <div class="sheet">
+      <header class="sheet__head">
+        <h2 id="sql-h">A full SQL editor, so you are never locked in</h2>
+        <p class="sheet__lead">Colour, completion from the schema, and errors marked where they are.</p>
+        <ul class="labels">
+          <li class="label label--future">Designed, SQL phase: not built yet</li>
+          <li class="label">Simulation on invented sample data</li>
+        </ul>
+      </header>
+      <div class="demo" data-demo="sql">
+<!--bake:sql-->
+<pre class="code"><code><span class="sql-kw">SELECT</span> o.id, c.name <span class="sql-kw">AS</span> customer, o.total
+<span class="sql-kw">FROM</span> orders o
+<span class="sql-kw">JOIN</span> customers c <span class="sql-kw">ON</span> c.id = o.customer_id
+<span class="sql-kw">WHERE</span> o.status = <span class="sql-str">'pending'</span>
+<span class="sql-kw">ORDER</span> <span class="sql-kw">BY</span> o.created_at;</code></pre><p class="fine">Output of this query on the sample data. With JavaScript on, this is an editor with colour, completion and errors marked in place.</p><p class="sqled__count"><strong class="num">4 rows</strong></p><div class="grid__wrap"><table class="grid" aria-label="Query result"><thead><tr><th scope="col" class="num">id<span class="grid__type">int4</span></th><th scope="col">customer<span class="grid__type">text</span></th><th scope="col" class="num">total<span class="grid__type">numeric</span></th></tr></thead><tbody><tr><td class="num">1002</td><td>Hana Novak</td><td class="num">230.38</td></tr><tr><td class="num">1011</td><td>Hana Novak</td><td class="num">232.39</td></tr><tr><td class="num">1023</td><td>Daniel Cohen</td><td class="num">31.94</td></tr><tr><td class="num">1041</td><td>Lucie Martin</td><td class="num">76.62</td></tr></tbody></table></div><p class="fine">Writes do not run on this page. In the app, a write you type runs as written, with a confirmation when it has no WHERE. Edits made in the results grid are staged and reviewed first, see below.</p>
+<!--/bake:sql-->
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="review" aria-labelledby="review-h">
+    <div class="sheet">
+      <header class="sheet__head">
+        <h2 id="review-h">Edit a cell. Review. Then apply.</h2>
+        <p class="sheet__lead">Changes are staged first. Nothing is written until you approve.</p>
+        <ul class="labels">
+          <li class="label label--future">Designed, SQL phase: not built yet</li>
+          <li class="label">Simulation on invented sample data</li>
+        </ul>
+      </header>
+      <div class="demo" data-demo="review">
+<!--bake:review-->
+<div class="grid__wrap"><table class="grid" aria-label="Six orders"><thead><tr><th scope="col" class="num">id</th><th scope="col">customer</th><th scope="col">status</th><th scope="col" class="num">total</th></tr></thead><tbody><tr><td class="num">1002</td><td>Hana Novak</td><td>pending</td><td class="num">230.38</td></tr><tr><td class="num">1011</td><td>Hana Novak</td><td>pending</td><td class="num">232.39</td></tr><tr><td class="num">1023</td><td>Daniel Cohen</td><td>pending</td><td class="num">31.94</td></tr><tr><td class="num">1038</td><td>Priya Raman</td><td>paid</td><td class="num">146.53</td></tr><tr><td class="num">1041</td><td>Lucie Martin</td><td>pending</td><td class="num">76.62</td></tr><tr><td class="num">1040</td><td>Kenji Mori</td><td>shipped</td><td class="num">24.99</td></tr></tbody></table></div><p class="fine">One example edit, staged: order 1002 from pending to cancelled. With JavaScript on, you edit the cells yourself.</p><div class="review" role="group" aria-labelledby="rev-t"><h3 class="review__title" id="rev-t" tabindex="-1">Review: 1 change in 1 row of orders</h3><div class="grid__wrap"><table class="grid" aria-label="Before and after"><thead><tr><th scope="col" class="num">order</th><th scope="col">column</th><th scope="col">before</th><th scope="col">after</th></tr></thead><tbody><tr><td class="num">1002</td><td>status</td><td class="was">pending</td><td class="now">cancelled</td></tr></tbody></table></div><pre class="code"><code><span class="sql-kw">UPDATE</span> orders <span class="sql-kw">SET</span> status = <span class="sql-str">'cancelled'</span> <span class="sql-kw">WHERE</span> id = <span class="sql-num">1002</span>;</code></pre><p class="fine">Affected: 1 row in orders. In the app these run in one transaction, and a commit is final in the first version.</p></div>
+<!--/bake:review-->
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="status" aria-labelledby="status-h">
+    <div class="sheet">
+      <header class="sheet__head">
+        <h2 id="status-h">Where it stands</h2>
+        <p class="sheet__lead">Not released. From the repository&rsquo;s product and build-plan documents, December 2026.</p>
+      </header>
+      <dl class="status">
+        <div class="status__row">
+          <dt>Built</dt>
+          <dd>
+            <ul>
+              <li>Saved connections, with passwords kept in the system keychain</li>
+              <li>A database and SSL mode per connection, pooled connections</li>
+              <li>Typed errors and a typed, tested layer between app and backend</li>
+            </ul>
+          </dd>
+        </div>
+        <div class="status__row">
+          <dt>Building</dt>
+          <dd>
+            <ul>
+              <li>Phase 1, a complete SQL client with no AI: design system and shell next, then first run, the query engine, editor and results grid</li>
+              <li>Queries are switched off in the app on purpose until that engine exists</li>
+            </ul>
+          </dd>
+        </div>
+        <div class="status__row">
+          <dt>Designed</dt>
+          <dd>
+            <ul>
+              <li>Everything shown above, as a clickable prototype and nothing more</li>
+              <li>Ask AI, approvals, workflows, the relations map, editing with review</li>
+              <li>The AI runs on your computer first. Windows gets no local AI at first</li>
+            </ul>
+          </dd>
+        </div>
+        <div class="status__row">
+          <dt>Not decided</dt>
+          <dd>
+            <ul>
+              <li>Price, licence, distribution and release timing</li>
+              <li>Which external AI services, and what data would go to them</li>
+              <li>Whether a model on an ordinary laptop is good enough. Untested, and the biggest risk</li>
+              <li>Databases other than PostgreSQL, and creating or importing tables</li>
+            </ul>
+          </dd>
+        </div>
+      </dl>
+      <p class="status__cta">
+        <a class="btn btn--primary" href="https://github.com/rivory/Pure">Follow progress on GitHub</a>
+      </p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="container foot__in">
+    <p>pureSQL is not released. Every number in the demos is invented sample data. It is an independent project, not affiliated with the PostgreSQL project.</p>
+    <p><a href="https://github.com/rivory/Pure">github.com/rivory/Pure</a></p>
+  </div>
+</footer>
+
+<div class="visually-hidden" id="live" role="status" aria-live="polite"></div>
+
+<script src="js/engine.js"></script>
+<script src="js/schema.js"></script>
+<script src="js/render.js"></script>
+<script src="js/backdrop.js"></script>
+<script src="js/demo-ask.js"></script>
+<script src="js/demo-flow.js"></script>
+<script src="js/demo-sql.js"></script>
+<script src="js/demo-review.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
