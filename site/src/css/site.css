@@ -4,6 +4,12 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: E, the dock has two layouts and a palette to keep honest, each was driven in Chrome */
 /* Hallmark · waive 1 · Inter Variable is set once as --font-display and --font-body in tokens.css · the owner's plan names Inter and JetBrains Mono, self-hosted, as this site's faces, so the display face is the owner's pick and not a reflex */
 /* Hallmark · waive 39b · the buttons and chips inside the demo windows stand 32 to 36px, the sizes of the app's own style sheet (canvas Style.dc.html), and grow to 44px on a coarse pointer · the windows reproduce the product's controls, not marketing buttons; the page's own buttons are 44px or more */
+/* Hallmark · waive 29 · backdrop-filter blur on the dock, the jump button and the palette veil, over a plain graphite page · the owner asked for a floating glass dock, and the panels carry a solid edge and legible text */
+/* Hallmark · answered F8 · the one scroll pattern is the dock's join path; the window ticks are answers to a click, not scroll */
+/* Hallmark · answered F15 · two-column spreads use the wide gap and card rows the narrow one, as cards need to read as a set */
+/* Hallmark · answered F24 · the dock is a floating glass layer: the hairline gives it an edge on graphite and the shadow lifts it off scrolled text */
+/* Hallmark · dismissed 58 · the screen that runs just over the budget is the pricing table, whose plan lists are the section itself */
+/* Hallmark · dismissed 59 · the owner set the section order of this selling page, from the hook to the last call */
 @import "./tokens.css";
 @import "./base.css";
 @import "./demos.css";

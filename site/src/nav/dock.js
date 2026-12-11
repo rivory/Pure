@@ -13,6 +13,7 @@ export function startDock() {
   const nodes = [...dock.querySelectorAll('.dock__node')];
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const fine = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const phone = window.matchMedia('(max-width: 40rem)');
   const hasTimeline = window.CSS && CSS.supports('timeline-scope', '--a') && CSS.supports('animation-range', 'exit-crossing');
   const spans = nodes.slice(0, -1).map((n) => document.querySelector(n.hash));
   let current = -1;
@@ -35,7 +36,14 @@ export function startDock() {
   }
 
   function onScroll() {
-    dock.classList.toggle('is-compact', window.scrollY > COMPACT_AFTER);
+    const compact = window.scrollY > COMPACT_AFTER;
+    if (compact !== dock.classList.contains('is-compact')) {
+      const apply = () => dock.classList.toggle('is-compact', compact);
+      // the morph is a nicety: without it, with reduced motion, or on a phone (the thumb bar keeps its shape), the
+      // pill simply changes
+      if (document.startViewTransition && !reduce.matches && !phone.matches && !document.hidden) document.startViewTransition(apply);
+      else apply();
+    }
     if (!hasTimeline && !reduce.matches && !queued) {
       queued = true;
       requestAnimationFrame(progress);

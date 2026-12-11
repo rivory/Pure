@@ -11,8 +11,12 @@
 .dock__word { padding-left: var(--space-xs); }
 
 /* a fold opens and closes a label sideways without ever setting a width */
-.dock__fold { display: grid; grid-template-columns: 1fr; transition: grid-template-columns var(--dur-short) var(--ease-out), opacity var(--dur-short) var(--ease-out); }
-.dock__fold > * { min-width: 0; overflow: hidden; white-space: nowrap; }
+.dock__fold { display: grid; grid-template-columns: 1fr; }
+.dock__fold > * { min-width: 0; overflow: hidden; white-space: nowrap; transition: transform var(--dur-short) var(--ease-out), opacity var(--dur-short) var(--ease-out); }
+/* the pill closes and opens as one shape: the browser morphs the old into the new (dock.js starts it) */
+:root { view-transition-name: none; }
+.dock__nav { view-transition-name: dock; }
+::view-transition-group(dock) { animation-duration: var(--dur-short); animation-timing-function: var(--ease-out); }
 
 .dock__path { display: flex; align-items: center; margin: 0; padding: 0; }
 .dock__st { display: flex; }
@@ -30,13 +34,12 @@
 .dock__join > i { position: absolute; inset: 0; border-radius: 2px; background: linear-gradient(90deg, var(--from), var(--to)); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--to) 85%, transparent)); clip-path: inset(-8px calc((1 - clamp(0, var(--p, 0) * 4 - var(--i), 1)) * 100%) -8px 0); }
 
 .dock__chip-in { display: block; padding: var(--space-3xs) var(--space-xs); border: 1px solid var(--color-rule-2); border-radius: 999px; color: var(--color-ink-2); font-size: var(--text-xs); line-height: 1.5; }
-.dock__cta { display: inline-flex; flex: none; align-items: center; gap: var(--space-xs); min-height: 44px; padding: 0 var(--space-md); border-radius: 999px; background: var(--color-accent); color: var(--color-accent-ink); font-size: var(--text-sm); font-weight: 500; text-decoration: none; white-space: nowrap; transition: background-color var(--dur-micro) var(--ease), transform var(--dur-micro) var(--ease); }
-.dock__cta:hover { background: color-mix(in srgb, var(--color-accent), var(--color-ink) 14%); }
-.dock__cta:active { transform: translateY(1px); }
+.dock__cta { flex: none; min-height: 44px; padding: 0 var(--space-md); border-radius: 999px; font-size: var(--text-sm); }
 
 /* compact: past the first screen, and at any scroll position on a narrower window */
 .dock.is-compact .dock__nav { gap: var(--space-sm); min-height: 52px; padding-left: var(--space-md); }
 .dock.is-compact .dock__brand > .dock__fold, .dock.is-compact .dock__chip { grid-template-columns: 0fr; opacity: 0; }
+.dock.is-compact .dock__node:not([aria-current], :hover, :focus-visible) .dock__fold > * { transform: translateX(-8px); opacity: 0; }
 .dock.is-compact .dock__chip { margin-inline: calc(-1 * var(--space-xs)) 0; visibility: hidden; }
 .dock.is-compact .dock__node:not([aria-current], :hover, :focus-visible) .dock__fold { grid-template-columns: 0fr; opacity: 0; }
 .dock.is-compact .dock__node:not([aria-current], :hover, :focus-visible) .dock__label { padding-left: 0; }

@@ -2,7 +2,7 @@
 .skip { position: absolute; left: var(--space-md); top: 0; transform: translateY(-200%); z-index: var(--z-dialog); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-ctl); background: var(--color-accent); color: var(--color-accent-ink); text-decoration: none; font-weight: 500; }
 .skip:focus-visible { transform: translateY(var(--space-sm)); }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-height: 44px; padding: 0 var(--space-lg); border: 1px solid var(--color-rule-2); border-radius: var(--radius-ctl); background: var(--color-paper-3); color: var(--color-ink); font: 500 0.9375rem/1.2 var(--font-body); text-align: center; text-decoration: none; cursor: pointer; transition: background-color var(--dur-micro) var(--ease), border-color var(--dur-micro) var(--ease), transform var(--dur-micro) var(--ease); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-height: 44px; padding: 0 var(--space-lg); border: 1px solid var(--color-rule-2); border-radius: var(--radius-ctl); background: var(--color-paper-3); color: var(--color-ink); font: 500 0.9375rem/1.2 var(--font-body); white-space: nowrap; text-align: center; text-decoration: none; cursor: pointer; transition: background-color var(--dur-micro) var(--ease), border-color var(--dur-micro) var(--ease), transform var(--dur-micro) var(--ease); }
 .btn:hover { background: var(--color-raise); border-color: var(--color-muted); }
 .btn:active { transform: translateY(1px); }
 .btn--primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }
