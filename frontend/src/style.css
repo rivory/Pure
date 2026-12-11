@@ -224,6 +224,16 @@
     @apply border-border outline-ring/50;
   }
 
+  /* The one focus ring of the app: 2 px in the link colour, 2 px off the edge.
+     It shows at once (outline has no transition) and only for keyboard focus
+     and for text fields. The components in shared/ui carry no ring classes of
+     their own, so nothing draws a second ring. The menu items keep their
+     highlight, which is how Radix shows the roving focus. */
+  :focus-visible {
+    outline: 2px solid var(--ps-link);
+    outline-offset: 2px;
+  }
+
   html {
     @apply overflow-x-hidden;
   }
