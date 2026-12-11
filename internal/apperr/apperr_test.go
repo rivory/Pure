@@ -244,10 +244,53 @@ func TestFormat(t *testing.T) {
 	})
 }
 
-func TestWireJSONIsOffForNow(t *testing.T) {
-	// The frontend still shows the message as is. Stage F2 turns this on.
-	if WireJSON {
-		t.Fatal("WireJSON is on before the frontend parses it")
+func TestWireJSONIsOn(t *testing.T) {
+	// The frontend parses the JSON (src/api/errors.ts). Turning this off sends
+	// the plain message again, which the frontend still accepts.
+	if !WireJSON {
+		t.Fatal("WireJSON is off: the frontend would not get the error code")
+	}
+
+	e := Format(fmt.Errorf("list: %w", pg("28P01")))
+	s, ok := e.(string)
+	if !ok {
+		t.Fatalf("Format must return a string, got %T", e)
+	}
+	var got Error
+	if err := json.Unmarshal([]byte(s), &got); err != nil {
+		t.Fatalf("Format is not JSON: %q", s)
+	}
+	if got.Code != CodeAuthFailed || got.Message != fmt.Errorf("list: %w", pg("28P01")).Error() {
+		t.Errorf("decoded %+v", got)
+	}
+}
+
+// The exact strings the frontend receives. frontend/src/api/errors.test.ts
+// holds the same literals: change both together, or the field names drift.
+func TestWireFormatLiterals(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{
+			"code and message only",
+			New(CodeAuthFailed, "password authentication failed for user \"u\""),
+			`{"code":"AUTH_FAILED","message":"password authentication failed for user \"u\"","retryable":false}`,
+		},
+		{
+			"with detail, retryable",
+			&Error{Code: CodeConnRefused, Message: "connection refused", Detail: "is the server running?", Retryable: true},
+			`{"code":"CONN_REFUSED","message":"connection refused","detail":"is the server running?","retryable":true}`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := format(tc.err, true); got != tc.want {
+				t.Errorf("format = %s\nwant     %s", got, tc.want)
+			}
+		})
 	}
 }
 

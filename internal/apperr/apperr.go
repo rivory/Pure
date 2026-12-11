@@ -36,8 +36,10 @@ const (
 // WireJSON selects what the frontend receives for an error. Wails sends the
 // formatted error as the message of a JavaScript Error, which only keeps a
 // string, so false sends Message and true sends the JSON encoding of the
-// Error. The frontend turns it on in stage F2, when it starts to parse it.
-const WireJSON = false
+// Error: {"code":"...","message":"...","detail":"...","retryable":false}, with
+// detail left out when empty. The frontend parses it in src/api/errors.ts
+// (toAppError), so every error it shows goes through that function.
+const WireJSON = true
 
 // Error is an error with a code the frontend can act on.
 type Error struct {

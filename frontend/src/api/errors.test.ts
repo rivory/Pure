@@ -130,6 +130,36 @@ describe("toAppError", () => {
   })
 })
 
+// The exact strings Go sends since apperr.WireJSON is on, copied from
+// TestWireFormatLiterals in internal/apperr/apperr_test.go. Change both
+// together: a renamed field breaks one side.
+describe("the JSON Go sends (internal/apperr)", () => {
+  const codeAndMessage = String.raw`{"code":"AUTH_FAILED","message":"password authentication failed for user \"u\"","retryable":false}`
+  const withDetail = String.raw`{"code":"CONN_REFUSED","message":"connection refused","detail":"is the server running?","retryable":true}`
+
+  it("decodes code, message and retryable, with no detail", () => {
+    const err = toAppError(new Error(codeAndMessage))
+
+    expect(err.code).toBe("AUTH_FAILED")
+    expect(err.message).toBe('password authentication failed for user "u"')
+    expect(err.retryable).toBe(false)
+    expect(err.detail).toBeUndefined()
+  })
+
+  it("decodes detail and retryable true", () => {
+    const err = toAppError(new Error(withDetail))
+
+    expect(err.code).toBe("CONN_REFUSED")
+    expect(err.message).toBe("connection refused")
+    expect(err.detail).toBe("is the server running?")
+    expect(err.retryable).toBe(true)
+  })
+
+  it("decodes the same string as a bare string rejection", () => {
+    expect(toAppError(withDetail).code).toBe("CONN_REFUSED")
+  })
+})
+
 describe("AppError", () => {
   it("is an Error with a name and a working instanceof", () => {
     const err = new AppError("VALIDATION", "bad input", { detail: "port" })

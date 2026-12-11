@@ -2,17 +2,18 @@
 // i18n library yet: components import this object instead of writing literals.
 export const strings = {
   common: {
-    genericError: "An error occurred",
     defaultErrorTitle: "Something went wrong",
     errorTitle: "Error",
     requestFailedTitle: "Uh oh! Something went wrong.",
     requestProblem: "There was a problem with your request.",
+    tryAgain: "Try again",
   },
 
   app: {
     searchPlaceholder: "Search...",
     searchHint: "Press Cmd+K to search",
     breadcrumbQueries: "Queries",
+    crashDescription: "This part of the app hit an unexpected error.",
   },
 
   connections: {
