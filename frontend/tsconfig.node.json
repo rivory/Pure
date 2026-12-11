@@ -8,7 +8,7 @@
     "paths": {
       "@/*": ["./src/*"]
     },
-    "types": ["vite", "monaco-editor"]
+    "types": ["vite/client", "node", "monaco-editor"]
   },
   "include": ["vite.config.ts"]
 }
