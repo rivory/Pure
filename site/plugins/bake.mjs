@@ -1,27 +1,26 @@
-#!/usr/bin/env node
-/* Regenerates the parts of website/index.html that must read without JavaScript: the schema ledger
- * (drawn from the engine's table list and the keys declared in js/schema.js) and the static output of each
- * demo (computed by the same engine and the same render functions the page uses).
+/* Vite plugin: bakes the parts of index.html that must read without JavaScript, at build time (and in the dev
+ * server): the hero artwork and the thread beside each demo (drawn from the engine's table list and the keys
+ * declared in src/js/schema.js), and the static output of each demo (computed by the same engine and the same
+ * render functions the page runs). It also ships the font licences next to the fonts.
  *
- *   node scripts/bake-site.mjs          rewrite website/index.html
- *   node scripts/bake-site.mjs --check  fail if index.html is out of date (scripts/check-site.mjs uses this)
- *
- * Marked regions look like <!--bake:name--> ... <!--/bake:name--> and nothing outside them is touched.
- * No dependencies. The site itself has no build step: this only keeps the no-JS view honest. */
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+ * Marked regions look like <!--bake:name--> ... <!--/bake:name--> in index.html and nothing outside them is
+ * touched. The engine and the demo files are plain scripts that set window.Pure and window.PureSim; they are run
+ * here in a vm sandbox, exactly as the browser runs them. No dependencies beyond Vite. */
+import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { createRequire } from 'node:module';
 import vm from 'node:vm';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const site = join(root, 'website');
+const site = join(dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
 
 export function loadSite() {
   const ctx = { console };
   ctx.window = ctx;
   vm.createContext(ctx);
   for (const f of ['engine.js', 'schema.js', 'render.js', 'demo-ask.js', 'demo-flow.js', 'demo-sql.js', 'demo-review.js']) {
-    const p = join(site, 'js', f);
+    const p = join(site, 'src', 'js', f);
     if (existsSync(p)) vm.runInContext(readFileSync(p, 'utf8'), ctx, { filename: p });
   }
   return ctx;
@@ -142,19 +141,18 @@ export function bake(html, regs) {
   return out;
 }
 
-export function bakedIndex() {
-  const file = join(site, 'index.html');
-  const src = readFileSync(file, 'utf8');
-  return { file, src, out: bake(src, regions(loadSite())) };
+/* The font licences ship with the fonts (SIL Open Font License 1.1), read from the packages themselves. */
+function licenceText() {
+  const parts = [['Inter', '@fontsource-variable/inter/LICENSE'], ['JetBrains Mono', '@fontsource-variable/jetbrains-mono/LICENSE']];
+  return parts.map(([name, spec]) => `${name}\n${'='.repeat(name.length)}\n\n${readFileSync(require.resolve(spec), 'utf8').trim()}\n`).join('\n\n');
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { file, src, out } = bakedIndex();
-  if (process.argv.includes('--check')) {
-    if (src !== out) { console.error('website/index.html is out of date. Run: node scripts/bake-site.mjs'); process.exit(1); }
-    console.log('index.html is up to date');
-  } else {
-    writeFileSync(file, out);
-    console.log(src === out ? 'index.html unchanged' : 'index.html updated');
-  }
+export default function bakePlugin() {
+  return {
+    name: 'puresql-bake',
+    transformIndexHtml: { order: 'pre', handler: (html) => bake(html, regions(loadSite())) },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'licenses/fonts.txt', source: licenceText() });
+    }
+  };
 }
