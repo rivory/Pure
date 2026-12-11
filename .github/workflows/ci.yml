@@ -224,6 +224,20 @@ jobs:
         run: npm test
         working-directory: frontend
 
+  site:
+    name: Check (website)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Check the marketing site
+        run: node scripts/check-site.mjs
+
   database:
     name: Backend tests (PostgreSQL)
     runs-on: ubuntu-latest

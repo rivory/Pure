@@ -49,4 +49,8 @@ step "frontend: unit tests"
 step "frontend: type-check and build"
 (cd frontend && npm run build)
 
+# The marketing site in website/ is plain HTML, CSS and JS and needs only Node.
+step "website: check-site"
+node scripts/check-site.mjs
+
 printf '\nAll checks passed.\n'
