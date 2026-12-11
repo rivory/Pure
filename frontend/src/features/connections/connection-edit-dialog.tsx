@@ -90,6 +90,7 @@ export function ConnectionEditDialog({
       port: validatedForm.port,
       database: validatedForm.database,
       sslMode: validatedForm.sslMode,
+      sslRootCert: connection.sslRootCert, // Kept: this form does not edit it yet
     }
 
     try {

@@ -21,13 +21,17 @@ const (
 const DefaultDatabase = "postgres"
 
 // SSL modes a connection accepts. The empty mode means "automatic", see
-// ResolveSSLMode. verify-ca and verify-full need a root certificate, which
-// connections cannot hold yet.
+// ResolveSSLMode. require encrypts without checking the server's certificate.
+// verify-ca checks that a trusted authority signed it, verify-full also checks
+// that it is for the host. Both verify modes trust the connection's root
+// certificate (SSLRootCert), or the system roots when it has none.
 const (
-	SSLAuto    = ""
-	SSLDisable = "disable"
-	SSLPrefer  = "prefer"
-	SSLRequire = "require"
+	SSLAuto       = ""
+	SSLDisable    = "disable"
+	SSLPrefer     = "prefer"
+	SSLRequire    = "require"
+	SSLVerifyCA   = "verify-ca"
+	SSLVerifyFull = "verify-full"
 )
 
 type Connection struct {
@@ -44,6 +48,9 @@ type Connection struct {
 	// SSLMode is "", "disable", "prefer" or "require". Empty means prefer for
 	// a local host and require otherwise.
 	SSLMode string `json:"sslMode"`
+	// SSLRootCert is the PEM text of the root certificate the verify modes
+	// trust. It is public data, so unlike the password it goes to the frontend.
+	SSLRootCert string `json:"sslRootCert"`
 	// Password is never sent to or received from the frontend. It is filled
 	// from the secrets store just before a DSN is built.
 	Password string `json:"-"`
@@ -61,6 +68,7 @@ func (c Connection) LogValue() slog.Value {
 		slog.String("username", c.Username),
 		slog.String("database", c.Database),
 		slog.String("sslMode", c.SSLMode),
+		slog.Bool("hasRootCert", c.SSLRootCert != ""),
 	)
 }
 
@@ -89,18 +97,26 @@ func ResolveSSLMode(mode, host string) (string, error) {
 			return SSLPrefer, nil
 		}
 		return SSLRequire, nil
-	case SSLDisable, SSLPrefer, SSLRequire:
+	case SSLDisable, SSLPrefer, SSLRequire, SSLVerifyCA, SSLVerifyFull:
 		return mode, nil
-	case "verify-ca", "verify-full":
-		return "", invalidf("ssl mode %q needs a root certificate, which is not supported yet: use require, prefer or disable", mode)
 	default:
-		return "", invalidf("unknown ssl mode %q: use automatic (empty), prefer, require or disable", mode)
+		return "", invalidf("unknown ssl mode %q: use automatic (empty), disable, prefer, require, verify-ca or verify-full", mode)
 	}
 }
 
 // Validate reports a setting the connection cannot be used with.
 func (c Connection) Validate() error {
-	_, err := ResolveSSLMode(c.SSLMode, c.Host)
+	mode, err := ResolveSSLMode(c.SSLMode, c.Host)
+	if err != nil {
+		return err
+	}
+	if mode != SSLVerifyCA && mode != SSLVerifyFull {
+		return nil
+	}
+	if strings.HasPrefix(c.Host, "/") {
+		return invalidf("ssl mode %q does not apply to a unix socket", mode)
+	}
+	_, err = c.TLSConfig()
 	return err
 }
 

@@ -6,6 +6,10 @@ export function AddConnection(arg1, arg2) {
   return window['go']['app']['ConnectionsAPI']['AddConnection'](arg1, arg2);
 }
 
+export function ChooseCertificate() {
+  return window['go']['app']['ConnectionsAPI']['ChooseCertificate']();
+}
+
 export function ListConnections() {
   return window['go']['app']['ConnectionsAPI']['ListConnections']();
 }

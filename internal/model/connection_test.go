@@ -2,9 +2,12 @@ package model
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
+
+	"pureSQL/internal/pgtest/tlsfake"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -141,8 +144,8 @@ func TestResolveSSLMode(t *testing.T) {
 		{name: "disable stays", mode: "disable", host: "db.example.com", want: "disable"},
 		{name: "prefer stays", mode: "prefer", host: "db.example.com", want: "prefer"},
 		{name: "require stays on a local host", mode: "require", host: "localhost", want: "require"},
-		{name: "verify-ca is refused", mode: "verify-ca", host: "localhost", wantErr: "root certificate"},
-		{name: "verify-full is refused", mode: "verify-full", host: "localhost", wantErr: "root certificate"},
+		{name: "verify-ca stays", mode: "verify-ca", host: "db.example.com", want: "verify-ca"},
+		{name: "verify-full stays", mode: "verify-full", host: "db.example.com", want: "verify-full"},
 		{name: "invalid value", mode: "sometimes", host: "localhost", wantErr: "unknown ssl mode"},
 		{name: "wrong case", mode: "Require", host: "localhost", wantErr: "unknown ssl mode"},
 		{name: "allow is refused", mode: "allow", host: "localhost", wantErr: "unknown ssl mode"},
@@ -200,5 +203,70 @@ func TestConnectionLogValueOmitsPassword(t *testing.T) {
 	}
 	if !strings.Contains(out, "db.example.com") || !strings.Contains(out, `"username":"app"`) {
 		t.Fatalf("settings missing from the log: %s", out)
+	}
+}
+
+func TestVerifyModesNeedAValidRootCertificateAndAHost(t *testing.T) {
+	root := tlsfake.OtherRootPEM(t)
+	tests := []struct {
+		name    string
+		conn    Connection
+		wantErr string
+	}{
+		{name: "verify-full with a root", conn: Connection{Host: "db.example.com", SSLMode: "verify-full", SSLRootCert: root}},
+		{name: "verify-ca with a root", conn: Connection{Host: "db.example.com", SSLMode: "verify-ca", SSLRootCert: root}},
+		{name: "verify-full without a root uses the system roots", conn: Connection{Host: "db.example.com", SSLMode: "verify-full"}},
+		{name: "verify-full with text that is not a certificate", conn: Connection{Host: "db.example.com", SSLMode: "verify-full", SSLRootCert: "hello"}, wantErr: "root certificate"},
+		{name: "verify-ca on a unix socket", conn: Connection{Host: "/var/run/postgresql", SSLMode: "verify-ca"}, wantErr: "unix socket"},
+		// The certificate only matters to the verify modes.
+		{name: "require ignores the root", conn: Connection{Host: "db.example.com", SSLMode: "require", SSLRootCert: "hello"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.conn.Validate()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			var ve *ValidationError
+			if !errors.As(err, &ve) || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want a validation error containing %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestTLSConfigByMode(t *testing.T) {
+	root := tlsfake.OtherRootPEM(t)
+
+	for _, mode := range []string{"", "disable", "prefer", "require"} {
+		cfg, err := (Connection{Host: "db.example.com", SSLMode: mode, SSLRootCert: root}).TLSConfig()
+		if cfg != nil || err != nil {
+			t.Errorf("%q: = %v, %v, want nothing: the driver handles this mode", mode, cfg, err)
+		}
+	}
+
+	full, err := (Connection{Host: "[::1]", SSLMode: "verify-full", SSLRootCert: root}).TLSConfig()
+	if err != nil || full.InsecureSkipVerify || full.RootCAs == nil || full.ServerName != "::1" {
+		t.Errorf("verify-full: %+v, %v", full, err)
+	}
+
+	ca, err := (Connection{Host: "db.example.com", SSLMode: "verify-ca", SSLRootCert: root}).TLSConfig()
+	if err != nil || !ca.InsecureSkipVerify || ca.VerifyPeerCertificate == nil {
+		t.Fatalf("verify-ca: %+v, %v", ca, err)
+	}
+	if err := ca.VerifyPeerCertificate(nil, nil); err == nil {
+		t.Error("verify-ca accepted a server that sent no certificate")
+	}
+}
+
+func TestLogValueOmitsTheRootCertificateText(t *testing.T) {
+	var buf bytes.Buffer
+	slog.New(slog.NewJSONHandler(&buf, nil)).Info("v", "conn", Connection{Host: "h", SSLRootCert: "SECRET-LOOKING-PEM"})
+
+	if strings.Contains(buf.String(), "SECRET-LOOKING-PEM") || !strings.Contains(buf.String(), `"hasRootCert":true`) {
+		t.Errorf("log = %s", buf.String())
 	}
 }

@@ -15,6 +15,7 @@ export function makeConnection(
     username: "postgres",
     database: "postgres",
     sslMode: "",
+    sslRootCert: "",
     ...rest,
   }
 }
