@@ -60,7 +60,7 @@
 <g class="col" data-col="shipments.shipped_at"><rect class="col__bg" x="3" y="108" width="242" height="24" rx="5"/><text class="col__name" x="14" y="124">shipped_at</text><text class="col__type" x="194" y="124" text-anchor="end">timestamptz</text></g>
 <g class="col" data-col="shipments.delivered_at"><rect class="col__bg" x="3" y="132" width="242" height="24" rx="5"/><text class="col__name" x="14" y="148">delivered_at</text><text class="col__type" x="194" y="148" text-anchor="end">timestamptz</text></g>
 </g>
-<text class="ledger__note" x="28" y="736">The sample shop database, invented.</text><text class="ledger__note" x="28" y="754">It lights where a demo's query goes.</text>
+<text class="ledger__note" x="28" y="736">The sample shop database,</text><text class="ledger__note" x="28" y="754">invented. It lights where</text><text class="ledger__note" x="28" y="772">a demo’s query goes.</text>
 </svg>
 <svg class="ledger ledger--narrow" viewBox="0 0 400 860" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">
 <g class="edges">
@@ -91,7 +91,7 @@
 <g class="col" data-col="shipments.shipped_at"><rect class="col__bg" x="3" y="108" width="294" height="24" rx="5"/><text class="col__name" x="14" y="124">shipped_at</text><text class="col__type" x="246" y="124" text-anchor="end">timestamptz</text></g>
 <g class="col" data-col="shipments.delivered_at"><rect class="col__bg" x="3" y="132" width="294" height="24" rx="5"/><text class="col__name" x="14" y="148">delivered_at</text><text class="col__type" x="246" y="148" text-anchor="end">timestamptz</text></g>
 </g>
-<text class="ledger__note" x="50" y="800">The sample shop database, invented.</text><text class="ledger__note" x="50" y="818">It lights where a demo's query goes.</text>
+<text class="ledger__note" x="50" y="800">The sample shop database,</text><text class="ledger__note" x="50" y="818">invented. It lights where</text><text class="ledger__note" x="50" y="836">a demo’s query goes.</text>
 </svg>
 <!--/bake:ledger-->
 </div>
@@ -121,11 +121,11 @@
     <div class="container hero__in">
       <h1 id="h-hero">Plain questions. Pure&nbsp;sequel.</h1>
       <p class="hero__sub">An AI-native PostgreSQL client, being built in the open and not yet released.</p>
-      <p class="hero__say">pureSQL, said &ldquo;pure sequel&rdquo;</p>
       <p class="hero__acts">
         <a class="btn btn--primary" href="https://github.com/rivory/Pure">Follow progress on GitHub</a>
         <a class="link" href="#status">What is built, and what is not</a>
       </p>
+      <p class="hero__say">pureSQL, said &ldquo;pure sequel&rdquo;</p>
     </div>
   </section>
 
@@ -133,7 +133,7 @@
     <div class="sheet">
       <header class="sheet__head">
         <h2 id="ask-h">Ask a question</h2>
-        <p class="sheet__lead">Pick a question. Read the plan, step by step, before the answer.</p>
+        <p class="sheet__lead">Pick a question and read its plan first</p>
         <ul class="labels">
           <li class="label label--future">Designed, AI phase: not built yet</li>
           <li class="label">Simulation on invented sample data</li>
@@ -162,11 +162,11 @@
     </div>
   </section>
 
-  <section class="block" id="workflow" aria-labelledby="workflow-h">
+  <section class="block block--s" id="workflow" aria-labelledby="workflow-h">
     <div class="sheet">
       <header class="sheet__head">
         <h2 id="workflow-h">Keep the good ones as workflows</h2>
-        <p class="sheet__lead">Steps in a line. Anything that changes data stops at a review.</p>
+        <p class="sheet__lead">Steps in a line, with a review before any change</p>
         <ul class="labels">
           <li class="label label--future">Designed, AI phase: not built yet</li>
           <li class="label">Simulation on invented sample data</li>
@@ -174,20 +174,20 @@
       </header>
       <div class="demo" data-demo="flow">
 <!--bake:flow-->
-<h3 class="flow__title">Late shipment credits</h3><p class="fine">Late means delivered after the cut-off, 2026-11-18, because the demo engine cannot subtract dates.</p><ol class="steps"><li class="step step--done"><span class="step__n">1</span><span class="step__name">Found shipments delivered after the cut-off</span><span class="step__rows">7 shipments</span><pre class="code step__sql"><code><span class="sql-kw">SELECT</span> * <span class="sql-kw">FROM</span> shipments
-<span class="sql-kw">WHERE</span> delivered_at &gt;= <span class="sql-str">'2026-11-18'</span>;</code></pre></li><li class="step step--done"><span class="step__n">2</span><span class="step__name">Kept the standard ones, with order and customer</span><span class="step__rows">4 shipments</span><pre class="code step__sql"><code><span class="sql-kw">SELECT</span> s.id <span class="sql-kw">AS</span> shipment_id, s.order_id, c.name <span class="sql-kw">AS</span> customer, s.delivered_at
+<h3 class="flow__title">Late shipment credits</h3><p class="fine">Late means delivered after 2026-11-18: the demo engine cannot subtract dates.</p><ol class="steps"><li class="step step--done"><span class="step__n">1</span><span class="step__name">Found shipments after the cut-off</span><span class="step__rows">7 shipments</span><pre class="code step__sql"><code><span class="sql-kw">SELECT</span> * <span class="sql-kw">FROM</span> shipments
+<span class="sql-kw">WHERE</span> delivered_at &gt;= <span class="sql-str">'2026-11-18'</span>;</code></pre></li><li class="step step--done"><span class="step__n">2</span><span class="step__name">Kept standard ones, with the customer</span><span class="step__rows">4 shipments</span><pre class="code step__sql"><code><span class="sql-kw">SELECT</span> s.id <span class="sql-kw">AS</span> shipment_id, s.order_id, c.name <span class="sql-kw">AS</span> customer, s.delivered_at
 <span class="sql-kw">FROM</span> shipments s
 <span class="sql-kw">JOIN</span> orders o <span class="sql-kw">ON</span> o.id = s.order_id
 <span class="sql-kw">JOIN</span> customers c <span class="sql-kw">ON</span> c.id = o.customer_id
 <span class="sql-kw">WHERE</span> s.service = <span class="sql-str">'standard'</span>
   <span class="sql-kw">AND</span> s.delivered_at &gt;= <span class="sql-str">'2026-11-18'</span>
-<span class="sql-kw">ORDER</span> <span class="sql-kw">BY</span> s.delivered_at;</code></pre></li><li class="step step--done"><span class="step__n">3</span><span class="step__name">Worked out a credit of 10% of each order</span><span class="step__rows">4 credits</span><pre class="code step__sql"><code><span class="sql-kw">SELECT</span> s.order_id, c.name <span class="sql-kw">AS</span> customer, s.delivered_at, ROUND(o.total * <span class="sql-num">0.1</span>, <span class="sql-num">2</span>) <span class="sql-kw">AS</span> credit
+<span class="sql-kw">ORDER</span> <span class="sql-kw">BY</span> s.delivered_at;</code></pre></li><li class="step step--done"><span class="step__n">3</span><span class="step__name">Worked out a 10% credit per order</span><span class="step__rows">4 credits</span><pre class="code step__sql"><code><span class="sql-kw">SELECT</span> s.order_id, c.name <span class="sql-kw">AS</span> customer, s.delivered_at, ROUND(o.total * <span class="sql-num">0.1</span>, <span class="sql-num">2</span>) <span class="sql-kw">AS</span> credit
 <span class="sql-kw">FROM</span> shipments s
 <span class="sql-kw">JOIN</span> orders o <span class="sql-kw">ON</span> o.id = s.order_id
 <span class="sql-kw">JOIN</span> customers c <span class="sql-kw">ON</span> c.id = o.customer_id
 <span class="sql-kw">WHERE</span> s.service = <span class="sql-str">'standard'</span>
   <span class="sql-kw">AND</span> s.delivered_at &gt;= <span class="sql-str">'2026-11-18'</span>
-<span class="sql-kw">ORDER</span> <span class="sql-kw">BY</span> s.delivered_at;</code></pre></li></ol><div class="gate"><h3 class="gate__title">Review before anything changes</h3><p>Adding 4 credits to payments. Nothing is written until you approve.</p><div class="grid__wrap"><table class="grid" aria-label="Proposed credits"><thead><tr><th scope="col">order</th><th scope="col">customer</th><th scope="col" class="num">credit</th><th scope="col">change</th></tr></thead><tbody><tr><td class="num">1033</td><td>Amara Okafor</td><td class="num">21.12</td><td>new payment row</td></tr><tr><td class="num">1032</td><td>Jonas Weber</td><td class="num">21.69</td><td>new payment row</td></tr><tr><td class="num">1034</td><td>Hana Novak</td><td class="num">2.14</td><td>new payment row</td></tr><tr><td class="num">1039</td><td>Ingrid Larsen</td><td class="num">24.38</td><td>new payment row</td></tr></tbody></table></div><pre class="code"><code><span class="sql-kw">INSERT</span> <span class="sql-kw">INTO</span> payments (order_id, amount, method, paid_at)
+<span class="sql-kw">ORDER</span> <span class="sql-kw">BY</span> s.delivered_at;</code></pre></li></ol><div class="gate"><h3 class="gate__title">Review before anything changes</h3><p>Adding 4 credits to payments. Nothing is written until you approve.</p><div class="grid__wrap" tabindex="0" role="region" aria-label="Proposed credits, scrollable"><table class="grid" aria-label="Proposed credits"><thead><tr><th scope="col">order</th><th scope="col">customer</th><th scope="col" class="num">credit</th><th scope="col">change</th></tr></thead><tbody><tr><td class="num">1033</td><td>Amara Okafor</td><td class="num">21.12</td><td>new payment row</td></tr><tr><td class="num">1032</td><td>Jonas Weber</td><td class="num">21.69</td><td>new payment row</td></tr><tr><td class="num">1034</td><td>Hana Novak</td><td class="num">2.14</td><td>new payment row</td></tr><tr><td class="num">1039</td><td>Ingrid Larsen</td><td class="num">24.38</td><td>new payment row</td></tr></tbody></table></div><pre class="code"><code><span class="sql-kw">INSERT</span> <span class="sql-kw">INTO</span> payments (order_id, amount, method, paid_at)
 <span class="sql-kw">VALUES</span>
   (<span class="sql-num">1033</span>, -<span class="sql-num">21.12</span>, <span class="sql-str">'credit'</span>, <span class="sql-str">'2026-12-09 10:00'</span>),
   (<span class="sql-num">1032</span>, -<span class="sql-num">21.69</span>, <span class="sql-str">'credit'</span>, <span class="sql-str">'2026-12-09 10:00'</span>),
@@ -201,8 +201,8 @@
   <section class="block" id="sql" aria-labelledby="sql-h">
     <div class="sheet">
       <header class="sheet__head">
-        <h2 id="sql-h">A full SQL editor, so you are never locked in</h2>
-        <p class="sheet__lead">Colour, completion from the schema, and errors marked where they are.</p>
+        <h2 id="sql-h">A full SQL editor, no lock-in</h2>
+        <p class="sheet__lead">Colour, schema completion, errors marked in place</p>
         <ul class="labels">
           <li class="label label--future">Designed, SQL phase: not built yet</li>
           <li class="label">Simulation on invented sample data</li>
@@ -210,21 +210,20 @@
       </header>
       <div class="demo" data-demo="sql">
 <!--bake:sql-->
-<pre class="code"><code><span class="sql-kw">SELECT</span> o.id, c.name <span class="sql-kw">AS</span> customer, o.total
-<span class="sql-kw">FROM</span> orders o
-<span class="sql-kw">JOIN</span> customers c <span class="sql-kw">ON</span> c.id = o.customer_id
-<span class="sql-kw">WHERE</span> o.status = <span class="sql-str">'pending'</span>
-<span class="sql-kw">ORDER</span> <span class="sql-kw">BY</span> o.created_at;</code></pre><p class="fine">Output of this query on the sample data. With JavaScript on, this is an editor with colour, completion and errors marked in place.</p><p class="sqled__count"><strong class="num">4 rows</strong></p><div class="grid__wrap"><table class="grid" aria-label="Query result"><thead><tr><th scope="col" class="num">id<span class="grid__type">int4</span></th><th scope="col">customer<span class="grid__type">text</span></th><th scope="col" class="num">total<span class="grid__type">numeric</span></th></tr></thead><tbody><tr><td class="num">1002</td><td>Hana Novak</td><td class="num">230.38</td></tr><tr><td class="num">1011</td><td>Hana Novak</td><td class="num">232.39</td></tr><tr><td class="num">1023</td><td>Daniel Cohen</td><td class="num">31.94</td></tr><tr><td class="num">1041</td><td>Lucie Martin</td><td class="num">76.62</td></tr></tbody></table></div><p class="fine">Writes do not run on this page. In the app, a write you type runs as written, with a confirmation when it has no WHERE. Edits made in the results grid are staged and reviewed first, see below.</p>
+<pre class="code"><code><span class="sql-kw">SELECT</span> id, status, total
+<span class="sql-kw">FROM</span> orders
+<span class="sql-kw">WHERE</span> status = <span class="sql-str">'pending'</span>
+<span class="sql-kw">ORDER</span> <span class="sql-kw">BY</span> created_at;</code></pre><p class="fine">Output of this query on the sample data. With JavaScript on, this is an editor with colour, completion and errors marked in place.</p><p class="sqled__count"><strong class="num">4 rows</strong></p><div class="grid__wrap" tabindex="0" role="region" aria-label="Query result, scrollable"><table class="grid" aria-label="Query result"><thead><tr><th scope="col" class="num">id<span class="grid__type">int4</span></th><th scope="col">status<span class="grid__type">text</span></th><th scope="col" class="num">total<span class="grid__type">numeric</span></th></tr></thead><tbody><tr><td class="num">1002</td><td>pending</td><td class="num">230.38</td></tr><tr><td class="num">1011</td><td>pending</td><td class="num">232.39</td></tr><tr><td class="num">1023</td><td>pending</td><td class="num">31.94</td></tr><tr><td class="num">1041</td><td>pending</td><td class="num">76.62</td></tr></tbody></table></div><p class="fine">Writes do not run here. In the app a typed write runs as written, a confirmation first if it has no WHERE. Grid edits are reviewed.</p>
 <!--/bake:sql-->
       </div>
     </div>
   </section>
 
-  <section class="block" id="review" aria-labelledby="review-h">
+  <section class="block block--l" id="review" aria-labelledby="review-h">
     <div class="sheet">
       <header class="sheet__head">
-        <h2 id="review-h">Edit a cell. Review. Then apply.</h2>
-        <p class="sheet__lead">Changes are staged first. Nothing is written until you approve.</p>
+        <h2 id="review-h">Edit a cell, review, then apply</h2>
+        <p class="sheet__lead">Nothing is written until you approve</p>
         <ul class="labels">
           <li class="label label--future">Designed, SQL phase: not built yet</li>
           <li class="label">Simulation on invented sample data</li>
@@ -232,26 +231,25 @@
       </header>
       <div class="demo" data-demo="review">
 <!--bake:review-->
-<div class="grid__wrap"><table class="grid" aria-label="Six orders"><thead><tr><th scope="col" class="num">id</th><th scope="col">customer</th><th scope="col">status</th><th scope="col" class="num">total</th></tr></thead><tbody><tr><td class="num">1002</td><td>Hana Novak</td><td>pending</td><td class="num">230.38</td></tr><tr><td class="num">1011</td><td>Hana Novak</td><td>pending</td><td class="num">232.39</td></tr><tr><td class="num">1023</td><td>Daniel Cohen</td><td>pending</td><td class="num">31.94</td></tr><tr><td class="num">1038</td><td>Priya Raman</td><td>paid</td><td class="num">146.53</td></tr><tr><td class="num">1041</td><td>Lucie Martin</td><td>pending</td><td class="num">76.62</td></tr><tr><td class="num">1040</td><td>Kenji Mori</td><td>shipped</td><td class="num">24.99</td></tr></tbody></table></div><p class="fine">One example edit, staged: order 1002 from pending to cancelled. With JavaScript on, you edit the cells yourself.</p><div class="review" role="group" aria-labelledby="rev-t"><h3 class="review__title" id="rev-t" tabindex="-1">Review: 1 change in 1 row of orders</h3><div class="grid__wrap"><table class="grid" aria-label="Before and after"><thead><tr><th scope="col" class="num">order</th><th scope="col">column</th><th scope="col">before</th><th scope="col">after</th></tr></thead><tbody><tr><td class="num">1002</td><td>status</td><td class="was">pending</td><td class="now">cancelled</td></tr></tbody></table></div><pre class="code"><code><span class="sql-kw">UPDATE</span> orders <span class="sql-kw">SET</span> status = <span class="sql-str">'cancelled'</span> <span class="sql-kw">WHERE</span> id = <span class="sql-num">1002</span>;</code></pre><p class="fine">Affected: 1 row in orders. In the app these run in one transaction, and a commit is final in the first version.</p></div>
+<div class="grid__wrap" tabindex="0" role="region" aria-label="Six orders, scrollable"><table class="grid" aria-label="Six orders"><thead><tr><th scope="col" class="num">id</th><th scope="col">customer</th><th scope="col">status</th><th scope="col" class="num">total</th></tr></thead><tbody><tr><td class="num">1002</td><td>Hana Novak</td><td>pending</td><td class="num">230.38</td></tr><tr><td class="num">1011</td><td>Hana Novak</td><td>pending</td><td class="num">232.39</td></tr><tr><td class="num">1023</td><td>Daniel Cohen</td><td>pending</td><td class="num">31.94</td></tr><tr><td class="num">1038</td><td>Priya Raman</td><td>paid</td><td class="num">146.53</td></tr><tr><td class="num">1041</td><td>Lucie Martin</td><td>pending</td><td class="num">76.62</td></tr><tr><td class="num">1040</td><td>Kenji Mori</td><td>shipped</td><td class="num">24.99</td></tr></tbody></table></div><p class="fine">One example edit, staged: order 1002 from pending to cancelled. With JavaScript on, you edit the cells yourself.</p><div class="review" role="group" aria-labelledby="rev-t"><h3 class="review__title" id="rev-t" tabindex="-1">Review: 1 change in 1 row of orders</h3><div class="grid__wrap" tabindex="0" role="region" aria-label="Before and after, scrollable"><table class="grid" aria-label="Before and after"><thead><tr><th scope="col" class="num">order</th><th scope="col">column</th><th scope="col">before</th><th scope="col">after</th></tr></thead><tbody><tr><td class="num">1002</td><td>status</td><td class="was">pending</td><td class="now">cancelled</td></tr></tbody></table></div><pre class="code"><code><span class="sql-kw">UPDATE</span> orders <span class="sql-kw">SET</span> status = <span class="sql-str">'cancelled'</span> <span class="sql-kw">WHERE</span> id = <span class="sql-num">1002</span>;</code></pre><p class="fine">Affected: 1 row in orders. In the app these run in one transaction, and a commit is final in the first version.</p></div>
 <!--/bake:review-->
       </div>
     </div>
   </section>
 
-  <section class="block" id="status" aria-labelledby="status-h">
+  <section class="block block--s" id="status" aria-labelledby="status-h">
     <div class="sheet">
       <header class="sheet__head">
         <h2 id="status-h">Where it stands</h2>
-        <p class="sheet__lead">Not released. From the repository&rsquo;s product and build-plan documents, December 2026.</p>
+        <p class="sheet__lead">Not released. From the repository&rsquo;s docs, December 2026.</p>
       </header>
       <dl class="status">
         <div class="status__row">
           <dt>Built</dt>
           <dd>
             <ul>
-              <li>Saved connections, with passwords kept in the system keychain</li>
-              <li>A database and SSL mode per connection, pooled connections</li>
-              <li>Typed errors and a typed, tested layer between app and backend</li>
+              <li>Saved connections, passwords in the keychain</li>
+              <li>Pooled connections, typed errors</li>
             </ul>
           </dd>
         </div>
@@ -259,8 +257,7 @@
           <dt>Building</dt>
           <dd>
             <ul>
-              <li>Phase 1, a complete SQL client with no AI: design system and shell next, then first run, the query engine, editor and results grid</li>
-              <li>Queries are switched off in the app on purpose until that engine exists</li>
+              <li>Phase 1: the SQL client, no AI. Design system and shell next</li>
             </ul>
           </dd>
         </div>
@@ -268,9 +265,8 @@
           <dt>Designed</dt>
           <dd>
             <ul>
-              <li>Everything shown above, as a clickable prototype and nothing more</li>
-              <li>Ask AI, approvals, workflows, the relations map, editing with review</li>
-              <li>The AI runs on your computer first. Windows gets no local AI at first</li>
+              <li>Every demo above, as a prototype only</li>
+              <li>AI on your computer first. None on Windows at first</li>
             </ul>
           </dd>
         </div>
@@ -278,10 +274,10 @@
           <dt>Not decided</dt>
           <dd>
             <ul>
-              <li>Price, licence, distribution and release timing</li>
-              <li>Which external AI services, and what data would go to them</li>
-              <li>Whether a model on an ordinary laptop is good enough. Untested, and the biggest risk</li>
-              <li>Databases other than PostgreSQL, and creating or importing tables</li>
+              <li>Price, licence, release timing</li>
+              <li>Outside AI services, and what data they get</li>
+              <li>Whether a laptop-sized model is good enough</li>
+              <li>Databases other than PostgreSQL</li>
             </ul>
           </dd>
         </div>
@@ -295,7 +291,7 @@
 
 <footer class="foot">
   <div class="container foot__in">
-    <p>pureSQL is not released. Every number in the demos is invented sample data. It is an independent project, not affiliated with the PostgreSQL project.</p>
+    <p>Not released. Demo numbers are invented. Independent of the PostgreSQL project.</p>
     <p><a href="https://github.com/rivory/Pure">github.com/rivory/Pure</a></p>
   </div>
 </footer>

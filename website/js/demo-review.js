@@ -39,7 +39,7 @@
   function cellText(v, col) { return col === 'total' ? Sim.fmtCell(v, 'numeric') : String(v); }
 
   function diffTable(d) {
-    var h = '<div class="grid__wrap"><table class="grid" aria-label="Before and after"><thead><tr><th scope="col" class="num">order</th><th scope="col">column</th><th scope="col">before</th><th scope="col">after</th></tr></thead><tbody>';
+    var h = '<div class="grid__wrap" tabindex="0" role="region" aria-label="Before and after, scrollable"><table class="grid" aria-label="Before and after"><thead><tr><th scope="col" class="num">order</th><th scope="col">column</th><th scope="col">before</th><th scope="col">after</th></tr></thead><tbody>';
     d.forEach(function (r) {
       r.changes.forEach(function (c) {
         h += '<tr><td class="num">' + r.id + '</td><td>' + c.col + '</td><td class="was">' + esc(cellText(c.before, c.col)) + '</td><td class="now">' + esc(cellText(c.after, c.col)) + '</td></tr>';
@@ -57,7 +57,7 @@
   }
 
   function staticGrid(rows) {
-    var h = '<div class="grid__wrap"><table class="grid" aria-label="Six orders"><thead><tr><th scope="col" class="num">id</th><th scope="col">customer</th><th scope="col">status</th><th scope="col" class="num">total</th></tr></thead><tbody>';
+    var h = '<div class="grid__wrap" tabindex="0" role="region" aria-label="Six orders, scrollable"><table class="grid" aria-label="Six orders"><thead><tr><th scope="col" class="num">id</th><th scope="col">customer</th><th scope="col">status</th><th scope="col" class="num">total</th></tr></thead><tbody>';
     rows.forEach(function (r) { h += '<tr><td class="num">' + r.id + '</td><td>' + esc(r.customer) + '</td><td>' + r.status + '</td><td class="num">' + Sim.fmtCell(r.total, 'numeric') + '</td></tr>'; });
     return h + '</tbody></table></div>';
   }
@@ -70,13 +70,13 @@
 
     init: function (host) {
       var saved = baseRows(), edits = {}, locked = false;
-      host.innerHTML = '<div class="rev"><p class="fine" id="rev-help">Change a status or a total. Edited cells are marked. Stage when you are ready to review.</p>' +
+      host.innerHTML = '<div class="rev"><p class="fine" id="rev-help">Change a status or a total, then stage.</p>' +
         '<div data-grid></div><p class="rev__bar"><button type="button" class="btn btn--primary btn--sm" data-act="stage" disabled>Stage changes</button><button type="button" class="btn btn--sm" data-act="reset">Reset</button><span class="fine" data-count>No edits yet.</span></p>' +
         '<div data-panel></div></div>';
       var gridBox = host.querySelector('[data-grid]'), panel = host.querySelector('[data-panel]'), count = host.querySelector('[data-count]'), stageBtn = host.querySelector('[data-act="stage"]');
 
       function drawGrid() {
-        var h = '<div class="grid__wrap"><table class="grid grid--edit" aria-label="Orders, editable cells" aria-describedby="rev-help"><thead><tr><th scope="col" class="num">id</th><th scope="col">customer</th><th scope="col">status</th><th scope="col" class="num">total</th></tr></thead><tbody>';
+        var h = '<div class="grid__wrap" tabindex="0" role="region" aria-label="Orders, scrollable"><table class="grid grid--edit" aria-label="Orders, editable cells" aria-describedby="rev-help"><thead><tr><th scope="col" class="num">id</th><th scope="col">customer</th><th scope="col">status</th><th scope="col" class="num">total</th></tr></thead><tbody>';
         saved.forEach(function (r) {
           h += '<tr data-id="' + r.id + '"><td class="num">' + r.id + '</td><td>' + esc(r.customer) + '</td>' +
             '<td data-col="status"><select class="cell" aria-label="Status of order ' + r.id + '"' + (locked ? ' disabled' : '') + '>' + STATUSES.map(function (s) { return '<option' + (s === r.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select><span class="cell__was" hidden></span></td>' +

@@ -9,13 +9,13 @@
   var Sim = window.PureSim, esc = P.esc, META = Sim.META;
 
   var EX = [
-    { name: 'Pending orders', sql: "SELECT o.id, c.name AS customer, o.total\nFROM orders o\nJOIN customers c ON c.id = o.customer_id\nWHERE o.status = 'pending'\nORDER BY o.created_at;" },
+    { name: 'Pending orders', sql: "SELECT id, status, total\nFROM orders\nWHERE status = 'pending'\nORDER BY created_at;" },
     { name: 'Spend by customer', sql: 'SELECT c.name, COUNT(*) AS orders, SUM(o.total) AS spend\nFROM customers c\nJOIN orders o ON o.customer_id = c.id\nGROUP BY c.name\nORDER BY spend DESC;' },
     { name: 'A mistyped column', sql: 'SELECT id, statuz\nFROM orders\nWHERE total > 100;' },
     { name: 'A write', sql: "UPDATE orders SET status = 'cancelled'\nWHERE id = 1002;" }
   ];
   var KEYWORDS = ['SELECT', 'FROM', 'WHERE', 'GROUP BY', 'ORDER BY', 'LIMIT', 'OFFSET', 'JOIN', 'LEFT JOIN', 'ON', 'AS', 'AND', 'OR', 'NOT', 'IN', 'IS NULL', 'IS NOT NULL', 'LIKE', 'BETWEEN', 'DISTINCT', 'HAVING', 'ASC', 'DESC', 'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'ROUND', 'COALESCE', 'UPPER', 'LOWER', 'LENGTH'];
-  var WRITES_NOTE = 'Writes do not run on this page. In the app, a write you type runs as written, with a confirmation when it has no WHERE. Edits made in the results grid are staged and reviewed first, see below.';
+  var WRITES_NOTE = 'Writes do not run here. In the app a typed write runs as written, a confirmation first if it has no WHERE. Grid edits are reviewed.';
 
   /* ---------- reading the text ---------- */
   function aliases(text) {
@@ -84,7 +84,7 @@
         '<div class="ed"><pre class="ed__hl" aria-hidden="true"><code></code></pre>' +
         '<textarea class="ed__ta" id="sq-ta" rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="SQL editor" aria-describedby="sq-help" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="sq-list" role="combobox"></textarea>' +
         '<ul class="ed__list" id="sq-list" role="listbox" aria-label="Suggestions" hidden></ul><span class="ed__probe" aria-hidden="true">0000000000</span></div>' +
-        '<p class="sqled__bar"><button type="button" class="btn btn--primary btn--sm" data-run>Run</button><span class="fine" id="sq-help">Cmd or Ctrl+Enter runs the selection, or the statement the cursor is in. Tab accepts a suggestion and Esc closes the list.</span></p>' +
+        '<p class="sqled__bar"><button type="button" class="btn btn--primary btn--sm" data-run>Run</button><span class="fine" id="sq-help">Cmd or Ctrl+Enter runs. Tab accepts a suggestion, Esc closes it.</span></p>' +
         '<div class="sqled__out" data-out></div>' +
         '<p class="fine">' + esc(WRITES_NOTE) + '</p></div>';
 

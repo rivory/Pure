@@ -9,9 +9,9 @@
 
   var CUTOFF = '2026-11-18';
   var STEPS = [
-    { name: 'Found shipments delivered after the cut-off', one: 'shipment', many: 'shipments', sql: "SELECT * FROM shipments\nWHERE delivered_at >= '" + CUTOFF + "';" },
-    { name: 'Kept the standard ones, with order and customer', one: 'shipment', many: 'shipments', sql: "SELECT s.id AS shipment_id, s.order_id, c.name AS customer, s.delivered_at\nFROM shipments s\nJOIN orders o ON o.id = s.order_id\nJOIN customers c ON c.id = o.customer_id\nWHERE s.service = 'standard'\n  AND s.delivered_at >= '" + CUTOFF + "'\nORDER BY s.delivered_at;" },
-    { name: 'Worked out a credit of 10% of each order', one: 'credit', many: 'credits', sql: "SELECT s.order_id, c.name AS customer, s.delivered_at, ROUND(o.total * 0.1, 2) AS credit\nFROM shipments s\nJOIN orders o ON o.id = s.order_id\nJOIN customers c ON c.id = o.customer_id\nWHERE s.service = 'standard'\n  AND s.delivered_at >= '" + CUTOFF + "'\nORDER BY s.delivered_at;" }
+    { name: 'Found shipments after the cut-off', one: 'shipment', many: 'shipments', sql: "SELECT * FROM shipments\nWHERE delivered_at >= '" + CUTOFF + "';" },
+    { name: 'Kept standard ones, with the customer', one: 'shipment', many: 'shipments', sql: "SELECT s.id AS shipment_id, s.order_id, c.name AS customer, s.delivered_at\nFROM shipments s\nJOIN orders o ON o.id = s.order_id\nJOIN customers c ON c.id = o.customer_id\nWHERE s.service = 'standard'\n  AND s.delivered_at >= '" + CUTOFF + "'\nORDER BY s.delivered_at;" },
+    { name: 'Worked out a 10% credit per order', one: 'credit', many: 'credits', sql: "SELECT s.order_id, c.name AS customer, s.delivered_at, ROUND(o.total * 0.1, 2) AS credit\nFROM shipments s\nJOIN orders o ON o.id = s.order_id\nJOIN customers c ON c.id = o.customer_id\nWHERE s.service = 'standard'\n  AND s.delivered_at >= '" + CUTOFF + "'\nORDER BY s.delivered_at;" }
   ];
 
   function compute() { return STEPS.map(function (s) { return run(s.sql); }); }
@@ -23,20 +23,20 @@
   }
 
   function proposal(res, applied) {
-    var h = '<div class="grid__wrap"><table class="grid" aria-label="Proposed credits"><thead><tr><th scope="col">order</th><th scope="col">customer</th><th scope="col" class="num">credit</th><th scope="col">change</th></tr></thead><tbody>';
+    var h = '<div class="grid__wrap" tabindex="0" role="region" aria-label="Proposed credits, scrollable"><table class="grid" aria-label="Proposed credits"><thead><tr><th scope="col">order</th><th scope="col">customer</th><th scope="col" class="num">credit</th><th scope="col">change</th></tr></thead><tbody>';
     res.rows.forEach(function (r) {
       h += '<tr><td class="num">' + r[0] + '</td><td>' + esc(r[1]) + '</td><td class="num">' + Sim.fmtCell(r[3], 'numeric') + '</td><td>' + (applied ? 'added to payments' : 'new payment row') + '</td></tr>';
     });
     return h + '</tbody></table></div>';
   }
 
-  function stepsView(results, done, running, sqlOn) {
+  function stepsView(results, done, running, sqlOn, idle) {
     return P.steps(STEPS.map(function (s, i) {
-      return { name: s.name, sql: s.sql, state: i < done ? 'done' : (running && i === done ? 'run' : 'wait'), rows: i < done ? P.plural(results[i].rows.length, s.one, s.many) : '' };
+      return { name: s.name, sql: s.sql, quiet: idle, state: i < done ? 'done' : (running && i === done ? 'run' : 'wait'), rows: i < done ? P.plural(results[i].rows.length, s.one, s.many) : '' };
     }), sqlOn);
   }
 
-  var HEAD = '<h3 class="flow__title">Late shipment credits</h3><p class="fine">Late means delivered after the cut-off, ' + CUTOFF + ', because the demo engine cannot subtract dates.</p>';
+  var HEAD = '<h3 class="flow__title">Late shipment credits</h3><p class="fine">Late means delivered after ' + CUTOFF + ': the demo engine cannot subtract dates.</p>';
 
   P.flow = {
     staticHtml: function () {
@@ -55,7 +55,7 @@
 
       function view() {
         var running = S.phase === 'running';
-        var h = HEAD + stepsView(results, S.done, running, S.sqlOn);
+        var h = HEAD + stepsView(results, S.done, running, S.sqlOn, S.phase === 'idle');
         var gate = S.phase === 'gate' || S.phase === 'approved' || S.phase === 'declined';
         h += '<p class="flow__acts">';
         if (S.phase === 'idle') h += '<button type="button" class="btn btn--primary btn--sm" data-act="run">Run workflow</button>';

@@ -61,7 +61,7 @@
 
   /* A results grid from one engine result ({columns, rows, total}). max limits the rows drawn. */
   function grid(res, max, cap) {
-    var cols = res.columns, rows = res.rows.slice(0, max || res.rows.length), h = '<div class="grid__wrap"><table class="grid"' + (cap ? ' aria-label="' + esc(cap) + '"' : '') + '><thead><tr>';
+    var cols = res.columns, rows = res.rows.slice(0, max || res.rows.length), h = '<div class="grid__wrap" tabindex="0" role="region" aria-label="' + esc(cap || 'Results') + ', scrollable"><table class="grid"' + (cap ? ' aria-label="' + esc(cap) + '"' : '') + '><thead><tr>';
     cols.forEach(function (c) { h += '<th scope="col"' + (NUM[c.type] ? ' class="num"' : '') + '>' + esc(c.name) + '<span class="grid__type">' + esc(c.type) + '</span></th>'; });
     h += '</tr></thead><tbody>';
     rows.forEach(function (r) {
@@ -86,7 +86,7 @@
   function steps(list, showSql) {
     var h = '<ol class="steps">';
     list.forEach(function (s, i) {
-      var status = s.state === 'done' ? esc(s.rows) : s.state === 'run' ? 'running' : 'waiting';
+      var status = s.state === 'done' ? esc(s.rows) : s.state === 'run' ? 'running' : (s.quiet ? '' : 'waiting');
       h += '<li class="step step--' + s.state + '"><span class="step__n">' + (i + 1) + '</span><span class="step__name">' + esc(s.name) + '</span><span class="step__rows">' + status + '</span>';
       if (showSql && s.sql) h += '<pre class="code step__sql"><code>' + hl(s.sql) + '</code></pre>';
       h += '</li>';

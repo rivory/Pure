@@ -17,7 +17,7 @@
   --light-leg: 720ms; /* time the light takes along one key */
 
   /* layout */
-  --container: 1200px; --sheet: 820px; --gutter: 32px; --section-gap: 112px;
+  --container: 1200px; --sheet: 820px; --gutter: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
   --z-base: 1; --z-raised: 10; --z-sticky: 200; --z-top: 300;
 
   /* the app's dark steps, darkest first: page, surface, raised */
@@ -63,5 +63,5 @@
   --tracking-display: -0.045em;
 }
 
-@media (max-width: 60rem) { :root { --gutter: 24px; --section-gap: 88px; } }
-@media (max-width: 40rem) { :root { --gutter: 12px; --section-gap: 64px; } }
+@media (max-width: 60rem) { :root { --gutter: 24px; --section-gap-s: 80px; --section-gap: 96px; --section-gap-l: 120px; } }
+@media (max-width: 40rem) { :root { --gutter: 12px; --section-gap-s: 56px; --section-gap: 72px; --section-gap-l: 96px; } }

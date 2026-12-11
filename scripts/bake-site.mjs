@@ -82,7 +82,7 @@ function ledger(P, META, name, L, mode) {
     o += '</g>\n';
   }
   const nx = mode === 'wide' ? 28 : 50, ny = mode === 'wide' ? 736 : 800;
-  o += `<text class="ledger__note" x="${nx}" y="${ny}">The sample shop database, invented.</text><text class="ledger__note" x="${nx}" y="${ny + 18}">It lights where a demo's query goes.</text>\n`;
+  o += ['The sample shop database,', 'invented. It lights where', 'a demo\u2019s query goes.'].map((t, i) => `<text class="ledger__note" x="${nx}" y="${ny + i * 18}">${t}</text>`).join('') + '\n';
   return o + '</svg>';
 }
 

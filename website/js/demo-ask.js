@@ -8,6 +8,7 @@
 
   var Q = [
     {
+      short: 'Best customers since October',
       text: 'Who are our best customers since 1 October, and have their orders shipped?',
       steps: [
         { name: 'Kept orders since 1 October, without cancelled', one: 'order', many: 'orders', sql: "SELECT * FROM orders\nWHERE created_at >= '2026-10-01'\n  AND status <> 'cancelled';" },
@@ -20,6 +21,7 @@
       }
     },
     {
+      short: 'How customers pay',
       text: 'How do customers pay, and how much comes in through each method?',
       steps: [
         { name: 'Kept payments for orders that were not cancelled', one: 'payment', many: 'payments', sql: "SELECT p.* FROM payments p\nJOIN orders o ON o.id = p.order_id\nWHERE o.status <> 'cancelled';" },
@@ -31,6 +33,7 @@
       }
     },
     {
+      short: 'Customers who never ordered',
       text: 'Which customers have never placed an order?',
       steps: [
         { name: 'Listed every customer', one: 'customer', many: 'customers', sql: 'SELECT * FROM customers;' },
@@ -51,7 +54,7 @@
     var q = Q[qi], list = q.steps.map(function (s, i) {
       return { name: s.name, sql: s.sql, state: i < done ? 'done' : (running && i === done ? 'run' : 'wait'), rows: i < done ? P.plural(results[i].rows.length, s.one, s.many) : '' };
     });
-    var h = '<div class="plan"><h3 class="plan__title">Plan, ' + q.steps.length + ' steps</h3>' + P.steps(list, showSql);
+    var h = '<p class="ask__q"><span class="ask__k">Question</span> ' + esc(q.text) + '</p><div class="plan"><h3 class="plan__title">Plan, ' + q.steps.length + ' steps</h3>' + P.steps(list, showSql);
     if (done === q.steps.length) {
       h += '<p class="answer"><span class="answer__k">Answer</span> ' + esc(q.answer(results[results.length - 1])) + '</p>';
     }
@@ -63,14 +66,14 @@
   P.ask = {
     staticHtml: function () {
       var q = Q[0], res = compute(q);
-      return '<p class="ask__q"><span class="ask__k">Question</span> ' + esc(q.text) + '</p>' + view(0, q.steps.length, res, true, false) + '<p class="fine">' + NOTE + ' This is one of three questions you can pick with JavaScript on.</p>';
+      return view(0, q.steps.length, res, true, false) + '<p class="fine">' + NOTE + ' This is one of three questions you can pick with JavaScript on.</p>';
     },
 
     init: function (host) {
       var cache = [], cur = -1, timers = [];
       host.innerHTML = '<div class="ask"><p class="ask__label" id="ask-label">Pick a question</p>' +
         '<div class="ask__pick" role="group" aria-labelledby="ask-label">' +
-        Q.map(function (q, i) { return '<button type="button" class="pick" data-i="' + i + '" aria-pressed="false">' + esc(q.text) + '</button>'; }).join('') +
+        Q.map(function (q, i) { return '<button type="button" class="pick" data-i="' + i + '" aria-pressed="false">' + esc(q.short) + '</button>'; }).join('') +
         '</div><div class="ask__out" data-out><p class="ask__hint">The plan shows here before the answer.</p></div></div>';
       var out = host.querySelector('[data-out]'), btns = host.querySelectorAll('.pick');
       var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
