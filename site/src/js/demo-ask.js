@@ -115,7 +115,7 @@
     init: function (host) {
       var cache = [], timers = [];
       var S = { q: -1, phase: 'goal', done: 0, sqlOn: false, focus: '' };
-      var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var still = function () { return document.documentElement.classList.contains('motion-off'); };
 
       host.innerHTML = '<div class="aw-prog" data-prog hidden></div><div class="aw-scroll" tabindex="0" role="region" aria-label="Ask AI conversation, scrollable" data-body></div><div data-foot></div>';
       var body = host.querySelector('[data-body]'), footEl = host.querySelector('[data-foot]'), prog = host.querySelector('[data-prog]');
@@ -168,7 +168,7 @@
             return;
           }
           P.query(q.steps[S.done].sql, 'ask'); paint();
-          timers.push(setTimeout(function () { S.done++; tick(); }, reduce.matches ? 0 : 700));
+          timers.push(setTimeout(function () { S.done++; tick(); }, still() ? 0 : 700));
         })();
       }
 

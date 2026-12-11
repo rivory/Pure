@@ -61,7 +61,7 @@
       var copy = JSON.parse(JSON.stringify(Sim.data().payments)); // this page's own copy, never the engine's
       var S = { phase: 'idle', done: 0, sqlOn: false, focus: '' };
       var timers = [];
-      var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+      var still = function () { return document.documentElement.classList.contains('motion-off'); };
 
       function rows(i) { return P.plural(results[i].rows.length, STEPS[i].one, STEPS[i].many); }
 
@@ -109,7 +109,7 @@
             return;
           }
           P.query(STEPS[S.done].sql, 'flow'); paint();
-          timers.push(setTimeout(function () { S.done++; paint(); tick(); }, reduce.matches ? 0 : 750));
+          timers.push(setTimeout(function () { S.done++; paint(); tick(); }, still() ? 0 : 750));
         })();
       }
 

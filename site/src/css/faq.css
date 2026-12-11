@@ -1,0 +1,22 @@
+/* The questions, played as the ask flow: the question types itself, what the answer rests on arrives step by step
+ * along a rail, then the written answer. All of it is in the page already; this is only how it comes in. */
+.qa__trace { position: relative; display: flex; flex-direction: column; gap: var(--space-xs); padding-left: var(--space-lg); perspective: 700px; }
+.qa__trace::before { content: ""; position: absolute; left: 6px; top: 20px; bottom: 20px; width: 2px; background: var(--color-rule-2); transform-origin: top; }
+.qa__step { --k: var(--ps-cust); position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs) var(--space-md); min-height: 44px; padding: var(--space-xs) var(--space-md); border: 1px solid var(--color-rule-2); border-radius: var(--radius-ctl); background: var(--color-paper-3); color: var(--color-ink); font-size: var(--text-sm); }
+.qa__step--soon { --k: var(--ps-sales); }
+.qa__step--later { --k: var(--ps-cat); border-style: dashed; }
+.qa__step::before { content: ""; position: absolute; left: calc(-1 * var(--space-lg) + 1px); top: calc(50% - 6px); width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--k); background: var(--color-paper); }
+.qa__text { display: flex; flex-direction: column; gap: var(--space-sm); margin-top: var(--space-sm); }
+.qa__by { font: 500 var(--text-xs)/1.4 var(--font-mono); color: var(--color-muted); }
+.qa.is-typing summary span::after { content: ""; display: inline-block; width: 0.55ch; height: 1.1em; margin-left: 2px; vertical-align: text-bottom; background: var(--color-link); }
+
+html:not(.motion-off) .qa[open] .qa__a { animation: none; } /* the steps move, not the whole block */
+html:not(.motion-off) .qa[open] .qa__trace::before { animation: qa-rail calc(var(--n) * 220ms) linear var(--typing, 0ms) both; }
+html:not(.motion-off) .qa[open] .qa__step { transform-origin: top; animation: qa-step 420ms var(--ease-out) calc(var(--typing, 0ms) + var(--i) * 220ms) both; }
+html:not(.motion-off) .qa[open] .qa__text { animation: qa-in 320ms var(--ease-out) calc(var(--typing, 0ms) + var(--n, 4) * 220ms + 120ms) both; }
+@keyframes qa-rail { from { transform: scaleY(0); } }
+@keyframes qa-step { from { opacity: 0; transform: translateY(-10px) rotateX(-65deg); } }
+
+@media (max-width: 40rem) {
+  .qa__step { justify-content: flex-start; }
+}

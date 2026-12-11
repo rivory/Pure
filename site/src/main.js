@@ -13,8 +13,16 @@ import './js/demo-sql.js';
 import './js/demo-review.js';
 import './js/main.js';
 
+import { startWorld } from './world/world.js';
+import { startLenses } from './world/lens.js';
+import { startSeen } from './nav/seen.js';
+import { startFaq } from './world/faq.js';
 import { startDock } from './nav/dock.js';
 import { startPalette } from './nav/palette.js';
 
+startWorld();
+startLenses();
+startSeen();
+startFaq();
 startDock();
 startPalette();

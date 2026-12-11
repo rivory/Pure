@@ -61,11 +61,11 @@
     #how { view-timeline-name: --st-how; }
     #faq { view-timeline-name: --st-faq; }
     #roadmap { view-timeline-name: --st-roadmap; }
-    .dock__join > i { animation: join-fill linear both; animation-range: exit-crossing 0% exit-crossing 100%; }
-    .dock__join[data-seg="try"] > i { animation-timeline: --st-try; }
-    .dock__join[data-seg="how"] > i { animation-timeline: --st-how; }
-    .dock__join[data-seg="faq"] > i { animation-timeline: --st-faq; }
-    .dock__join[data-seg="roadmap"] > i { animation-timeline: --st-roadmap; }
+    html:not(.motion-off) .dock__join > i { animation: join-fill linear both; animation-range: exit-crossing 0% exit-crossing 100%; }
+    html:not(.motion-off) .dock__join[data-seg="try"] > i { animation-timeline: --st-try; }
+    html:not(.motion-off) .dock__join[data-seg="how"] > i { animation-timeline: --st-how; }
+    html:not(.motion-off) .dock__join[data-seg="faq"] > i { animation-timeline: --st-faq; }
+    html:not(.motion-off) .dock__join[data-seg="roadmap"] > i { animation-timeline: --st-roadmap; }
   }
 }
 
@@ -87,7 +87,6 @@
   html:not(.js) .dock__node .dock__fold { grid-template-columns: 1fr; opacity: 1; }
   html:not(.js) .dock__node .dock__label { padding-left: var(--space-xs); }
   html:not(.js) .dock__brand { display: inline-flex; }
-  html:not(.js) .hero { padding-top: var(--space-md); }
 }
 
 /* ---------- the jump hint and palette ---------- */

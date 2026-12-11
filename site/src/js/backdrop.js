@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   var P = (window.Pure = window.Pure || {});
-  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var still = function () { return document.documentElement.classList.contains('motion-off'); };
   var LEG = 620, HOLD = 3200;
   var lit = [], edges = [], holdTimer = 0, fadeTimer = 0;
 
@@ -26,7 +26,7 @@
   /* d = { tables, edges, source }. The thread of the demo that ran the query, and the hero artwork. */
   function light(d) {
     clear();
-    var roots = [document.querySelector('.hero__art')];
+    var roots = [document.querySelector('.world__still')];
     if (d.source) roots.push(document.querySelector('.thread[data-thread="' + d.source + '"]'));
     roots = roots.filter(Boolean);
     if (!roots.length) return;
@@ -38,14 +38,14 @@
       });
       keys.forEach(function (k, i) {
         Array.prototype.forEach.call(root.querySelectorAll('[data-fk="' + k + '"]'), function (el) {
-          el.style.setProperty('--delay', (reduce.matches ? 0 : i * LEG) + 'ms');
+          el.style.setProperty('--delay', (still() ? 0 : i * LEG) + 'ms');
           el.classList.add('is-lit');
           lit.push(el); edges.push(el);
         });
       });
     });
     if (!lit.length) return;
-    holdTimer = setTimeout(fade, (reduce.matches ? 0 : keys.length * LEG) + HOLD);
+    holdTimer = setTimeout(fade, (still() ? 0 : keys.length * LEG) + HOLD);
   }
 
   document.addEventListener('pure:query', function (e) { light(e.detail || {}); });

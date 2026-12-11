@@ -1,5 +1,5 @@
 /* Hallmark · theme: custom · idea: "one join path runs the page: three relation colours that light the keys a query used, and fill the dock as you read" · vibe: "luminous graphite, confident, schema-lit" (custom run, atmospheric genre)
- * paper: #0f0f10 · accent: #1d4ed8 (actions only) · light: relation colours #338ced #e76624 #00a888 (keys, the dock rail and the node marks, never running text) · display and body: Inter Variable · code: JetBrains Mono Variable · hero: left-aligned headline beside the schema map, one pass of light on load · nav: N1 join-path dock, a floating glass pill that shrinks and fills with scroll; a bottom thumb bar on phones; a jump palette on / and Ctrl+K · footer: wordmark, one line, two links · imagery: the product's own schema and the four demos on the engine · signature: the dock's join path and the keys lighting behind a query
+ * paper: #0f0f10 · accent: #1d4ed8 (actions only) · light: relation colours #338ced #e76624 #00a888 (keys, the dock rail and the node marks, never running text) · display and body: Inter Variable · code: JetBrains Mono Variable · hero: left-aligned headline over a canvas of the sample rows in three dimensions, which the scenes below rearrange · nav: N1 join-path dock, a floating glass pill that shrinks and fills with scroll; a bottom thumb bar on phones; a jump palette on Cmd+K and Ctrl+K · footer: wordmark, one line, two links · imagery: the product's own schema and the four demos on the engine · signature: the dock's join path and the keys lighting behind a query
  * axes: dark/grotesk-sans/chromatic-relation · posture: restrained · contrast: pass (computed on rendered frames) · fold: pass · job: follow progress on GitHub */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: E, the dock has two layouts and a palette to keep honest, each was driven in Chrome */
 /* Hallmark · waive 1 · Inter Variable is set once as --font-display and --font-body in tokens.css · the owner's plan names Inter and JetBrains Mono, self-hosted, as this site's faces, so the display face is the owner's pick and not a reflex */
@@ -17,3 +17,5 @@
 @import "./ui.css";
 @import "./page.css";
 @import "./dock.css";
+@import "./world.css";
+@import "./faq.css";

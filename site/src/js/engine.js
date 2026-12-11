@@ -466,6 +466,12 @@
 
     var grouped = q.group.length > 0 || items.some(function (it) { return hasAgg(it.e); }) || (q.having && hasAgg(q.having)) || q.order.some(function (o) { return o.e && o.out == null && hasAgg(o.e); });
     var gkeys = groupExprs.map(key), outRows = [];
+    /* which source rows a result row came from, as "table:id" */
+    function lineage(tuples) {
+      var out = {};
+      tuples.forEach(function (t) { t.forEach(function (r, i) { if (r) out[sources[i].name + ':' + r[0]] = 1; }); });
+      return Object.keys(out);
+    }
     if (grouped) {
       items.forEach(function (it) { checkGrouped(it.e, gkeys); });
       if (q.having) checkGrouped(q.having, gkeys);
@@ -476,10 +482,10 @@
       groups.forEach(function (g) {
         var first = g[0] || [];
         if (q.having && ev(q.having, first, g) !== true) return;
-        outRows.push({ v: items.map(function (it) { return ev(it.e, first, g); }), k: q.order.map(function (o) { return o.out != null ? null : ev(o.e, first, g); }) });
+        outRows.push({ f: lineage(g), v: items.map(function (it) { return ev(it.e, first, g); }), k: q.order.map(function (o) { return o.out != null ? null : ev(o.e, first, g); }) });
       });
     } else {
-      rows.forEach(function (r) { outRows.push({ v: items.map(function (it) { return ev(it.e, r, null); }), k: q.order.map(function (o) { return o.out != null ? null : ev(o.e, r, null); }) }); });
+      rows.forEach(function (r) { outRows.push({ f: lineage([r]), v: items.map(function (it) { return ev(it.e, r, null); }), k: q.order.map(function (o) { return o.out != null ? null : ev(o.e, r, null); }) }); });
     }
     if (q.distinct) { var seen = {}; outRows = outRows.filter(function (o) { var k = JSON.stringify(o.v); if (seen[k]) return false; seen[k] = 1; return true; }); }
     if (q.order.length) {
@@ -494,9 +500,9 @@
       });
     }
     var all = outRows.length, off = q.offset || 0;
-    var final = outRows.slice(off, q.limit != null ? off + q.limit : undefined).map(function (o) { return o.v; });
+    var page = outRows.slice(off, q.limit != null ? off + q.limit : undefined);
     return {
-      kind: 'rows', columns: items.map(function (it, i) { return { name: outNames[i], type: tyOf(it.e) }; }), rows: final, total: all,
+      kind: 'rows', columns: items.map(function (it, i) { return { name: outNames[i], type: tyOf(it.e) }; }), rows: page.map(function (o) { return o.v; }), from: page.map(function (o) { return o.f; }), total: all,
       ms: 2 + (hash(src.replace(/\s+/g, ' ').trim().toLowerCase()) % 14) + Math.min(14, Math.floor(scanned / 60))
     };
   }

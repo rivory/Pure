@@ -2,14 +2,17 @@
  * Arrow keys move, Enter goes there, Escape closes, focus stays inside while it is open and returns where it was.
  * It is an extra on top of the dock and is only built when JavaScript runs. */
 
+import { toggleMotion } from '../world/motion.js';
+
 const ENTRIES = [
+  { name: 'how_it_works', desc: 'Watch the rows move', href: '#how' },
   { name: 'try_it', desc: 'Four previews', href: '#try' },
-  { name: 'how_it_works', desc: 'Three steps', href: '#how' },
   { name: 'faq', desc: 'Safety, offline, Windows', href: '#faq' },
   { name: 'roadmap', desc: 'What ships when', href: '#roadmap' },
   { name: 'pricing', desc: 'Simple plans', href: '#pricing' },
   { name: 'top', desc: 'Back to the start', href: '#top' },
-  { name: 'github', desc: 'Follow progress', href: 'https://github.com/rivory/Pure' }
+  { name: 'github', desc: 'Follow progress', href: 'https://github.com/rivory/Pure' },
+  { name: 'motion', desc: 'Turn motion on or off', verb: 'SET', run: toggleMotion }
 ];
 
 const el = (tag, props = {}, ...children) => {
@@ -51,7 +54,7 @@ export function startPalette() {
     const q = input.value.trim().toLowerCase().replace(/^from\s*/, '').replace(/\s+/g, '_');
     shown = ENTRIES.filter((e) => (e.name + ' ' + e.desc.toLowerCase()).includes(q));
     list.replaceChildren(...shown.map((e, i) => el('li', { role: 'option', id: 'pal-o' + i, 'data-i': i },
-      el('span', { class: 'pal__from' }, 'FROM'), el('span', { class: 'pal__name' }, e.name), el('span', { class: 'pal__desc' }, e.desc))));
+      el('span', { class: 'pal__from' }, e.verb || 'FROM'), el('span', { class: 'pal__name' }, e.name), el('span', { class: 'pal__desc' }, e.desc))));
     none.hidden = shown.length > 0;
     select(0);
   }
@@ -66,6 +69,7 @@ export function startPalette() {
   }
 
   function go(entry) {
+    if (entry.run) { dialog.close(); entry.run(); return; } // a setting: focus goes back where it was
     back = null; // the destination takes focus, not the control that opened the palette
     dialog.close();
     if (!entry.href.startsWith('#')) { window.location.assign(entry.href); return; }
