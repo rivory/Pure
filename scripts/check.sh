@@ -49,8 +49,14 @@ step "frontend: unit tests"
 step "frontend: type-check and build"
 (cd frontend && npm run build)
 
-# The marketing site in website/ is plain HTML, CSS and JS and needs only Node.
+# The marketing site in site/ is a small Vite project; check-site reads what the build produced.
+step "website: build"
+if [ ! -d site/node_modules ]; then
+  (cd site && npm ci)
+fi
+(cd site && npm run build)
+
 step "website: check-site"
-node scripts/check-site.mjs
+node scripts/check-site.mjs site/dist
 
 printf '\nAll checks passed.\n'

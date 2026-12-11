@@ -1,4 +1,4 @@
-/* The thread. Two static SVGs are drawn by scripts/bake-site.mjs from the engine's tables and the keys in
+/* The thread. Two static SVGs are drawn by site/plugins/bake.mjs from the engine's tables and the keys in
  * schema.js: the hero artwork, and a small map (the "thread") beside each demo. Both read without JavaScript.
  * This file only reacts to `pure:query`: the keys a demo's query used light up in order, in the app's relation
  * colours, in the thread of the demo that ran it and in the hero artwork; then they fade back to dim.

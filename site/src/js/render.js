@@ -1,5 +1,5 @@
 /* Small shared helpers: escaping, SQL colouring through the engine's tokenizer, a results grid, money.
- * No DOM access here, so the same code builds the static no-JS output in scripts/bake-site.mjs. */
+ * No DOM access here, so the same code builds the static no-JS output in site/plugins/bake.mjs. */
 (function () {
   'use strict';
   var P = (window.Pure = window.Pure || {});
