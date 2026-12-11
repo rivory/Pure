@@ -4,6 +4,8 @@ import {model} from '../models';
 
 export function AddConnection(arg1:model.Connection,arg2:string):Promise<void>;
 
+export function ChooseCertificate():Promise<string>;
+
 export function ListConnections():Promise<Array<model.Connection>>;
 
 export function SetActiveConnection(arg1:model.Connection):Promise<void>;

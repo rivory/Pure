@@ -106,7 +106,11 @@ func TestConnection(ctx context.Context, conn model.Connection) error {
 	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
 
-	c, err := pgx.Connect(ctx, conn.GetDSN())
+	config, err := pgxConfig(conn, conn.EffectiveDatabase())
+	if err != nil {
+		return err
+	}
+	c, err := pgx.ConnectConfig(ctx, config.ConnConfig)
 	if err != nil {
 		return err
 	}
@@ -132,6 +136,8 @@ func toModel(sc store.Connection, position int) (model.Connection, error) {
 		Username: sc.Username,
 		Database: sc.Database,
 		SSLMode:  sc.SSLMode,
+
+		SSLRootCert: sc.SSLRootCert,
 	}, nil
 }
 
@@ -145,6 +151,8 @@ func toStore(conn model.Connection) store.Connection {
 		Username: conn.Username,
 		Database: conn.Database,
 		SSLMode:  conn.SSLMode,
+
+		SSLRootCert: conn.SSLRootCert,
 	}
 }
 

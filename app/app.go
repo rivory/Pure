@@ -99,7 +99,7 @@ func newApp(paths config.Paths) *App {
 	}
 	a.jobs = jobs.New(a.emit)
 
-	a.Connections = &ConnectionsAPI{base: a.baseContext, svc: func() connectionService { return a.current().conns }}
+	a.Connections = &ConnectionsAPI{base: a.baseContext, svc: func() connectionService { return a.current().conns }, files: wailsFiles{}}
 	a.Schema = &SchemaAPI{base: a.baseContext, svc: func() schemaService { return a.current().schema }}
 	a.Query = &QueryAPI{base: a.baseContext, svc: func() queryService { return a.current().query }, jobs: a.jobs}
 	a.Window = &WindowAPI{base: a.baseContext, rt: wailsWindow{}}

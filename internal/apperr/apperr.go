@@ -160,7 +160,10 @@ func isTLS(err error) bool {
 		errors.As(err, &verification) ||
 		errors.As(err, &recordHeader) ||
 		errors.As(err, &alert) ||
-		strings.Contains(err.Error(), "server refused TLS")
+		strings.Contains(err.Error(), "server refused TLS") ||
+		// The system verifier of macOS and Windows returns errors of its own
+		// that are not one of the types above, but all start with "x509:".
+		strings.Contains(err.Error(), "x509:")
 }
 
 func isNetwork(err error) bool {

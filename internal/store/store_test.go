@@ -144,7 +144,7 @@ func TestConnectionCRUD(t *testing.T) {
 	}
 
 	in := Connection{ID: "id-1", Name: "local", Type: "postgres", Host: "localhost", Port: 5432, Username: "me",
-		Database: "shopping_db", SSLMode: "require"}
+		Database: "shopping_db", SSLMode: "verify-full", SSLRootCert: "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"}
 	if err := s.SaveConnection(ctx, in); err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestConnectionCRUD(t *testing.T) {
 	}
 	got := conns[0]
 	if got.ID != in.ID || got.Name != in.Name || got.Type != in.Type || got.Host != in.Host ||
-		got.Port != in.Port || got.Username != in.Username || got.Database != in.Database || got.SSLMode != in.SSLMode {
+		got.Port != in.Port || got.Username != in.Username || got.Database != in.Database || got.SSLMode != in.SSLMode || got.SSLRootCert != in.SSLRootCert {
 		t.Errorf("got %+v, want %+v", got, in)
 	}
 	if got.CreatedAt.IsZero() || got.UpdatedAt.IsZero() {
@@ -165,13 +165,13 @@ func TestConnectionCRUD(t *testing.T) {
 		t.Errorf("CreatedAt = %v, not recent", got.CreatedAt)
 	}
 
-	in.Name, in.Host, in.Database, in.SSLMode = "renamed", "db.example.com", "", "disable"
+	in.Name, in.Host, in.Database, in.SSLMode, in.SSLRootCert = "renamed", "db.example.com", "", "disable", ""
 	if err := s.SaveConnection(ctx, in); err != nil {
 		t.Fatal(err)
 	}
 	conns, _ = s.ListConnections(ctx)
 	if len(conns) != 1 || conns[0].Name != "renamed" || conns[0].Host != "db.example.com" ||
-		conns[0].Database != "" || conns[0].SSLMode != "disable" {
+		conns[0].Database != "" || conns[0].SSLMode != "disable" || conns[0].SSLRootCert != "" {
 		t.Fatalf("after update: %+v", conns)
 	}
 	if !conns[0].CreatedAt.Equal(got.CreatedAt) {
@@ -335,8 +335,8 @@ func TestMigrateVersion1To2KeepsRows(t *testing.T) {
 			got.Username != want.Username || got.Type != "postgres" {
 			t.Errorf("row %d = %+v, want %+v", i, got, want)
 		}
-		if got.Database != "" || got.SSLMode != "" {
-			t.Errorf("row %d: database %q, ssl mode %q, want both empty", i, got.Database, got.SSLMode)
+		if got.Database != "" || got.SSLMode != "" || got.SSLRootCert != "" {
+			t.Errorf("row %d: database %q, ssl mode %q, root cert %q, want all empty", i, got.Database, got.SSLMode, got.SSLRootCert)
 		}
 	}
 	if conns[0].CreatedAt.Year() != 2025 {

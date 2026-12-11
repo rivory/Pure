@@ -2,6 +2,8 @@ package conn
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"time"
 
@@ -34,9 +36,9 @@ type poolKey struct {
 // Its fields are guarded by Service.poolMu, except where noted.
 type poolEntry struct {
 	key poolKey
-	// dsn identifies the settings the pool was opened with (it includes the
-	// password), so that an edited connection gets a new pool.
-	dsn string
+	// settings identifies what the pool was opened with (see poolSettings), so
+	// that an edited connection gets a new pool.
+	settings string
 	// primary is true for the connection's own database. Only the pool of the
 	// active connection's own database is never evicted.
 	primary bool
@@ -56,7 +58,7 @@ type poolEntry struct {
 // Concurrent calls for the same pool share one connection attempt.
 func (c *Service) acquire(ctx context.Context, conn model.Connection, database string) (*poolEntry, error) {
 	key := poolKey{id: conn.Uuid, database: database}
-	dsn := conn.DSNFor(database)
+	settings := poolSettings(conn, database)
 
 	c.poolMu.Lock()
 	if c.poolsClosed {
@@ -69,7 +71,7 @@ func (c *Service) acquire(ctx context.Context, conn model.Connection, database s
 
 	e := c.pools[key]
 	var stale *poolEntry
-	if e != nil && e.dsn != dsn {
+	if e != nil && e.settings != settings {
 		stale = c.retireLocked(e)
 		e = nil
 	}
@@ -80,11 +82,11 @@ func (c *Service) acquire(ctx context.Context, conn model.Connection, database s
 	}
 
 	e = &poolEntry{
-		key:     key,
-		dsn:     dsn,
-		primary: database == conn.EffectiveDatabase(),
-		ready:   make(chan struct{}),
-		refs:    1,
+		key:      key,
+		settings: settings,
+		primary:  database == conn.EffectiveDatabase(),
+		ready:    make(chan struct{}),
+		refs:     1,
 	}
 	c.pools[key] = e
 	c.draining.Add(1)
@@ -95,7 +97,7 @@ func (c *Service) acquire(ctx context.Context, conn model.Connection, database s
 
 	// Opened with the application context, not the caller's, because other
 	// callers may be waiting for this pool.
-	pool, err := openPool(c.appCtx, dsn)
+	pool, err := openPool(c.appCtx, conn, database)
 
 	c.poolMu.Lock()
 	e.pool, e.err = pool, err
@@ -309,8 +311,8 @@ func (c *Service) hasPool(id uuid.UUID, database string) bool {
 
 // openPool returns a pool that has reached the server at least once. The pool
 // discards dead connections and opens new ones as needed.
-func openPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
-	config, err := pgxpool.ParseConfig(dsn)
+func openPool(ctx context.Context, conn model.Connection, database string) (*pgxpool.Pool, error) {
+	config, err := pgxConfig(conn, database)
 	if err != nil {
 		return nil, err
 	}
@@ -332,4 +334,31 @@ func openPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	}
 
 	return pool, nil
+}
+
+// pgxConfig returns the pool settings for a database of the connection. The
+// DSN carries everything but the TLS settings of the verify modes, which are
+// built from the connection's root certificate (see model.TLSConfig) and
+// replace the driver's own.
+func pgxConfig(conn model.Connection, database string) (*pgxpool.Config, error) {
+	tlsConfig, err := conn.TLSConfig()
+	if err != nil {
+		return nil, err
+	}
+	config, err := pgxpool.ParseConfig(conn.DSNFor(database))
+	if err != nil {
+		return nil, err
+	}
+	if tlsConfig != nil {
+		config.ConnConfig.TLSConfig = tlsConfig
+	}
+
+	return config, nil
+}
+
+// poolSettings identifies the settings a pool is opened with: the DSN (with the
+// password) and the root certificate, which the DSN does not hold.
+func poolSettings(conn model.Connection, database string) string {
+	sum := sha256.Sum256([]byte(conn.SSLRootCert))
+	return conn.DSNFor(database) + "|" + hex.EncodeToString(sum[:])
 }

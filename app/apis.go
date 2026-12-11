@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"io"
+	"os"
 
 	"pureSQL/internal/model"
 	"pureSQL/internal/query"
@@ -40,10 +43,73 @@ type canceller interface {
 	Cancel(id string) error
 }
 
+// fileChooser asks the user for a file.
+type fileChooser interface {
+	// Choose returns the path of the chosen file, or "" if the user cancelled.
+	Choose(ctx context.Context, title string, patterns string) (string, error)
+}
+
+// wailsFiles is the native open dialog of the Wails runtime.
+type wailsFiles struct{}
+
+func (wailsFiles) Choose(ctx context.Context, title, patterns string) (string, error) {
+	return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{
+		Title:   title,
+		Filters: []runtime.FileFilter{{DisplayName: "Certificates", Pattern: patterns}},
+	})
+}
+
+// maxCertificateSize bounds the file read as a certificate: a file of several
+// certificates is a few KB, so a large one is not one.
+const maxCertificateSize = 1 << 20
+
 // ConnectionsAPI lists, adds, edits and activates saved connections.
 type ConnectionsAPI struct {
-	base func() context.Context
-	svc  func() connectionService
+	base  func() context.Context
+	svc   func() connectionService
+	files fileChooser
+}
+
+// ChooseCertificate opens a file dialog for a root certificate and returns its
+// PEM text, or "" if the user cancelled. The file is read here, so that the
+// frontend never needs a path and the connection keeps working if the file
+// moves. A file that holds no certificate is a validation error.
+func (a *ConnectionsAPI) ChooseCertificate() (string, error) {
+	path, err := a.files.Choose(a.base(), "Choose a root certificate", "*.pem;*.crt;*.cer")
+	if err != nil {
+		return "", fail("ChooseCertificate", err)
+	}
+	if path == "" {
+		return "", nil
+	}
+
+	pem, err := readCertificate(path)
+	if err != nil {
+		return "", fail("ChooseCertificate", err)
+	}
+
+	return pem, nil
+}
+
+func readCertificate(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	data, err := io.ReadAll(io.LimitReader(f, maxCertificateSize+1))
+	if err != nil {
+		return "", err
+	}
+	if len(data) > maxCertificateSize {
+		return "", &model.ValidationError{Msg: fmt.Sprintf("%s is too large to be a certificate", f.Name())}
+	}
+	if _, err := model.ParseRootCert(string(data)); err != nil {
+		return "", err
+	}
+
+	return string(data), nil
 }
 
 // ListConnections returns the saved connections, without passwords.

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"pureSQL/internal/pgtest/tlsfake"
 )
 
 // These tests need no PostgreSQL server, see offlineService.
@@ -43,7 +45,7 @@ func TestAddKeepsDatabaseAndSSLMode(t *testing.T) {
 }
 
 func TestAddAndUpdateRejectUnsupportedSSLModes(t *testing.T) {
-	for _, mode := range []string{"verify-ca", "verify-full", "allow", "REQUIRE", "yes"} {
+	for _, mode := range []string{"allow", "REQUIRE", "yes"} {
 		svc, _, tested := offlineService(t, t.TempDir())
 		in := newConn("c", "")
 		in.SSLMode = mode
@@ -96,5 +98,42 @@ func TestUpdateChangesDatabaseAndSSLMode(t *testing.T) {
 	after, _ := svc.List(bg)
 	if after[0].Database != "other" || after[0].SSLMode != "disable" {
 		t.Errorf("stored %q, %q", after[0].Database, after[0].SSLMode)
+	}
+}
+
+func TestAddKeepsTheRootCertificateAndRejectsABadOne(t *testing.T) {
+	svc, _, tested := offlineService(t, t.TempDir())
+	pem := tlsfake.OtherRootPEM(t)
+
+	in := newConn("c", "")
+	in.SSLMode, in.SSLRootCert = "verify-full", pem
+	if err := svc.Add(bg, in, "pw"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := svc.List(bg)
+	if len(got) != 1 || got[0].SSLMode != "verify-full" || got[0].SSLRootCert != pem {
+		t.Fatalf("stored %+v", got)
+	}
+	if (*tested)[0].SSLRootCert != pem {
+		t.Error("the connection test did not get the certificate")
+	}
+	b, _ := json.Marshal(got[0])
+	if !strings.Contains(string(b), `"sslRootCert":`) {
+		t.Errorf("json = %s", b)
+	}
+
+	// Editing it to text that is not a certificate is refused before the server
+	// is tried, and the stored one stays.
+	edit := got[0]
+	edit.SSLRootCert = "nope"
+	before := len(*tested)
+	if err := svc.Update(bg, edit, ""); err == nil {
+		t.Error("UpdateConnection accepted a bad certificate")
+	}
+	if len(*tested) != before {
+		t.Error("the server was tried with a bad certificate")
+	}
+	if after, _ := svc.List(bg); after[0].SSLRootCert != pem {
+		t.Error("the stored certificate changed")
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"pureSQL/internal/config"
 	"pureSQL/internal/jobs"
 	"pureSQL/internal/model"
+	"pureSQL/internal/pgtest/tlsfake"
 	"pureSQL/internal/query"
 	"pureSQL/internal/schema"
 	"pureSQL/internal/secrets"
@@ -193,7 +194,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		api  any
 		want []string
 	}{
-		{&ConnectionsAPI{}, []string{"AddConnection", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
+		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetTableInfo", "ListDatabase", "ListTableForDatabase", "ListTables"}},
 		{&QueryAPI{}, []string{"Cancel", "Query"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
@@ -226,6 +227,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		method, want string
 	}{
 		{&ConnectionsAPI{}, "ListConnections", " -> []model.Connection,error"},
+		{&ConnectionsAPI{}, "ChooseCertificate", " -> string,error"},
 		{&ConnectionsAPI{}, "AddConnection", "model.Connection,string -> error"},
 		{&ConnectionsAPI{}, "UpdateConnection", "model.Connection,string -> error"},
 		{&ConnectionsAPI{}, "SetActiveConnection", "model.Connection -> error"},
@@ -478,4 +480,60 @@ func TestShutdownTwice(t *testing.T) {
 
 	a.Shutdown(context.Background())
 	a.Shutdown(context.Background())
+}
+
+// fakeFiles answers the open dialog.
+type fakeFiles struct {
+	path string
+	err  error
+}
+
+func (f fakeFiles) Choose(context.Context, string, string) (string, error) { return f.path, f.err }
+
+func TestChooseCertificate(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	rootPEM := tlsfake.OtherRootPEM(t)
+	api := func(f fakeFiles) *ConnectionsAPI {
+		return &ConnectionsAPI{base: func() context.Context { return context.Background() }, files: f}
+	}
+
+	t.Run("returns the PEM text of the chosen file", func(t *testing.T) {
+		got, err := api(fakeFiles{path: write("root.pem", rootPEM)}).ChooseCertificate()
+		if err != nil || got != rootPEM {
+			t.Errorf("= %q, %v", got, err)
+		}
+	})
+	t.Run("cancelling is not an error", func(t *testing.T) {
+		got, err := api(fakeFiles{}).ChooseCertificate()
+		if err != nil || got != "" {
+			t.Errorf("= %q, %v", got, err)
+		}
+	})
+	t.Run("a file that holds no certificate is a validation error", func(t *testing.T) {
+		_, err := api(fakeFiles{path: write("notes.txt", "hello")}).ChooseCertificate()
+		if e := apperr.From(err); e == nil || e.Code != apperr.CodeValidation {
+			t.Errorf("err = %v, want a VALIDATION error", err)
+		}
+	})
+	t.Run("a file that is too large is refused", func(t *testing.T) {
+		_, err := api(fakeFiles{path: write("big.pem", strings.Repeat("a", maxCertificateSize+1))}).ChooseCertificate()
+		if e := apperr.From(err); e == nil || e.Code != apperr.CodeValidation {
+			t.Errorf("err = %v, want a VALIDATION error", err)
+		}
+	})
+	t.Run("a missing file and a failed dialog are errors", func(t *testing.T) {
+		if _, err := api(fakeFiles{path: filepath.Join(dir, "gone.pem")}).ChooseCertificate(); err == nil {
+			t.Error("a missing file was accepted")
+		}
+		if _, err := api(fakeFiles{err: errors.New("dialog failed")}).ChooseCertificate(); err == nil {
+			t.Error("a failed dialog was accepted")
+		}
+	})
 }
