@@ -30,7 +30,7 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
               value={tab.id}
               className="group relative"
             >
-              <span className="dark:text-white">{tab.title}</span>
+              <span>{tab.title}</span>
               {tabs.length > 1 && (
                 <Button
                   variant="ghost"
@@ -48,7 +48,7 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
           ))}
         </Tabs.List>
         <Button variant="ghost" size="sm" className="mx-2" onClick={addTab}>
-          <Plus className="h-4 w-4 dark:text-white" />
+          <Plus className="h-4 w-4" />
         </Button>
       </div>
 

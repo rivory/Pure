@@ -94,7 +94,7 @@ export function ConnectionListDialog({
                       className={cn(
                         "transition-colors duration-200 ease-in-out",
                         "flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground mr-6",
-                        activeItem === item.id && "bg-green-400",
+                        activeItem === item.id && "bg-ps-ok text-ps-bg",
                       )}
                     >
                       <PlugZap className="size-4" />
