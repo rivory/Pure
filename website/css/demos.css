@@ -21,7 +21,7 @@
 .step__name { min-width: 0; }
 .step__rows { font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--color-ink); white-space: nowrap; }
 .step--wait .step__name, .step--wait .step__rows { color: var(--color-muted); }
-.step--run .step__rows { color: var(--color-light); }
+.step--run .step__rows { color: var(--color-link); }
 .step__sql { grid-column: 2 / -1; margin-top: var(--space-xs); }
 .plan__title { font-size: var(--text-md); letter-spacing: 0; font-weight: 500; margin-bottom: var(--space-sm); }
 .answer { margin-top: var(--space-md); font-size: var(--text-lead); line-height: 1.4; max-width: 52ch; }

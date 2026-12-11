@@ -1,15 +1,16 @@
-/* pureSQL site tokens. The colours and faces are the app's own, read from the canvas style sheet
-   (dark steps, one blue accent, the system sans and mono). --light is the one warm colour and it is
-   used for the schema light and nothing else. Every colour and font in the other files comes from here. */
+/* pureSQL site tokens. The colours and faces are the app's own, read from the app's style sheet
+   (frontend/src/style.css on feat/frontend-design-tokens, dark theme) and the canvas: the dark steps, one blue
+   accent, the system sans and mono, and one colour per relation (--ps-cust, --ps-sales, --ps-cat) that the
+   hero artwork and the thread use for the foreign keys. Every colour and font in the other files comes from here. */
 :root {
   color-scheme: dark;
 
   /* space and type scale */
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
   --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5625rem;
-  --text-display: clamp(2.75rem, 7.2vw, 6rem);
-  --text-section: clamp(1.75rem, 2.4vw + 0.75rem, 2.75rem);
-  --text-lead: clamp(1.0625rem, 0.4vw + 0.95rem, 1.3125rem);
+  --text-display: clamp(2.5rem, 5.4vw, 4.75rem);
+  --text-section: clamp(1.75rem, 1.6vw + 1rem, 2.5rem);
+  --text-lead: clamp(1.0625rem, 0.4vw + 0.95rem, 1.25rem);
 
   /* motion */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -17,10 +18,10 @@
   --light-leg: 720ms; /* time the light takes along one key */
 
   /* layout */
-  --container: 1200px; --sheet: 820px; --gutter: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --container: 1200px; --demo: 560px; --gutter: 32px; --section-gap-s: 120px; --section-gap: 144px;
   --z-base: 1; --z-raised: 10; --z-sticky: 200; --z-top: 300;
 
-  /* the app's dark steps, darkest first: page, surface, raised */
+  /* the app's dark steps: --ps-side is the page, --ps-bg the app's working area, then card and raise */
   --color-paper: #0f0f10;
   --color-paper-2: #141415;
   --color-paper-3: #1b1b1d;
@@ -36,17 +37,30 @@
   --color-focus: #7ea2ff;
   --color-ok: #4cc38a;
   --color-bad: #ff8b8e;
-  --color-bad-ink: #fffafa;
-  --color-shade: rgba(15, 15, 16, 0.92);
+  --color-warn: #e0b070;
 
-  /* the schema light, and the ledger's own dim steps */
-  --color-light: #ffd27a;
-  --color-light-ink: #141415;
-  --ledger-card: #121214;
-  --ledger-edge: #34343a;
-  --ledger-name: #66666b;
-  --ledger-type: #55555b;
-  --ledger-key: #7a7a80;
+  /* the app's own tokens, dark values, used inside .appwin (the demo windows) and for the relation colours */
+  --ps-side: #0f0f10;
+  --ps-bg: #141415;
+  --ps-card: #19191b;
+  --ps-raise: #232325;
+  --ps-line: rgba(237, 237, 237, 0.1);
+  --ps-edge: rgba(237, 237, 237, 0.18);
+  --ps-text: #ededed;
+  --ps-text2: #a1a1a6;
+  --ps-muted: #8a8a90;
+  --ps-accent: #1d4ed8;
+  --ps-on: #fbfcff;
+  --ps-link: #7ea2ff;
+  --ps-warn: #e0b070;
+  --ps-onwarn: #141415;
+  --ps-ok: #4cc38a;
+  --ps-err: #ff8b8e;
+  --ps-veil: rgba(0, 0, 0, 0.62);
+  --ps-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+  --ps-cust: #338ced;   /* orders to customers */
+  --ps-sales: #e76624;  /* payments to orders */
+  --ps-cat: #00a888;    /* shipments to orders */
 
   /* SQL colouring in the editor and the plan */
   --sql-kw: #7ea2ff;
@@ -60,8 +74,8 @@
   --font-outlier: var(--font-mono);
 
   --radius-card: 12px; --radius-ctl: 8px; --radius-tag: 4px;
-  --tracking-display: -0.045em;
+  --tracking-display: -0.04em;
 }
 
-@media (max-width: 60rem) { :root { --gutter: 24px; --section-gap-s: 80px; --section-gap: 96px; --section-gap-l: 120px; } }
-@media (max-width: 40rem) { :root { --gutter: 12px; --section-gap-s: 56px; --section-gap: 72px; --section-gap-l: 96px; } }
+@media (max-width: 60rem) { :root { --gutter: 24px; --section-gap-s: 80px; --section-gap: 96px; } }
+@media (max-width: 40rem) { :root { --gutter: 16px; --section-gap-s: 56px; --section-gap: 72px; } }

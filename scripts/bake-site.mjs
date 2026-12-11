@@ -27,73 +27,103 @@ export function loadSite() {
   return ctx;
 }
 
-/* ---------- the schema ledger ---------- */
-const WIDE = { w: 1440, h: 900, card: 248, left: 28, right: 1164, place: { customers: ['l', 150], products: ['l', 520], orders: ['r', 96], payments: ['r', 344], shipments: ['r', 570] } };
-const NARROW = { w: 400, h: 860, card: 300, left: 50, right: 50, place: { customers: ['l', 92], orders: ['l', 346], shipments: ['l', 578] } };
-const HEAD = 36, ROW = 24, PAD = 10;
-
+/* ---------- the artwork: the five sample tables as one composition, and the thread ----------
+ * The same function draws both. mode 'hero' is the large artwork beside the headline: rounded cards, no column
+ * text, the three foreign keys as curves in the app's relation colours. mode 'thread' is the small version that
+ * sits beside each demo, nodes only, dim until a demo's query lights the keys it used.
+ * Tables and keys come from the engine (PureSim.META) and js/schema.js (Pure.fks), nothing is typed in twice. */
+const REL_CLASS = ['cust', 'sales', 'cat']; // orders>customers, payments>orders, shipments>orders (the order of Pure.fks)
+const HERO = {
+  w: 720, h: 600, r: 18,
+  cards: { customers: [30, 36, 210, 150], payments: [488, 20, 200, 138], orders: [250, 222, 236, 178], shipments: [468, 372, 216, 146], products: [44, 414, 170, 118] },
+  // child end (many side) first, parent end (one side) second, then the two control points
+  rels: [
+    { a: [250, 292], b: [135, 186], c1: [170, 292], c2: [135, 262] },
+    { a: [588, 158], b: [486, 280], c1: [588, 232], c2: [540, 280] },
+    { a: [468, 446], b: [368, 400], c1: [410, 446], c2: [368, 442] }
+  ]
+};
+const THREAD = {
+  w: 380, h: 224, r: 7,
+  cards: { customers: [0, 6, 84, 24], payments: [296, 6, 84, 24], orders: [150, 92, 68, 24], shipments: [290, 172, 90, 24], products: [0, 172, 78, 24] },
+  rels: [
+    { a: [150, 104], b: [42, 30], c1: [92, 104], c2: [42, 84] },
+    { a: [338, 30], b: [218, 104], c1: [338, 82], c2: [272, 104] },
+    { a: [290, 184], b: [184, 116], c1: [238, 184], c2: [184, 166] }
+  ]
+};
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+const f1 = (n) => Math.round(n * 10) / 10;
 
-function ledger(P, META, name, L, mode) {
-  const fks = P.fks;
-  const pos = {};
-  for (const [t, [side, y]] of Object.entries(L.place)) pos[t] = { x: side === 'l' ? L.left : L.right, y, h: HEAD + META[t].length * ROW + PAD };
-  const rowY = (t, col) => pos[t].y + HEAD + META[t].findIndex((c) => c[0] === col) * ROW + ROW / 2;
-  const fkOf = {};
-  fks.forEach((f) => { fkOf[f.from.table + '.' + f.from.col] = f; });
-  let o = `<svg class="ledger ledger--${mode}" viewBox="0 0 ${L.w} ${L.h}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true">\n`;
-  // keys first, so the cards sit on top of the ends of the lines
-  o += '<g class="edges">\n';
-  for (const f of fks) {
-    const a = pos[f.from.table], b = pos[f.to.table];
-    if (!a || !b) continue;
-    const y1 = rowY(f.from.table, f.from.col), y2 = rowY(f.to.table, f.to.col);
-    let d, x1, x2, foot, bar;
-    if (a.x === b.x) { // same column: loop out of the left edge
-      x1 = a.x; x2 = b.x; const bulge = mode === 'wide' ? 84 : 34;
-      d = `M${x1} ${y1}C${x1 - bulge} ${y1} ${x2 - bulge} ${y2} ${x2} ${y2}`;
-      foot = -1; bar = -1;
-    } else if (a.x > b.x) { // child on the right of the parent
-      x1 = a.x; x2 = b.x + L.card; const dx = (x1 - x2) * 0.38;
-      d = `M${x1} ${y1}C${x1 - dx} ${y1} ${x2 + dx} ${y2} ${x2} ${y2}`;
-      foot = -1; bar = 1;
-    } else {
-      x1 = a.x + L.card; x2 = b.x; const dx = (x2 - x1) * 0.38;
-      d = `M${x1} ${y1}C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2} ${y2}`;
-      foot = 1; bar = -1;
-    }
-    // crow's foot on the many side (the child), a bar on the one side (the parent)
-    const cf = `M${x1} ${y1}l${foot * 10} -6M${x1} ${y1}l${foot * 10} 6M${x1} ${y1}l${foot * 10} 0`;
-    const pb = `M${x2 + bar * 8} ${y2 - 6}v12`;
-    o += `<g class="edge" data-fk="${esc(f.id)}"><path class="edge__base" pathLength="1000" d="${d}"/><path class="edge__mark" d="${cf}${pb}"/><path class="edge__lit" pathLength="1000" d="${d}"/></g>\n`;
+function art(P, META, G, mode, id) {
+  const hero = mode === 'hero';
+  const names = Object.keys(G.cards);
+  let o = `<svg class="art art--${mode}" viewBox="0 0 ${G.w} ${G.h}" preserveAspectRatio="${hero ? 'xMidYMid meet' : 'xMidYMid meet'}" xmlns="http://www.w3.org/2000/svg" focusable="false"`;
+  o += hero ? ' role="img" aria-label="The five sample tables drawn as a map. Four are joined by keys, in three colours. products stands on its own.">' : ' aria-hidden="true">';
+  o += '\n<defs>';
+  if (hero) {
+    o += `<linearGradient id="cf-${id}" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#2a2a2e" stop-opacity=".85"/><stop offset="1" stop-color="#141415" stop-opacity=".92"/></linearGradient>`;
+    o += `<linearGradient id="ce-${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ededed" stop-opacity=".34"/><stop offset=".5" stop-color="#ededed" stop-opacity=".1"/><stop offset="1" stop-color="#ededed" stop-opacity=".05"/></linearGradient>`;
+    o += `<radialGradient id="rg-${id}" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`;
+    o += `<mask id="dm-${id}"><rect width="${G.w}" height="${G.h}" fill="url(#rg-${id})"/></mask>`;
+    o += `<pattern id="dp-${id}" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#ededed" fill-opacity=".16"/></pattern>`;
   }
-  o += '</g>\n';
-  for (const t of Object.keys(L.place)) {
-    const p = pos[t];
-    o += `<g class="tbl" data-table="${t}" transform="translate(${p.x} ${p.y})"><rect class="tbl__card" width="${L.card}" height="${p.h}" rx="10"/>`;
-    o += `<text class="tbl__name" x="14" y="23">${t}</text><path class="tbl__rule" d="M0 ${HEAD}H${L.card}"/>\n`;
-    META[t].forEach((c, i) => {
-      const y = HEAD + i * ROW, key = c[2] === 'key', fk = fkOf[t + '.' + c[0]];
-      o += `<g class="col" data-col="${t}.${c[0]}"><rect class="col__bg" x="3" y="${y}" width="${L.card - 6}" height="${ROW}" rx="5"/>`;
-      o += `<text class="col__name" x="14" y="${y + 16}">${c[0]}</text><text class="col__type" x="${L.card - 54}" y="${y + 16}" text-anchor="end">${c[1]}</text>`;
-      if (key || fk) o += `<rect class="col__badge" x="${L.card - 46}" y="${y + 5}" width="32" height="14" rx="3"/><text class="col__key" x="${L.card - 30}" y="${y + 15.5}" text-anchor="middle">${key ? 'PK' : 'FK'}</text>`;
-      o += '</g>\n';
-    });
+  if (hero) {
+    // a coloured sheen along the top edge of each card: the colour of the key it holds
+    const SHEEN = { customers: ['cust'], payments: ['sales'], shipments: ['cat'], orders: ['cust', 'sales', 'cat'], products: [] };
+    for (const t of names) {
+      const cs = SHEEN[t] || [];
+      const stop = (off, c, op) => `<stop offset="${off}" style="stop-color:${c ? `var(--ps-${c})` : '#ededed'}" stop-opacity="${op}"/>`;
+      const stops = cs.length === 1 ? stop(0, cs[0], 0.95) + stop(1, cs[0], 0)
+        : cs.length ? cs.map((c, i) => stop(f1(i / (cs.length - 1)), c, i === cs.length - 1 ? 0.2 : 0.9)).join('')
+          : stop(0, null, 0.3) + stop(1, null, 0);
+      o += `<linearGradient id="sh-${t}-${id}" x1="0" y1="0" x2="1" y2="0">${stops}</linearGradient>`;
+    }
+  }
+  o += `<filter id="gl-${id}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="${hero ? 6 : 4}"/></filter></defs>\n`;
+  if (hero) o += `<rect class="art__dots" width="${G.w}" height="${G.h}" fill="url(#dp-${id})" mask="url(#dm-${id})"/>\n`;
+  // cards
+  for (const t of names) {
+    const [x, y, w, h] = G.cards[t], island = t === 'products';
+    o += `<g class="tbl${island ? ' tbl--island' : ''}" data-table="${t}"><rect class="tbl__card" x="${x}" y="${y}" width="${w}" height="${h}" rx="${G.r}"${hero ? ` fill="url(#cf-${id})" stroke="url(#ce-${id})"` : ''}/>`;
+    if (hero) {
+      o += `<path class="tbl__sheen" d="M${x + G.r} ${y}H${x + w - G.r}" stroke="url(#sh-${t}-${id})"/>`;
+      o += `<path class="tbl__head" d="M${x} ${y + 38}V${y + G.r}a${G.r} ${G.r} 0 0 1 ${G.r} -${G.r}H${x + w - G.r}a${G.r} ${G.r} 0 0 1 ${G.r} ${G.r}V${y + 38}Z"/>`;
+      o += `<text class="tbl__name" x="${x + 16}" y="${y + 24}">${t}</text>`;
+      for (let ry = y + 62; ry < y + h - 12; ry += 22) o += `<path class="tbl__rule" d="M${x + 14} ${ry}H${x + w - 14}"/><circle class="tbl__dot" cx="${x + 20}" cy="${ry - 11}" r="1.6"/>`;
+    } else {
+      o += `<text class="tbl__name" x="${x + w / 2}" y="${y + 16}" text-anchor="middle">${t}</text>`;
+    }
     o += '</g>\n';
   }
-  const nx = mode === 'wide' ? 28 : 50, ny = mode === 'wide' ? 736 : 800;
-  o += ['The sample shop database,', 'invented. It lights where', 'a demo\u2019s query goes.'].map((t, i) => `<text class="ledger__note" x="${nx}" y="${ny + i * 18}">${t}</text>`).join('') + '\n';
-  return o + '</svg>';
+  // keys
+  o += '<g class="rels">\n';
+  P.fks.forEach((fk, i) => {
+    const r = G.rels[i];
+    if (!r) return;
+    const d = `M${r.a[0]} ${r.a[1]}C${r.c1[0]} ${r.c1[1]} ${r.c2[0]} ${r.c2[1]} ${r.b[0]} ${r.b[1]}`;
+    const cls = REL_CLASS[i] || 'cust';
+    o += `<g class="rel rel--${cls}" data-fk="${esc(fk.id)}" style="--pass-delay:${[300, 900, 1500][i] || 0}ms">`;
+    o += `<path class="rel__base" d="${d}"/>`;
+    o += `<path class="rel__glow" pathLength="1000" d="${d}" filter="url(#gl-${id})"/>`;
+    o += `<path class="rel__lit" pathLength="1000" d="${d}"/>`;
+    o += `<path class="rel__spark" pathLength="1000" d="${d}"/>`;
+    o += `<circle class="rel__many" cx="${r.a[0]}" cy="${r.a[1]}" r="${hero ? 4.5 : 3}"/><circle class="rel__one" cx="${r.b[0]}" cy="${r.b[1]}" r="${hero ? 5.5 : 3.6}"/>`;
+    o += '</g>\n';
+  });
+  return o + '</g>\n</svg>';
 }
 
-function ledgerHtml(ctx) {
+function artHtml(ctx) {
   const P = ctx.Pure, META = ctx.PureSim.META;
-  return ledger(P, META, 'wide', WIDE, 'wide') + '\n' + ledger(P, META, 'narrow', NARROW, 'narrow');
+  return { hero: art(P, META, HERO, 'hero', 'hero'), thread: (id) => art(P, META, THREAD, 'thread', id) };
 }
 
 /* ---------- regions ---------- */
 export function regions(ctx) {
-  const r = { ledger: ledgerHtml(ctx) };
+  const A = artHtml(ctx);
+  const r = { hero: A.hero };
+  for (const k of ['ask', 'flow', 'sql', 'review']) r['thread-' + k] = A.thread(k);
   const P = ctx.Pure || {};
   for (const k of ['ask', 'flow', 'sql', 'review']) {
     if (P[k] && typeof P[k].staticHtml === 'function') r[k] = P[k].staticHtml();

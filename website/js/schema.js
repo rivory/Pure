@@ -1,8 +1,8 @@
 /* The shape of the sample database, and which tables, columns and keys a SQL text used.
  * The engine (engine.js) has column lists but no foreign keys, so the keys are declared here, once.
  * Everything else comes from the engine: the SQL is tokenized with PureSim.tokenize and each name is
- * checked against PureSim.META. Whenever a demo runs a query it calls Pure.query(sql) and the schema
- * ledger in the background lights what that query used. */
+ * checked against PureSim.META. Whenever a demo runs a query it calls Pure.query(sql, source), and the
+ * hero artwork and the thread beside that demo light the keys the query used. */
 (function () {
   'use strict';
   var P = (window.Pure = window.Pure || {});

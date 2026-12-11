@@ -1,15 +1,14 @@
-/* Hallmark · theme: custom · idea: "the page sits on the sample database's own schema, and the one warm light is a query travelling the foreign keys it really used" · vibe: "black first, schema ledger, one honest light" (custom run, atmospheric genre)
- * paper: #0f0f10 (the app's darkest step) · accent: #1d4ed8 (the app's accent, actions only) · light: #ffd27a (the schema light, nothing else) · display: system sans · body: system sans · hero: a centred headline over the ledger, the ledger lights once on load · nav: wordmark, five anchors, status tag, GitHub · footer: two lines · imagery: the product's own schema, drawn from the engine's tables · signature: a query running in any demo lights the tables, columns and keys it used in the background ledger
- * axes: dark/grotesk-sans/chromatic-amber · posture: restrained · contrast: pass (computed on rendered frames) · fold: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: E, the status block is a plain definition list on purpose, the ledger is the one loud thing */
-/* Hallmark · waive 39b · the buttons and chips inside the demos stand 32 to 36px, the sizes of the app's own style sheet (canvas Style.dc.html), and grow to 44px on a coarse pointer · the demos reproduce the product's controls, not marketing buttons; the page's own buttons are 44px */
+/* Hallmark · theme: custom · idea: "the page is graphite; the only light is a query travelling the foreign keys it really used, in the app's own relation colours" · vibe: "calm graphite, one luminous map, app-like windows" (custom run, atmospheric genre)
+ * paper: #0f0f10 (the app's darkest step) · accent: #1d4ed8 (the app's accent, actions only) · light: the app's three relation colours #338ced #e76624 #00a888 (keys only, never text) · display: system sans · body: system sans · hero: a left-aligned headline beside one large artwork, the five sample tables as rounded outlines joined by three luminous keys, one pass of light on load · nav: wordmark, six anchors, status tag, GitHub · footer: two lines · imagery: the product's own schema, drawn from the engine's tables · signature: a query running in any demo lights its keys in a small thread beside that demo
+ * axes: dark/grotesk-sans/chromatic-relation · posture: restrained · contrast: pass (computed on rendered frames) · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: E, the status block is a plain definition list on purpose, the hero artwork is the one loud thing */
+/* Hallmark · waive 39b · the buttons and chips inside the demo windows stand 32 to 36px, the sizes of the app's own style sheet (canvas Style.dc.html), and grow to 44px on a coarse pointer · the windows reproduce the product's controls, not marketing buttons; the page's own buttons are 44px */
 /* Hallmark · waive 1 · the display and body face is the system sans, declared once as --font-display and --font-body in tokens.css · the page must look like the pureSQL app, whose style sheet uses the system sans and mono, and no remote font may load */
 @import url("./tokens.css");
 @import url("./base.css");
 @import url("./demos.css");
 
 body { background: var(--color-paper); }
-main, .foot, .nav { position: relative; z-index: var(--z-raised); }
 .nav { z-index: var(--z-top); }
 .skip { position: absolute; left: var(--space-md); top: calc(-1 * var(--space-2xl)); z-index: calc(var(--z-top) + 1); padding: var(--space-xs) var(--space-md); border-radius: var(--radius-ctl); background: var(--color-accent); color: var(--color-accent-ink); text-decoration: none; font-weight: 500; }
 .skip:focus-visible { top: var(--space-xs); }
@@ -42,55 +41,97 @@ main, .foot, .nav { position: relative; z-index: var(--z-raised); }
 .nav__links a:hover { color: var(--color-ink); }
 .nav__r { margin-left: auto; display: flex; align-items: center; gap: var(--space-sm); }
 
-/* ---------- hero ---------- */
-.hero { position: relative; padding: clamp(var(--space-xl), 11vh, var(--space-3xl)) 0 var(--section-gap-s); text-align: center; }
-.hero::before { content: ""; position: absolute; inset-block: 0; left: 50%; width: min(52rem, 100%); translate: -50% 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 58% 70% at 50% 50%, color-mix(in srgb, var(--color-paper) 97%, transparent) 0%, color-mix(in srgb, var(--color-paper) 97%, transparent) 80%, transparent 100%); }
-.hero__in { display: flex; flex-direction: column; align-items: center; }
-.hero h1 { font-size: var(--text-display); line-height: 0.96; max-width: 9.5em; font-weight: 500; }
-.hero__sub { margin-top: var(--space-lg); font-size: var(--text-lead); line-height: 1.4; max-width: 30ch; color: var(--color-ink); }
-.hero__say { margin-top: var(--space-lg); font-size: var(--text-sm); color: var(--color-ink); }
-.hero__acts { margin-top: var(--space-lg); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-md) var(--space-lg); }
+/* ---------- hero: the headline beside one large artwork ---------- */
+.hero { position: relative; padding: clamp(var(--space-xl), 8vh, var(--space-2xl)) 0 var(--section-gap-s); }
+.hero__in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: var(--space-xl); align-items: center; }
+.hero h1 { font-size: var(--text-display); line-height: 0.98; max-width: 7.5em; font-weight: 500; }
+.hero__sub { margin-top: var(--space-lg); font-size: var(--text-lead); line-height: 1.4; max-width: 28ch; color: var(--color-ink); }
+.hero__acts { margin-top: var(--space-lg); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md) var(--space-lg); }
+.hero__art { position: relative; aspect-ratio: 720 / 600; margin-right: min(0px, calc((var(--container) - 100vw) / 2)); }
+/* a soft colour behind the artwork, one wash per relation, static */
+.hero__art::before { content: ""; position: absolute; inset: -10% -6%; pointer-events: none; background:
+  radial-gradient(38% 36% at 24% 26%, color-mix(in srgb, var(--ps-cust) 16%, transparent), transparent 72%),
+  radial-gradient(34% 32% at 82% 20%, color-mix(in srgb, var(--ps-sales) 12%, transparent), transparent 72%),
+  radial-gradient(38% 34% at 74% 80%, color-mix(in srgb, var(--ps-cat) 14%, transparent), transparent 72%); }
+.hero__art .art { position: relative; transform: perspective(1500px) rotateY(-13deg) rotateX(5deg); transform-origin: 40% 50%; -webkit-mask-image: radial-gradient(72% 78% at 50% 50%, #000 58%, transparent 100%); mask-image: radial-gradient(72% 78% at 50% 50%, #000 58%, transparent 100%); }
 
-/* ---------- the ledger: the schema of the sample database, fixed behind everything ---------- */
-.backdrop { position: fixed; inset: 0; z-index: 0; height: 100lvh; pointer-events: none; overflow: hidden; background: var(--color-paper); }
-.ledger { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ledger--narrow { display: none; }
-@media (max-width: 68.75rem) { .ledger--wide { display: none; } .ledger--narrow { display: block; } }
-.tbl__card { fill: var(--ledger-card); stroke: var(--ledger-edge); stroke-width: 1; transition: stroke var(--dur-long) var(--ease); }
-.tbl__name { fill: var(--ledger-key); font: 500 14px var(--font-mono); transition: fill var(--dur-long) var(--ease); }
-.tbl__rule { stroke: var(--ledger-edge); stroke-width: 1; fill: none; }
-.col__bg { fill: var(--color-light); fill-opacity: 0; transition: fill-opacity var(--dur-long) var(--ease); }
-.col__name { fill: var(--ledger-name); font: 12px var(--font-mono); transition: fill var(--dur-long) var(--ease); }
-.col__type { fill: var(--ledger-type); font: 11.5px var(--font-mono); }
-.col__badge { fill: none; stroke: var(--ledger-edge); stroke-width: 1; }
-.col__key { fill: var(--ledger-key); font: 600 9.5px var(--font-mono); }
-.edge__base, .edge__mark { fill: none; stroke: var(--ledger-edge); stroke-width: 1.25; transition: stroke var(--dur-long) var(--ease); }
-.edge__lit { fill: none; stroke: var(--color-light); stroke-width: 2; stroke-linecap: round; opacity: 0; }
-.ledger__note { fill: var(--ledger-type); font: 11.5px var(--font-mono); }
+/* ---------- the artwork and the thread: one drawing, two sizes ---------- */
+.art { width: 100%; height: auto; overflow: visible; }
+.rel--cust { --c: var(--ps-cust); }
+.rel--sales { --c: var(--ps-sales); }
+.rel--cat { --c: var(--ps-cat); }
+.tbl__card { stroke-width: 1; }
+.tbl__sheen { fill: none; stroke-width: 1.5; stroke-linecap: round; }
+.tbl__head { fill: rgba(237, 237, 237, 0.035); }
+.tbl__name { fill: var(--color-muted); font: 500 13px var(--font-mono); letter-spacing: 0.01em; }
+.tbl__rule { stroke: rgba(237, 237, 237, 0.05); stroke-width: 1; fill: none; }
+.tbl__dot { fill: rgba(237, 237, 237, 0.16); }
+.tbl--island .tbl__card { stroke-dasharray: 3 6; }
+.art__dots { opacity: 0.9; }
+.rel__base { fill: none; stroke-width: 1.5; stroke-linecap: round; }
+.rel__glow, .rel__lit, .rel__spark { fill: none; stroke-linecap: round; opacity: 0; stroke-dasharray: 0 1000; }
+.rel__glow { stroke: var(--c); stroke-width: 9; }
+.rel__lit { stroke: var(--c); stroke-width: 2.4; }
+.rel__spark { stroke: color-mix(in srgb, var(--c) 40%, #fff); stroke-width: 3.2; }
 
-.tbl.is-lit .tbl__card { stroke: color-mix(in srgb, var(--color-light) 70%, transparent); }
-.tbl.is-lit .tbl__name { fill: var(--color-light); }
-.col.is-lit .col__bg { fill-opacity: 0.18; }
-.col.is-lit .col__name { fill: var(--color-light); }
-.edge.is-lit .edge__base, .edge.is-lit .edge__mark { stroke: color-mix(in srgb, var(--color-light) 55%, transparent); }
-.edge.is-lit .edge__lit { animation: key-travel var(--light-leg) var(--ease) var(--delay, 0ms) both; }
-.edge.is-fading .edge__lit { animation: key-fade var(--dur-long) var(--ease) forwards; }
-@keyframes key-travel {
-  from { stroke-dasharray: 0 1000; opacity: 0.95; }
-  to { stroke-dasharray: 1000 0; opacity: 0.6; }
+/* hero: the keys are drawn in colour, with one pass of light on load (plain CSS, no script) */
+.art--hero .rel__base { stroke: var(--c); opacity: 0.55; stroke-width: 1.75; }
+.art--hero .rel__glow { stroke-dasharray: 1000 0; opacity: 0.3; }
+.art--hero .rel__many { fill: var(--c); }
+.art--hero .rel__one { fill: var(--ps-bg); stroke: var(--c); stroke-width: 1.75; }
+.art--hero .rel__glow { animation: rel-pass-glow 2.6s var(--ease) var(--pass-delay, 0ms) both; }
+.art--hero .rel__lit { animation: rel-pass 2.6s var(--ease) var(--pass-delay, 0ms) both; }
+.art--hero .rel__spark { animation: rel-comet 1.43s var(--ease) var(--pass-delay, 0ms) both; }
+@keyframes rel-pass {
+  0% { stroke-dasharray: 0 1000; opacity: 0; }
+  4% { opacity: 1; }
+  55% { stroke-dasharray: 1000 0; opacity: 1; }
+  100% { stroke-dasharray: 1000 0; opacity: 0; }
 }
-@keyframes key-fade { from { stroke-dasharray: 1000 0; opacity: 0.6; } to { stroke-dasharray: 1000 0; opacity: 0; } }
+@keyframes rel-pass-glow {
+  0% { stroke-dasharray: 0 1000; opacity: 0; }
+  4% { opacity: 0.9; }
+  55% { stroke-dasharray: 1000 0; opacity: 0.9; }
+  100% { stroke-dasharray: 1000 0; opacity: 0.3; }
+}
+@keyframes rel-comet {
+  0% { stroke-dasharray: 40 1000; stroke-dashoffset: 40; opacity: 1; }
+  92% { opacity: 1; }
+  100% { stroke-dasharray: 40 1000; stroke-dashoffset: -960; opacity: 0; }
+}
+
+/* thread: dim until a demo's query uses a key, then the key is drawn in its colour and fades again */
+.art--thread .tbl__card { fill: var(--ps-bg); stroke: rgba(237, 237, 237, 0.1); }
+.art--thread .tbl__name { font-size: 11px; }
+.art--thread .rel__base { stroke: rgba(237, 237, 237, 0.08); stroke-width: 1.25; }
+.art--thread .rel__many { fill: rgba(237, 237, 237, 0.16); }
+.art--thread .rel__one { fill: var(--ps-bg); stroke: rgba(237, 237, 237, 0.16); stroke-width: 1.25; }
+.tbl.is-lit .tbl__card { stroke: rgba(237, 237, 237, 0.55); }
+.tbl.is-lit .tbl__name { fill: var(--color-ink); }
+.rel.is-lit .rel__base { opacity: 0.2; }
+.rel.is-lit .rel__lit, .rel.is-lit .rel__glow { animation: rel-lit var(--light-leg) var(--ease) var(--delay, 0ms) both; }
+.rel.is-lit .rel__spark { animation: rel-comet var(--light-leg) var(--ease) var(--delay, 0ms) both; }
+.rel.is-lit .rel__many { fill: var(--c); }
+.rel.is-lit .rel__one { stroke: var(--c); }
+.rel.is-fading .rel__lit, .rel.is-fading .rel__glow { animation: rel-fade var(--dur-long) var(--ease) forwards; }
+.rel.is-fading .rel__spark { animation: none; opacity: 0; }
+@keyframes rel-lit { from { stroke-dasharray: 0 1000; opacity: 0.95; } to { stroke-dasharray: 1000 0; opacity: 0.9; } }
+@keyframes rel-fade { from { stroke-dasharray: 1000 0; opacity: 0.9; } to { stroke-dasharray: 1000 0; opacity: 0; } }
+.rel.is-lit .rel__glow { --glow: 0.55; }
 @media (prefers-reduced-motion: reduce) {
-  .edge.is-lit .edge__lit { animation: none; stroke-dasharray: none; opacity: 0.6; }
-  .edge.is-fading .edge__lit { animation: none; opacity: 0; }
+  .art--hero .rel__lit, .art--hero .rel__spark { animation: none; opacity: 0; }
+  .art--hero .rel__glow { animation: none; opacity: 0.3; }
+  .rel.is-lit .rel__lit { animation: none; stroke-dasharray: 1000 0; opacity: 0.9; }
+  .rel.is-lit .rel__glow { animation: none; stroke-dasharray: 1000 0; opacity: 0.5; }
+  .rel.is-lit .rel__spark, .rel.is-fading .rel__lit, .rel.is-fading .rel__glow { animation: none; opacity: 0; }
 }
 
 /* ---------- a block: one sheet, one demo ---------- */
 .block { padding: 0 var(--gutter); margin-bottom: var(--section-gap); scroll-margin-top: var(--space-2xl); }
 .block--s { margin-bottom: var(--section-gap-s); }
 .block--l { margin-bottom: var(--section-gap-l); }
-.sheet { max-width: var(--sheet); margin-inline: auto; padding: var(--space-xl); background: var(--color-shade); border: 1px solid var(--color-rule); border-radius: var(--radius-card); transition: border-color var(--dur-long) var(--ease); }
-.sheet.is-running { border-color: var(--color-light); }
+.sheet { max-width: var(--sheet); margin-inline: auto; padding: var(--space-xl); background: var(--color-paper-2); border: 1px solid var(--color-rule); border-radius: var(--radius-card); transition: border-color var(--dur-long) var(--ease); }
+.sheet.is-running { border-color: var(--color-link); }
 .sheet__head h2 { font-size: var(--text-section); line-height: 1.05; max-width: 22ch; }
 .sheet__lead { margin-top: var(--space-sm); color: var(--color-ink-2); max-width: 56ch; }
 .labels { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-md); }
@@ -111,14 +152,19 @@ main, .foot, .nav { position: relative; z-index: var(--z-raised); }
 
 /* ---------- footer ---------- */
 .foot { padding: 0 var(--gutter) var(--space-2xl); }
-.foot__in { max-width: var(--sheet); display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-md) var(--space-lg); background: var(--color-shade); border: 1px solid var(--color-rule); border-radius: var(--radius-card); font-size: var(--text-sm); color: var(--color-ink-2); }
+.foot__in { max-width: var(--sheet); display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-md) var(--space-lg); background: var(--color-paper-2); border: 1px solid var(--color-rule); border-radius: var(--radius-card); font-size: var(--text-sm); color: var(--color-ink-2); }
 .foot__in p { max-width: 70ch; }
 .foot a { color: var(--color-ink); }
 
 /* ---------- small screens ---------- */
+@media (max-width: 52rem) {
+  .hero__in { grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); }
+  /* stacked: the artwork is cropped to a band above the headline */
+  .hero__art { order: -1; aspect-ratio: 720 / 330; overflow: hidden; margin-right: 0; }
+  .hero__art .art { position: absolute; left: 0; top: -32%; }
+}
 @media (max-width: 60rem) { .nav__links a:not([href="#status"]) { display: none; } }
 @media (max-width: 40rem) {
-  .hero::before { left: 0; width: 100%; translate: none; background: color-mix(in srgb, var(--color-paper) 90%, transparent); }
   .nav__in { gap: var(--space-md); }
   .nav__r .tag { display: none; }
   .hero h1 { font-size: clamp(2.5rem, 13vw, 3.5rem); }

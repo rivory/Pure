@@ -1,17 +1,14 @@
-/* The schema ledger in the background. It is a static SVG (drawn by scripts/bake-site.mjs from the engine's
- * tables and the keys in schema.js), readable without JavaScript. This file only reacts to `pure:query`:
- * the tables, columns and keys a query used are lit, and the light draws along each key in turn.
+/* The thread. Two static SVGs are drawn by scripts/bake-site.mjs from the engine's tables and the keys in
+ * schema.js: the hero artwork, and a small map (the "thread") beside each demo. Both read without JavaScript.
+ * This file only reacts to `pure:query`: the keys a demo's query used light up in order, in the app's relation
+ * colours, in the thread of the demo that ran it and in the hero artwork; then they fade back to dim.
  * It uses CSS animation on stroke and opacity, no requestAnimationFrame loop, so an idle page costs nothing. */
 (function () {
   'use strict';
   var P = (window.Pure = window.Pure || {});
-  var root = document.querySelector('.backdrop');
-  if (!root) return;
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var LEG = 620, HOLD = 3400;
+  var LEG = 620, HOLD = 3200;
   var lit = [], edges = [], holdTimer = 0, fadeTimer = 0;
-
-  function sel(attr, value) { return root.querySelectorAll('[' + attr + '="' + value + '"]'); }
 
   function clear() {
     clearTimeout(holdTimer);
@@ -26,17 +23,25 @@
     fadeTimer = setTimeout(clear, 480);
   }
 
+  /* d = { tables, edges, source }. The thread of the demo that ran the query, and the hero artwork. */
   function light(d) {
     clear();
-    void root.getBoundingClientRect(); // restart the animation of a key that was lit a moment ago
-    var tables = d.tables || [], columns = d.columns || [], keys = d.edges || [];
-    tables.forEach(function (t) { sel('data-table', t).forEach(function (el) { el.classList.add('is-lit'); lit.push(el); }); });
-    columns.forEach(function (c) { sel('data-col', c).forEach(function (el) { el.classList.add('is-lit'); lit.push(el); }); });
-    keys.forEach(function (k, i) {
-      sel('data-fk', k).forEach(function (el) {
-        el.style.setProperty('--delay', (reduce.matches ? 0 : i * LEG) + 'ms');
-        el.classList.add('is-lit');
-        lit.push(el); edges.push(el);
+    var roots = [document.querySelector('.hero__art')];
+    if (d.source) roots.push(document.querySelector('.thread[data-thread="' + d.source + '"]'));
+    roots = roots.filter(Boolean);
+    if (!roots.length) return;
+    void roots[0].getBoundingClientRect(); // restart the animation of a key that was lit a moment ago
+    var tables = d.tables || [], keys = d.edges || [];
+    roots.forEach(function (root) {
+      tables.forEach(function (t) {
+        Array.prototype.forEach.call(root.querySelectorAll('[data-table="' + t + '"]'), function (el) { el.classList.add('is-lit'); lit.push(el); });
+      });
+      keys.forEach(function (k, i) {
+        Array.prototype.forEach.call(root.querySelectorAll('[data-fk="' + k + '"]'), function (el) {
+          el.style.setProperty('--delay', (reduce.matches ? 0 : i * LEG) + 'ms');
+          el.classList.add('is-lit');
+          lit.push(el); edges.push(el);
+        });
       });
     });
     if (!lit.length) return;

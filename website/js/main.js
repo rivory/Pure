@@ -1,5 +1,6 @@
-/* Page glue: the polite live region, the running marker on a demo's sheet, and the one introductory pass of
- * the light. Each demo registers itself on window.Pure (init functions) and this file starts them. */
+/* Page glue: the polite live region and the running marker on a demo's window. Each demo registers itself on
+ * window.Pure (init functions) and this file starts them. The hero artwork's single pass of light on load is
+ * plain CSS, so it plays without this file. */
 (function () {
   'use strict';
   var P = (window.Pure = window.Pure || {});
@@ -24,12 +25,5 @@
       var host = document.querySelector('[data-demo="' + name + '"]');
       if (host) d.init(host);
     }
-  });
-
-  /* One pass of the light after load, so the background says what it is for. It runs a real query. */
-  window.addEventListener('load', function () {
-    setTimeout(function () {
-      P.query('SELECT c.name, o.total, s.delivered_at FROM customers c JOIN orders o ON o.customer_id = c.id JOIN shipments s ON s.order_id = o.id', 'intro');
-    }, 500);
   });
 })();
