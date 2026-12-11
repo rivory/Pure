@@ -26,6 +26,42 @@ export const strings = {
     crashDescription: "This part of the app hit an unexpected error.",
   },
 
+  palette: {
+    label: "Command palette",
+    description: "Type to find a command, then press Enter to run it.",
+    placeholder: "Type a command",
+    empty: "Nothing matches.",
+    list: "Commands",
+    hintMove: "move",
+    hintRun: "run",
+    hintClose: "close",
+  },
+
+  commands: {
+    groups: {
+      tabs: "Tabs",
+      connections: "Connections",
+      view: "View",
+    },
+    newTab: { title: "New query tab", keywords: ["add", "editor", "open"] },
+    switchConnection: {
+      title: "Switch connection",
+      keywords: ["database", "server", "change", "pick"],
+    },
+    newConnection: {
+      title: "New connection",
+      keywords: ["add", "database", "server", "postgres"],
+    },
+    toggleTheme: {
+      title: "Toggle theme",
+      keywords: ["dark", "light", "appearance", "mode"],
+    },
+    toggleSidebar: {
+      title: "Toggle sidebar",
+      keywords: ["collapse", "expand", "hide", "show", "navigation"],
+    },
+  },
+
   connections: {
     title: "Connections",
     addDatabase: "Add Database",
