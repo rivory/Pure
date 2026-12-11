@@ -6,6 +6,7 @@ import { ErrorBoundary } from "@/app/error-boundary"
 import { TopBar } from "@/app/top-bar"
 import { useUiStore } from "@/app/ui-store"
 import { useActiveConnection } from "@/features/connections/queries"
+import { SettingsDialog } from "@/features/settings/settings-dialog"
 import { QueryTabs } from "@/features/sql/query-tabs"
 import { TabSelect } from "@/features/sql/tab-select"
 import {
@@ -40,6 +41,8 @@ export function Shell() {
   const selectedConnection = useActiveConnection()
   const sidebarOpen = useUiStore((s) => s.sidebarOpen)
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
+  const settingsOpen = useUiStore((s) => s.settingsOpen)
+  const setSettingsOpen = useUiStore((s) => s.setSettingsOpen)
 
   return (
     <div className="flex h-svh flex-col overflow-hidden">
@@ -88,6 +91,7 @@ export function Shell() {
       </SidebarProvider>
       <CommandPalette />
       <PaletteConnectionDialogs />
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <Toaster />
     </div>
   )
