@@ -73,7 +73,7 @@ function art(P, META, G, mode, id) {
     const SHEEN = { customers: ['cust'], payments: ['sales'], shipments: ['cat'], orders: ['cust', 'sales', 'cat'], products: [] };
     for (const t of names) {
       const cs = SHEEN[t] || [];
-      const stop = (off, c, op) => `<stop offset="${off}" style="stop-color:${c ? `var(--ps-${c})` : '#ededed'}" stop-opacity="${op}"/>`;
+      const stop = (off, c, op) => `<stop offset="${off}" style="stop-color:${c ? `var(--ps-${c})` : 'var(--color-ink)'}" stop-opacity="${op}"/>`;
       const stops = cs.length === 1 ? stop(0, cs[0], 0.95) + stop(1, cs[0], 0)
         : cs.length ? cs.map((c, i) => stop(f1(i / (cs.length - 1)), c, i === cs.length - 1 ? 0.2 : 0.9)).join('')
           : stop(0, null, 0.3) + stop(1, null, 0);

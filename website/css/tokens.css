@@ -9,7 +9,7 @@
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
   --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5625rem;
   --text-display: clamp(2.5rem, 5.4vw, 4.75rem);
-  --text-section: clamp(1.75rem, 1.6vw + 1rem, 2.5rem);
+  --text-section: clamp(1.75rem, 2.4vw + 1rem, 3.25rem);
   --text-lead: clamp(1.0625rem, 0.4vw + 0.95rem, 1.25rem);
 
   /* motion */
@@ -17,8 +17,18 @@
   --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
   --light-leg: 720ms; /* time the light takes along one key */
 
+  /* the artwork's strokes and fills, all the page ink at a set strength (alpha, so they sit on any step) */
+  --art-04: color-mix(in srgb, var(--color-ink) 3.5%, transparent);
+  --art-05: color-mix(in srgb, var(--color-ink) 5%, transparent);
+  --art-08: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  --art-10: color-mix(in srgb, var(--color-ink) 10%, transparent);
+  --art-16: color-mix(in srgb, var(--color-ink) 16%, transparent);
+  --art-55: color-mix(in srgb, var(--color-ink) 55%, transparent);
+  --art-mask: #000; /* a mask reads alpha only; the colour is never drawn */
+  --art-spark: #fff; /* the comet head is mixed 60% toward this, then drawn */
+
   /* layout */
-  --container: 1200px; --demo: 560px; --sheet: 820px; --gutter: 32px; --section-gap-s: 120px; --section-gap: 144px;
+  --container: 1200px; --demo: 560px; --sheet: 1000px; --gutter: 32px; --section-gap-s: 120px; --section-gap: 144px;
   --z-base: 1; --z-raised: 10; --z-sticky: 200; --z-top: 300;
 
   /* the app's dark steps: --ps-side is the page, --ps-bg the app's working area, then card and raise */
@@ -57,6 +67,7 @@
   --ps-ok: #4cc38a;
   --ps-err: #ff8b8e;
   --ps-veil: rgba(0, 0, 0, 0.62);
+  --ps-field: color-mix(in srgb, var(--ps-muted) 72%, var(--ps-bg)); /* the edge of a field: 3:1 against the surface */
   --ps-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
   --ps-cust: #338ced;   /* orders to customers */
   --ps-sales: #e76624;  /* payments to orders */

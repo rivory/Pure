@@ -42,7 +42,7 @@
   function count(d) { return d.reduce(function (n, r) { return n + r.changes.length; }, 0); }
 
   function diffTable(d) {
-    var h = '<div class="grid__wrap grid__wrap--box" tabindex="0" role="region" aria-label="Before and after, scrollable"><table class="grid" aria-label="Before and after"><thead><tr><th scope="col" class="num">id<span class="grid__type">int4</span></th><th scope="col">column<span class="grid__type">text</span></th><th scope="col">before<span class="grid__type">current</span></th><th scope="col">after<span class="grid__type">staged</span></th></tr></thead><tbody>';
+    var h = '<div class="grid__wrap grid__wrap--box" tabindex="0" role="region" aria-label="Before and after, scrollable"><table data-slot class="grid" aria-label="Before and after"><thead><tr><th scope="col" class="num">id<span class="grid__type">int4</span></th><th scope="col">column<span class="grid__type">text</span></th><th scope="col">before<span class="grid__type">current</span></th><th scope="col">after<span class="grid__type">staged</span></th></tr></thead><tbody>';
     d.forEach(function (r) {
       r.changes.forEach(function (c) {
         h += '<tr><td class="num">' + r.id + '</td><td>' + c.col + '</td><td class="was">' + esc(cellText(c.before, c.col)) + '</td><td class="now">' + esc(cellText(c.after, c.col)) + '</td></tr>';
@@ -64,7 +64,7 @@
     staticHtml: function () {
       var rows = baseRows(), d = diff(rows, { 1002: { status: 'cancelled' } });
       var h = '<div class="aw-res"><span class="aw-seg"><span>Rows</span></span><span class="aw-hint">6 rows of orders</span></div>' +
-        '<div class="aw-scroll" tabindex="0" role="region" aria-label="Orders with one staged edit, scrollable"><div class="grid__wrap"><table class="grid" aria-label="Six orders"><thead>' + COLS + '</thead><tbody>';
+        '<div class="aw-scroll" tabindex="0" role="region" aria-label="Orders with one staged edit, scrollable"><div class="grid__wrap"><table data-slot class="grid" aria-label="Six orders"><thead>' + COLS + '</thead><tbody>';
       rows.forEach(function (r, n) {
         var staged = r.id === 1002;
         h += '<tr><td class="gut">' + (n + 1) + '</td><td class="num">' + r.id + '</td><td>' + esc(r.customer) + '</td><td' + (staged ? ' class="is-staged"' : '') + '>' + (staged ? 'cancelled' : r.status) + '</td><td class="num">' + Sim.fmtCell(r.total, 'numeric') + '</td></tr>';
@@ -81,7 +81,7 @@
 
       function drawGrid() {
         var keep = gridBox.scrollTop;
-        var h = '<div class="grid__wrap"><table class="grid grid--edit" aria-label="Orders, editable cells" aria-describedby="rev-help"><thead>' + COLS + '</thead><tbody>';
+        var h = '<div class="grid__wrap"><table data-slot class="grid grid--edit" aria-label="Orders, editable cells" aria-describedby="rev-help"><thead>' + COLS + '</thead><tbody>';
         saved.forEach(function (r, n) {
           h += '<tr data-id="' + r.id + '"><td class="gut">' + (n + 1) + '</td><td class="num">' + r.id + '</td><td>' + esc(r.customer) + '</td>' +
             '<td data-col="status"><select class="acell" aria-label="Status of order ' + r.id + '">' + STATUSES.map(function (s) { return '<option' + (s === r.status ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></td>' +

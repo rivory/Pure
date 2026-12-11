@@ -64,7 +64,7 @@
      opts.box draws a rounded border round it (a table inside a message); without it the grid fills its parent. */
   function grid(res, max, cap, opts) {
     var cols = res.columns, rows = res.rows.slice(0, max || res.rows.length);
-    var h = '<div class="grid__wrap' + (opts && opts.box ? ' grid__wrap--box' : '') + '" tabindex="0" role="region" aria-label="' + esc(cap || 'Results') + ', scrollable"><table class="grid"' + (cap ? ' aria-label="' + esc(cap) + '"' : '') + '><thead><tr><th scope="col" class="gut"><span class="visually-hidden">Row</span></th>';
+    var h = '<div class="grid__wrap' + (opts && opts.box ? ' grid__wrap--box' : '') + '" tabindex="0" role="region" aria-label="' + esc(cap || 'Results') + ', scrollable"><table data-slot class="grid"' + (cap ? ' aria-label="' + esc(cap) + '"' : '') + '><thead><tr><th scope="col" class="gut"><span class="visually-hidden">Row</span></th>';
     cols.forEach(function (c) { h += '<th scope="col"' + (NUM[c.type] ? ' class="num"' : '') + '>' + esc(c.name) + '<span class="grid__type">' + esc(c.type) + '</span></th>'; });
     h += '</tr></thead><tbody>';
     rows.forEach(function (r, n) {

@@ -27,7 +27,7 @@
   function code(sql) { return '<pre class="code"><code>' + P.hl(sql) + '</code></pre>'; }
 
   function proposal(res, applied) {
-    var h = '<div class="grid__wrap grid__wrap--box" tabindex="0" role="region" aria-label="Proposed credits, scrollable"><table class="grid" aria-label="Proposed credits"><thead><tr><th scope="col" class="num">order<span class="grid__type">int4</span></th><th scope="col">customer<span class="grid__type">text</span></th><th scope="col" class="num">credit<span class="grid__type">numeric</span></th><th scope="col">change<span class="grid__type">to payments</span></th></tr></thead><tbody>';
+    var h = '<div class="grid__wrap grid__wrap--box" tabindex="0" role="region" aria-label="Proposed credits, scrollable"><table data-slot class="grid" aria-label="Proposed credits"><thead><tr><th scope="col" class="num">order<span class="grid__type">int4</span></th><th scope="col">customer<span class="grid__type">text</span></th><th scope="col" class="num">credit<span class="grid__type">numeric</span></th><th scope="col">change<span class="grid__type">to payments</span></th></tr></thead><tbody>';
     res.rows.forEach(function (r) {
       h += '<tr><td class="num">' + r[0] + '</td><td>' + esc(r[1]) + '</td><td class="num">' + Sim.fmtCell(r[3], 'numeric') + '</td><td>' + (applied ? 'added' : 'new row') + '</td></tr>';
     });
