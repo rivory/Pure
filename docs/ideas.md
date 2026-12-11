@@ -53,6 +53,10 @@ Things we want to remember but are not building yet.
 - **Name:** "Quiet products review" replaced "Stock reorder list" because the products table has no stock column.
 - **Library:** the saved questions and workflows library (search, filter, rename, duplicate, delete with undo).
 
+### Command palette
+
+- **`>` for commands (parked):** like VS Code, typing `>` in Cmd+K shows commands and settings, and plain text searches content (tables, saved queries). Not now: the palette only has app actions, so there is nothing else to search. Revisit when "Go to table" (stage S2) or saved queries (S6) add content.
+
 ### Creating and importing tables
 
 - **Status:** left out of the SQL mode design on purpose. To work out when we come back to it: creating a table from the structure tab, importing from CSV, and how both go through the same approval and undo as other changes.

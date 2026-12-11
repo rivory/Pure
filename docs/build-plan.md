@@ -17,7 +17,7 @@ Written December 2026. It turns the canvas redesign (see `product-context.md`) i
 - `main.go`: window 1024 by 768 with a 960 by 640 minimum, hidden macOS title bar, the error formatter turned on.
 
 **Frontend (React 19, Vite, Tailwind 4, shadcn and Radix, about 2,700 lines)**
-- One page in `App.tsx`: sidebar, query tabs, a CodeMirror editor, a plain results table, add and edit connection dialogs, a theme context, and a Cmd+K stub that only shows a text field. No router, no shared state layer, French strings in places. The design tokens (dark and light, with a contrast test) live in `style.css` and the shadcn names alias them.
+- One page in `App.tsx`: sidebar, query tabs, a CodeMirror editor, a plain results table, add and edit connection dialogs and a theme context. Cmd+K opens a command palette (`cmdk`; commands are registered in `app/commands`). No router, no shared state layer, French strings in places. The design tokens (dark and light, with a contrast test) live in `style.css` and the shadcn names alias them.
 - `monaco-editor.tsx` is not imported anywhere (checked), so Monaco is dead weight.
 - Leftovers from a template (checked): `sidebar.tsx` has mock "Acme Inc" data, `nav-main`, `nav-project` and `nav-user` are demo components, and there are two sets of connection dialogs that both still have importers (`connection-switcher.tsx` uses `add-db-dialog` and `edit-connection-dialog`, `sidebar.tsx` uses `components/connection/*`). `@radix-ui/themes` is used only by `main.tsx` and `query-tabs.tsx`, next to the shadcn setup. TypeScript is ^4.6, old for React 19 types.
 

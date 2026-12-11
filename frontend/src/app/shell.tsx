@@ -1,4 +1,6 @@
 import type { MouseEvent } from "react"
+import { CommandPalette } from "@/app/commands/palette"
+import { PaletteConnectionDialogs } from "@/app/connection-dialogs"
 import { AppSidebar } from "@/app/sidebar"
 import { ErrorBoundary } from "@/app/error-boundary"
 import { TopBar } from "@/app/top-bar"
@@ -84,6 +86,8 @@ export function Shell() {
           </div>
         </SidebarInset>
       </SidebarProvider>
+      <CommandPalette />
+      <PaletteConnectionDialogs />
       <Toaster />
     </div>
   )

@@ -3,16 +3,23 @@ import { AI_ENABLED } from "@/shared/lib/features"
 
 export type Mode = "sql" | "ask-ai"
 
-// State of the shell that no feature owns: the mode, the search field of the
-// top bar and the sidebar. Each is read by more than one component.
+// Which of the connection dialogs is open from outside, if any.
+export type ConnectionsDialog = "list" | "add" | null
+
+// State of the shell that no feature owns: the mode, the command palette, the
+// connection dialogs the palette can open, and the sidebar. Each is read by
+// more than one component.
 interface UiState {
   // Ask AI cannot be entered while AI_ENABLED is false, whoever asks.
   mode: Mode
   setMode: (mode: Mode) => void
 
-  searchVisible: boolean
-  setSearchVisible: (visible: boolean) => void
-  toggleSearch: () => void
+  paletteOpen: boolean
+  setPaletteOpen: (open: boolean) => void
+  togglePalette: () => void
+
+  connectionsDialog: ConnectionsDialog
+  setConnectionsDialog: (dialog: ConnectionsDialog) => void
 
   sidebarOpen: boolean
   setSidebarOpen: (open: boolean) => void
@@ -25,9 +32,12 @@ export const useUiStore = create<UiState>((set) => ({
     set({ mode })
   },
 
-  searchVisible: false,
-  setSearchVisible: (searchVisible) => set({ searchVisible }),
-  toggleSearch: () => set((s) => ({ searchVisible: !s.searchVisible })),
+  paletteOpen: false,
+  setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+  togglePalette: () => set((s) => ({ paletteOpen: !s.paletteOpen })),
+
+  connectionsDialog: null,
+  setConnectionsDialog: (connectionsDialog) => set({ connectionsDialog }),
 
   sidebarOpen: true,
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),

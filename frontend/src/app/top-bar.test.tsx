@@ -4,17 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { appWindow } from "@/api"
 import { useThemeStore } from "@/features/settings/theme-store"
 import { TopBar } from "./top-bar"
-import { useShortcuts } from "./use-shortcuts"
 import { useUiStore } from "./ui-store"
 
 vi.mock("@/api", () => ({
   appWindow: { titleBarDoubleClick: vi.fn() },
 }))
-
-function Harness() {
-  useShortcuts()
-  return <TopBar />
-}
 
 const searchButton = () =>
   screen.getByRole("button", { name: /Search tables, queries and actions/ })
@@ -57,51 +51,15 @@ describe("TopBar", () => {
     ).toBeInTheDocument()
   })
 
-  it("a click on the search button shows the field, focused", async () => {
+  it("a click on the search button opens the palette, not an inline field", async () => {
     const user = userEvent.setup()
     render(<TopBar />)
 
     await user.click(searchButton())
 
-    expect(screen.getByPlaceholderText("Search...")).toHaveFocus()
-    expect(useUiStore.getState().searchVisible).toBe(true)
-    expect(
-      screen.queryByRole("button", { name: /Search tables/ }),
-    ).not.toBeInTheDocument()
-  })
-
-  it("hides the field when it loses focus", async () => {
-    const user = userEvent.setup()
-    useUiStore.getState().setSearchVisible(true)
-    render(<TopBar />)
-    expect(screen.getByPlaceholderText("Search...")).toHaveFocus()
-
-    await user.tab()
-
-    expect(useUiStore.getState().searchVisible).toBe(false)
-    expect(searchButton()).toBeInTheDocument()
-  })
-
-  it("Escape closes the field and puts the focus back on the button", async () => {
-    const user = userEvent.setup()
-    render(<TopBar />)
-    await user.click(searchButton())
-
-    await user.keyboard("{Escape}")
-
-    expect(useUiStore.getState().searchVisible).toBe(false)
-    expect(searchButton()).toHaveFocus()
-  })
-
-  it("Cmd+K still shows and hides the field", () => {
-    render(<Harness />)
-
-    fireEvent.keyDown(window, { key: "k", metaKey: true })
-    expect(screen.getByPlaceholderText("Search...")).toBeInTheDocument()
-
-    fireEvent.keyDown(window, { key: "k", metaKey: true })
-    expect(screen.queryByPlaceholderText("Search...")).not.toBeInTheDocument()
-    expect(searchButton()).toBeInTheDocument()
+    expect(useUiStore.getState().paletteOpen).toBe(true)
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+    expect(searchButton()).toHaveAttribute("aria-haspopup", "dialog")
   })
 
   it("the theme toggle in the bar switches the page class", async () => {
@@ -149,17 +107,6 @@ describe("TopBar", () => {
       fireEvent.doubleClick(control)
     }
 
-    expect(appWindow.titleBarDoubleClick).not.toHaveBeenCalled()
-  })
-
-  it("the open search field opts out of the drag and swallows the double click", () => {
-    useUiStore.getState().setSearchVisible(true)
-    render(<TopBar />)
-    const field = screen.getByPlaceholderText("Search...")
-
-    fireEvent.doubleClick(field)
-
-    expect(draggable(field)).toBe("no-drag")
     expect(appWindow.titleBarDoubleClick).not.toHaveBeenCalled()
   })
 })

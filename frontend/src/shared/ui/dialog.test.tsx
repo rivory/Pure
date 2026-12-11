@@ -1,7 +1,15 @@
+import { useState } from "react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it } from "vitest"
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "./dialog"
 
 // The toaster is rendered outside the dialog. Pressing on it (for example its
 // close button) must not dismiss the dialog, as Radix does for any outside
@@ -61,5 +69,84 @@ describe("DialogContent and the toaster", () => {
     await waitFor(() =>
       expect(screen.queryByText("Edit connection")).not.toBeInTheDocument(),
     )
+  })
+})
+
+// The focus goes back to the element that had it when the dialog opened, which
+// for a dialog something else opens (the command palette) is not the trigger.
+describe("DialogContent and the focus on close", () => {
+  function Controlled() {
+    const [open, setOpen] = useState(false)
+    return (
+      <div>
+        <button onClick={() => setOpen(true)}>Opener</button>
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent>
+            <DialogTitle>Title</DialogTitle>
+            <DialogDescription>Text</DialogDescription>
+            <input aria-label="Field" />
+          </DialogContent>
+        </Dialog>
+      </div>
+    )
+  }
+
+  it("without a trigger, goes back to the element that had the focus", async () => {
+    const user = userEvent.setup()
+    render(<Controlled />)
+    await user.click(screen.getByText("Opener"))
+    expect(await screen.findByLabelText("Field")).toBeInTheDocument()
+
+    await user.keyboard("{Escape}")
+
+    await waitFor(() => expect(screen.queryByText("Title")).toBeNull())
+    await waitFor(() => expect(screen.getByText("Opener")).toHaveFocus())
+  })
+
+  it("with a trigger, but opened from outside, goes back to the opener and not the trigger", async () => {
+    const user = userEvent.setup()
+    function WithTrigger() {
+      const [open, setOpen] = useState(false)
+      return (
+        <div>
+          <button onClick={() => setOpen(true)}>Opener</button>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger>Open it</DialogTrigger>
+            <DialogContent>
+              <DialogTitle>Title</DialogTitle>
+              <DialogDescription>Text</DialogDescription>
+            </DialogContent>
+          </Dialog>
+        </div>
+      )
+    }
+    render(<WithTrigger />)
+    await user.click(screen.getByText("Opener"))
+    await screen.findByText("Title")
+
+    await user.keyboard("{Escape}")
+
+    await waitFor(() => expect(screen.queryByText("Title")).toBeNull())
+    await waitFor(() => expect(screen.getByText("Opener")).toHaveFocus())
+  })
+
+  it("opened by its trigger, goes back to the trigger", async () => {
+    const user = userEvent.setup()
+    render(
+      <Dialog>
+        <DialogTrigger>Open it</DialogTrigger>
+        <DialogContent>
+          <DialogTitle>Title</DialogTitle>
+          <DialogDescription>Text</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    )
+    await user.click(screen.getByText("Open it"))
+    await screen.findByText("Title")
+
+    await user.keyboard("{Escape}")
+
+    await waitFor(() => expect(screen.queryByText("Title")).toBeNull())
+    await waitFor(() => expect(screen.getByText("Open it")).toHaveFocus())
   })
 })
