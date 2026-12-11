@@ -1,4 +1,4 @@
-/* The jump palette: "/" or Ctrl/Cmd+K opens a modal list of the page's sections written as SQL (FROM pricing).
+/* The jump palette: Ctrl/Cmd+K or the "Jump to" button opens a modal list of the page's sections written as SQL (FROM pricing).
  * Arrow keys move, Enter goes there, Escape closes, focus stays inside while it is open and returns where it was.
  * It is an extra on top of the dock and is only built when JavaScript runs. */
 
@@ -36,7 +36,7 @@ export function startPalette() {
       el('span', {}, kbd('↑'), kbd('↓'), ' move'),
       el('span', {}, kbd('Enter'), ' go'),
       el('span', {}, kbd('Esc'), ' close')));
-  const hint = el('button', { type: 'button', class: 'jump', 'aria-haspopup': 'dialog', 'aria-keyshortcuts': '/ Control+K Meta+K' }, 'Jump to', el('kbd', {}, '/'));
+  const hint = el('button', { type: 'button', class: 'jump', 'aria-haspopup': 'dialog', 'aria-keyshortcuts': 'Control+K Meta+K' }, 'Jump to', el('kbd', {}, /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'));
   document.body.append(hint, dialog);
 
   function select(i) {
@@ -102,10 +102,9 @@ export function startPalette() {
     back = null;
   });
 
+  // No single-key shortcut: one that cannot be turned off fails WCAG 2.1.4.
   document.addEventListener('keydown', (e) => {
-    const typing = e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
     const k = e.key.toLowerCase();
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && k === 'k') { e.preventDefault(); open(); }
-    else if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); open(); }
   });
 }
