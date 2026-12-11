@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pureSQL: plain questions, pure sequel</title>
+<meta name="description" content="pureSQL is a PostgreSQL desktop client in build: a full SQL editor first, then plain-word questions with a plan you approve. Follow progress on GitHub.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f0f10">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script>document.documentElement.className = 'js';</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="dock" id="dock">
+  <nav class="dock__nav" aria-label="Sections">
+    <a class="dock__brand" href="#top" aria-label="pureSQL, top of the page">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"></ellipse><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"></path></svg>
+      <span class="dock__fold"><span class="dock__word">pureSQL</span></span>
+    </a>
+    <ul class="dock__path">
+      <li class="dock__st" style="--k: var(--ps-cust)"><a class="dock__node" href="#try"><span class="dock__dot" aria-hidden="true"></span><span class="dock__fold"><span class="dock__label">Try it</span></span></a></li>
+      <li class="dock__join" aria-hidden="true" data-seg="try" style="--i: 0; --from: var(--ps-cust); --to: var(--ps-cust)"><i></i></li>
+      <li class="dock__st" style="--k: var(--ps-cust)"><a class="dock__node" href="#how"><span class="dock__dot" aria-hidden="true"></span><span class="dock__fold"><span class="dock__label">How it works</span></span></a></li>
+      <li class="dock__join" aria-hidden="true" data-seg="how" style="--i: 1; --from: var(--ps-cust); --to: var(--ps-sales)"><i></i></li>
+      <li class="dock__st" style="--k: var(--ps-sales)"><a class="dock__node" href="#faq"><span class="dock__dot" aria-hidden="true"></span><span class="dock__fold"><span class="dock__label">FAQ</span></span></a></li>
+      <li class="dock__join" aria-hidden="true" data-seg="faq" style="--i: 2; --from: var(--ps-sales); --to: var(--ps-sales)"><i></i></li>
+      <li class="dock__st" style="--k: var(--ps-sales)"><a class="dock__node" href="#roadmap"><span class="dock__dot" aria-hidden="true"></span><span class="dock__fold"><span class="dock__label">Roadmap</span></span></a></li>
+      <li class="dock__join" aria-hidden="true" data-seg="roadmap" style="--i: 3; --from: var(--ps-sales); --to: var(--ps-cat)"><i></i></li>
+      <li class="dock__st" style="--k: var(--ps-cat)"><a class="dock__node" href="#pricing"><span class="dock__dot" aria-hidden="true"></span><span class="dock__fold"><span class="dock__label">Pricing</span></span></a></li>
+    </ul>
+    <span class="dock__chip dock__fold"><span class="dock__chip-in">In build</span></span>
+    <a class="btn btn--primary dock__cta" href="https://github.com/rivory/Pure">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.5 7.5 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      <span>Follow<span class="dock__long"> on GitHub</span></span>
+    </a>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="h-hero">
+    <div class="container hero__in">
+      <div class="hero__copy">
+        <h1 id="h-hero"><span>Plain questions.</span> <span>Pure&nbsp;sequel.</span></h1>
+        <p class="hero__sub" data-status="coming">Ask your PostgreSQL database in plain words, see the plan, keep the last word.</p>
+        <div class="hero__acts">
+          <a class="btn btn--primary btn--lg" href="https://github.com/rivory/Pure">Follow progress on GitHub</a>
+          <span class="hero__micro">Be first when it ships</span>
+        </div>
+      </div>
+      <div class="hero__art" data-sample>
+<!--bake:hero--><!--/bake:hero-->
+      </div>
+    </div>
+  </section>
+
+  <section class="band pain" id="pain" aria-labelledby="pain-h" data-status="market">
+    <div class="container">
+      <header class="head">
+        <h2 id="pain-h">Two bad options.</h2>
+        <p class="head__lead">SQL clients make you write every join by hand. AI tools run things you never saw.</p>
+      </header>
+      <div class="pain__pair">
+        <div class="pain__side" data-slot="sample" data-sample aria-hidden="true">
+          <pre class="pain__code"><code><span class="sql-kw">SELECT</span> c.name, <span class="sql-kw">SUM</span>(p.amount), s.service
+<span class="sql-kw">FROM</span> customers c
+<span class="sql-kw">JOIN</span> orders o <span class="sql-kw">ON</span> o.customer_id = c.id
+<span class="sql-kw">JOIN</span> payments p <span class="sql-kw">ON</span> p.order_id = o.id
+<span class="sql-kw">JOIN</span> shipments s <span class="sql-kw">ON</span> s.order_id = o.id
+<span class="sql-kw">WHERE</span> o.created_at &gt;= <span class="sql-str">'2026-10-01'</span>
+<span class="sql-kw">GROUP</span> <span class="sql-kw">BY</span> c.name, s.service;</code></pre>
+        </div>
+        <div class="pain__side pain__side--chat" data-sample aria-hidden="true">
+          <p class="pain__you">Clean up the old orders.</p>
+          <p class="pain__bot">Done. I updated them.</p>
+          <p class="pain__veil"><span></span><span></span><span></span></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="promise" id="promise" aria-labelledby="promise-h">
+    <div class="container promise__in">
+      <header class="head promise__head">
+        <h2 id="promise-h"><span>The plan first.</span> <span>Your approval always.</span></h2>
+      </header>
+      <ol class="promise__list">
+        <li class="promise__item" data-status="coming" style="--k: var(--ps-cust)">
+          <h3>Ask in plain words</h3>
+          <p>Say the goal as you would to a colleague. pureSQL writes the SQL.</p>
+          <span class="label label--soon">Coming soon</span>
+        </li>
+        <li class="promise__item" data-status="coming" style="--k: var(--ps-sales)">
+          <h3>See the plan before anything runs</h3>
+          <p>Each step has a plain name and its SQL, so you read it first.</p>
+          <span class="label label--soon">Coming soon</span>
+        </li>
+        <li class="promise__item" style="--k: var(--ps-cat)">
+          <h3>Nothing changes without your review</h3>
+          <p>Edits are staged, shown before and after, and applied when you approve.</p>
+          <span class="label label--build">In build</span>
+        </li>
+        <li class="promise__item" data-status="coming" style="--k: var(--ps-cust)">
+          <h3>Local AI keeps your data on your machine</h3>
+          <p>The model runs on your computer, so your rows need not leave it.</p>
+          <span class="label label--soon">Coming soon</span>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="try" id="try" aria-labelledby="try-h">
+    <div class="container">
+      <header class="head">
+        <h2 id="try-h">Try it.</h2>
+        <p class="head__lead">Four previews you can click through, running on sample data in your browser.</p>
+      </header>
+
+      <article class="station" id="ask" data-status="coming" aria-labelledby="ask-h">
+        <div class="station__copy">
+          <h3 id="ask-h">Ask like you&rsquo;d ask a colleague</h3>
+          <p>Say the goal the way you would say it: who your best customers are, and whether their orders shipped. pureSQL breaks it into steps with plain names, shows the SQL behind each one, and waits for your approval before it runs. Every answer carries its query, so you can check it, edit it and carry on by hand.</p>
+          <div class="thread" data-thread="ask" data-sample aria-hidden="true">
+<!--bake:thread-ask--><!--/bake:thread-ask-->
+          </div>
+        </div>
+        <div class="station__demo">
+          <div class="appwin" data-demo="ask" data-slot="sample">
+<!--bake:ask--><!--/bake:ask-->
+          </div>
+          <ul class="labels">
+            <li class="label">Interactive preview, sample data</li>
+            <li class="label label--soon">Coming soon</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="station station--flip" id="workflow" data-status="coming" aria-labelledby="workflow-h">
+        <div class="station__copy">
+          <h3 id="workflow-h">Turn a good question into Monday&rsquo;s routine</h3>
+          <p>Found a question worth asking twice? Add a next step and it becomes a workflow: several steps in a line, each one using the result of the step before. Rename it, reword it, reorder it, run it again. A step that changes data stops for your review on every run.</p>
+          <div class="thread" data-thread="flow" data-sample aria-hidden="true">
+<!--bake:thread-flow--><!--/bake:thread-flow-->
+          </div>
+        </div>
+        <div class="station__demo">
+          <div class="appwin" data-demo="flow" data-slot="sample">
+<!--bake:flow--><!--/bake:flow-->
+          </div>
+          <ul class="labels">
+            <li class="label">Interactive preview, sample data</li>
+            <li class="label label--soon">Coming soon</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="station" id="sql" aria-labelledby="sql-h">
+        <div class="station__copy">
+          <h3 id="sql-h">A complete client you can live in</h3>
+          <p>Write SQL with colour, schema-aware completion and errors marked where they happen. Browse schemas and tables in a tree, open a table&rsquo;s structure, keep your saved queries, and see how tables link on the relations map. Everything here works by hand, so the editor stands on its own.</p>
+          <div class="thread" data-thread="sql" data-sample aria-hidden="true">
+<!--bake:thread-sql--><!--/bake:thread-sql-->
+          </div>
+        </div>
+        <div class="station__demo">
+          <div class="appwin" data-demo="sql" data-slot="sample">
+<!--bake:sql--><!--/bake:sql-->
+          </div>
+          <ul class="labels">
+            <li class="label">Interactive preview, sample data</li>
+          </ul>
+          <div class="tools" data-tools="sql"></div>
+        </div>
+      </article>
+
+      <article class="station station--flip" id="review" aria-labelledby="review-h">
+        <div class="station__copy">
+          <h3 id="review-h">See every row before and after</h3>
+          <p>Edit a cell and it is staged, not written. The review lists each change as before and after, with the rows it touches in each table, then applies everything in one transaction. A commit is final in the first version, so the review is where you catch a mistake.</p>
+          <div class="thread" data-thread="review" data-sample aria-hidden="true">
+<!--bake:thread-review--><!--/bake:thread-review-->
+          </div>
+        </div>
+        <div class="station__demo">
+          <div class="appwin" data-demo="review" data-slot="sample">
+<!--bake:review--><!--/bake:review-->
+          </div>
+          <ul class="labels">
+            <li class="label">Interactive preview, sample data</li>
+          </ul>
+        </div>
+      </article>
+
+      <p class="try__cta">
+        <a class="btn btn--primary btn--lg" href="https://github.com/rivory/Pure">Follow progress on GitHub</a>
+        <span class="hero__micro">Be first when it ships</span>
+      </p>
+    </div>
+  </section>
+
+  <section class="band how" id="how" aria-labelledby="how-h">
+    <div class="container">
+      <header class="head">
+        <h2 id="how-h">Three steps.</h2>
+      </header>
+      <ol class="how__steps" data-status="coming">
+        <li class="how__step" style="--k: var(--ps-cust)">
+          <span class="how__n" aria-hidden="true">1</span>
+          <h3>Ask</h3>
+          <p>Say what you want to know, in plain words.</p>
+        </li>
+        <li class="how__step" style="--k: var(--ps-sales)">
+          <span class="how__n" aria-hidden="true">2</span>
+          <h3>Read the plan</h3>
+          <p>See each step with a plain name and the SQL behind it, before anything runs.</p>
+        </li>
+        <li class="how__step" style="--k: var(--ps-cat)">
+          <span class="how__n" aria-hidden="true">3</span>
+          <h3>Approve and get the answer</h3>
+          <p>You approve. The answer comes back as a sentence and a table, with the query one click away.</p>
+        </li>
+      </ol>
+      <p class="how__tag"><span class="label label--soon">Coming soon</span></p>
+    </div>
+  </section>
+
+  <section class="who" id="who" aria-labelledby="who-h">
+    <div class="container who__in">
+      <header class="head">
+        <h2 id="who-h">For people with a Postgres database and questions.</h2>
+      </header>
+      <ul class="who__list">
+        <li data-status="coming"><h3>Builders and founders</h3><p>Who want answers without hand-writing every query.</p></li>
+        <li><h3>Ops</h3><p>Who fix a row and want to see what changed.</p></li>
+        <li data-status="coming"><h3>The teammate who wants the same check repeated</h3><p>Every Monday, the same way.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="band faq" id="faq" aria-labelledby="faq-h">
+    <div class="container faq__in">
+      <header class="head">
+        <h2 id="faq-h">Questions, answered plainly.</h2>
+      </header>
+      <div class="faq__list">
+        <details class="qa" name="faq">
+          <summary><span>Is my data safe?</span></summary>
+          <div class="qa__a">
+            <p>Your database password is kept in your system&rsquo;s own store: Keychain on macOS, Credential Manager on Windows, the system keyring on Linux. It is never written to a plain file.</p>
+            <p>Local AI runs on your computer, so your questions and your data stay on your machine. If you bring your own key instead, what you ask about goes to the AI provider you choose. The app always shows which AI is answering.</p>
+          </div>
+        </details>
+        <details class="qa" name="faq">
+          <summary><span>Does it work offline?</span></summary>
+          <div class="qa__a">
+            <p>A database on your own machine or network can be reached without the internet. Local AI needs a model on your computer first; after that it answers there. AI with your own key needs a connection to the provider you chose.</p>
+          </div>
+        </details>
+        <details class="qa" name="faq">
+          <summary><span>Can it break my database?</span></summary>
+          <div class="qa__a">
+            <p>Edits are staged, shown before and after for each row, and applied in one transaction only after you approve. A commit is final in the first version, so read the review before you approve. Anything the AI proposes that would change data goes through the same review.</p>
+            <p>SQL you write yourself runs as you wrote it. The app asks first when an UPDATE or DELETE has no WHERE, and a read-only option is planned.</p>
+          </div>
+        </details>
+        <details class="qa" name="faq">
+          <summary><span>Does it run on Windows?</span></summary>
+          <div class="qa__a">
+            <p>The SQL client is built for macOS, Windows and Linux. Local AI comes to Mac and Linux first. On Windows, AI uses your own key, or an Ollama or LM Studio you already run.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="roadmap" id="roadmap" aria-labelledby="roadmap-h">
+    <div class="container">
+      <header class="head">
+        <h2 id="roadmap-h">Building in the open.</h2>
+        <p class="head__lead">The SQL client ships first. AI follows once that base is solid.</p>
+      </header>
+      <ol class="road">
+        <li class="road__lane" style="--k: var(--ps-cust)">
+          <span class="label label--build">In build</span>
+          <h3>The SQL client</h3>
+          <p>Editor, schema tree, results, saved queries, relations map and edits with review.</p>
+        </li>
+        <li class="road__lane" style="--k: var(--ps-sales)">
+          <span class="label label--soon">Coming soon</span>
+          <h3>Ask, approvals, workflows, local AI</h3>
+          <p>Plain-word questions with a plan you approve, answered by a model on your computer.</p>
+        </li>
+        <li class="road__lane" style="--k: var(--ps-cat)">
+          <span class="label label--later">Later</span>
+          <h3>Library and your own key</h3>
+          <p>Saved workflows, AI with your own key, local AI on Windows.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band pricing" id="pricing" aria-labelledby="pricing-h" data-pricing>
+    <div class="container">
+      <header class="head head--center">
+        <h2 id="pricing-h">Simple plans.</h2>
+      </header>
+      <ul class="plans">
+        <li class="plan">
+          <h3>Community</h3>
+          <p class="plan__price"><span class="plan__amt">Free</span></p>
+          <ul class="plan__list">
+            <li>Full SQL client</li>
+            <li>Schema tree</li>
+            <li>Relations map</li>
+            <li>Saved queries</li>
+            <li>Reviewed edits</li>
+          </ul>
+          <div class="plan__soon" data-status="coming">
+            <span class="label label--soon">Coming soon</span>
+            <ul class="plan__list">
+              <li>Ask with plans</li>
+              <li>Local AI, Mac and Linux</li>
+            </ul>
+          </div>
+          <a class="btn plan__cta" href="https://github.com/rivory/Pure">Follow on GitHub</a>
+        </li>
+        <li class="plan plan--pro">
+          <span class="plan__flag">Recommended</span>
+          <h3>Pro</h3>
+          <p class="plan__price"><span class="plan__amt">$15</span> <span class="plan__per">per month</span></p>
+          <ul class="plan__list">
+            <li>Everything in Community</li>
+          </ul>
+          <div class="plan__soon" data-status="coming">
+            <span class="label label--soon">Coming soon</span>
+            <ul class="plan__list">
+              <li>Workflows with run history and a library</li>
+              <li>Bring-your-own-key AI</li>
+            </ul>
+          </div>
+          <a class="btn btn--primary plan__cta" href="https://github.com/rivory/Pure">Follow on GitHub</a>
+        </li>
+        <li class="plan">
+          <h3>Team</h3>
+          <p class="plan__price"><span class="plan__amt">$29</span> <span class="plan__per">per seat per month</span></p>
+          <ul class="plan__list">
+            <li>Everything in Pro</li>
+          </ul>
+          <div class="plan__soon" data-status="coming">
+            <span class="label label--soon">Coming soon</span>
+            <ul class="plan__list">
+              <li>Shared workflow library</li>
+              <li>Team approval rules</li>
+              <li>Audit history</li>
+            </ul>
+          </div>
+          <a class="btn plan__cta" href="https://github.com/rivory/Pure">Follow on GitHub</a>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="start" id="start" aria-labelledby="start-h">
+    <div class="container start__in">
+      <svg class="start__paths" viewBox="0 0 640 240" fill="none" stroke-linecap="round" role="img" aria-label="The three keys of the sample schema joining at the orders table: customers, payments and shipments." data-sample><path d="M12 50C232 50 280 130 520 130" stroke="var(--ps-cust)"/><path d="M12 130H520" stroke="var(--ps-sales)"/><path d="M12 210C232 210 280 130 520 130" stroke="var(--ps-cat)"/><circle cx="12" cy="50" r="8" stroke="var(--ps-cust)"/><circle cx="12" cy="130" r="8" stroke="var(--ps-sales)"/><circle cx="12" cy="210" r="8" stroke="var(--ps-cat)"/><circle class="start__end" cx="532" cy="130" r="12" stroke="var(--color-ink)"/><text x="0" y="26">customers</text><text x="0" y="106">payments</text><text x="0" y="186">shipments</text><text x="506" y="100">orders</text></svg>
+      <div class="start__copy">
+        <h2 id="start-h">Be first when it ships.</h2>
+        <p class="start__acts"><a class="btn btn--primary btn--lg" href="https://github.com/rivory/Pure">Follow progress on GitHub</a></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="container foot__in">
+    <p class="foot__brand">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"></ellipse><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"></path></svg>
+      <span>pureSQL</span>
+    </p>
+    <p class="foot__note">pureSQL is an independent project and is not affiliated with the PostgreSQL project.</p>
+    <p class="foot__links"><a href="https://github.com/rivory/Pure">github.com/rivory/Pure</a> <a href="%BASE_URL%licenses/fonts.txt">Font licences</a></p>
+  </div>
+</footer>
+
+<div class="visually-hidden" id="live" role="status" aria-live="polite"></div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

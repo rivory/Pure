@@ -1,0 +1,119 @@
+/* N1, the join-path dock: a floating glass pill whose five station nodes are joined by one path. The path fills with
+   the three relation colours as the page is read; the node of the section in view glows. Past the first screen the
+   pill closes up to dots, and a node opens to its label when pointed at or focused. Phones get a bottom thumb bar.
+   Without JavaScript it is the same nav and list of plain anchors, always open. */
+.dock { position: fixed; inset: var(--dock-top) 0 auto 0; z-index: var(--z-top); width: max-content; max-width: calc(100% - 2 * var(--space-sm)); margin-inline: auto; }
+.dock__nav { display: flex; align-items: center; gap: var(--space-md); min-height: 56px; padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-lg); border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-hi); }
+.dock a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+
+.dock__brand { display: inline-flex; align-items: center; min-height: 40px; border-radius: 999px; color: var(--color-ink); text-decoration: none; font-weight: 600; font-size: 1.0625rem; letter-spacing: -0.02em; }
+.dock__brand > svg { flex: none; color: var(--color-link); }
+.dock__word { padding-left: var(--space-xs); }
+
+/* a fold opens and closes a label sideways without ever setting a width */
+.dock__fold { display: grid; grid-template-columns: 1fr; }
+.dock__fold > * { min-width: 0; overflow: hidden; white-space: nowrap; transition: transform var(--dur-short) var(--ease-out), opacity var(--dur-short) var(--ease-out); }
+/* the pill closes and opens as one shape: the browser morphs the old into the new (dock.js starts it) */
+:root { view-transition-name: none; }
+.dock__nav { view-transition-name: dock; }
+::view-transition-group(dock) { animation-duration: var(--dur-short); animation-timing-function: var(--ease-out); }
+
+.dock__path { display: flex; align-items: center; margin: 0; padding: 0; }
+.dock__st { display: flex; }
+.dock__node { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 24px; padding: 0 var(--space-xs); border-radius: 999px; color: var(--color-ink-2); font-size: var(--text-sm); font-weight: 500; text-decoration: none; transition: color var(--dur-micro) var(--ease); }
+.dock__node:hover { color: var(--color-ink); }
+.dock__dot { flex: none; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--k); background: var(--glass-solid); transform: translate(var(--mx, 0px), var(--my, 0px)) scale(var(--ms, 1)); transition: transform var(--dur-short) var(--ease-out), background-color var(--dur-micro) var(--ease), box-shadow var(--dur-short) var(--ease); }
+.dock__node:hover .dock__dot, .dock__node:focus-visible .dock__dot { background: var(--k); }
+.dock__node.is-passed .dock__dot { background: var(--k); }
+.dock__node[aria-current] { color: var(--color-ink); }
+.dock__node[aria-current] .dock__dot { background: var(--k); box-shadow: 0 0 0 4px color-mix(in srgb, var(--k) 26%, transparent), 0 0 18px 2px var(--k); }
+.dock__label { padding-left: var(--space-xs); }
+
+/* the path between two nodes, and the light that fills it */
+.dock__join { position: relative; flex: none; width: 24px; height: 2px; border-radius: 2px; background: var(--color-rule-2); }
+.dock__join > i { position: absolute; inset: 0; border-radius: 2px; background: linear-gradient(90deg, var(--from), var(--to)); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--to) 85%, transparent)); clip-path: inset(-8px calc((1 - clamp(0, var(--p, 0) * 4 - var(--i), 1)) * 100%) -8px 0); }
+
+.dock__chip-in { display: block; padding: var(--space-3xs) var(--space-xs); border: 1px solid var(--color-rule-2); border-radius: 999px; color: var(--color-ink-2); font-size: var(--text-xs); line-height: 1.5; }
+.dock__cta { flex: none; min-height: 44px; padding: 0 var(--space-md); border-radius: 999px; font-size: var(--text-sm); }
+
+/* compact: past the first screen, and at any scroll position on a narrower window */
+.dock.is-compact .dock__nav { gap: var(--space-sm); min-height: 52px; padding-left: var(--space-md); }
+.dock.is-compact .dock__brand > .dock__fold, .dock.is-compact .dock__chip { grid-template-columns: 0fr; opacity: 0; }
+.dock.is-compact .dock__node:not([aria-current], :hover, :focus-visible) .dock__fold > * { transform: translateX(-8px); opacity: 0; }
+.dock.is-compact .dock__chip { margin-inline: calc(-1 * var(--space-xs)) 0; visibility: hidden; }
+.dock.is-compact .dock__node:not([aria-current], :hover, :focus-visible) .dock__fold { grid-template-columns: 0fr; opacity: 0; }
+.dock.is-compact .dock__node:not([aria-current], :hover, :focus-visible) .dock__label { padding-left: 0; }
+
+@media (max-width: 62rem) {
+  .dock__chip { display: none; }
+  .dock__node:not([aria-current], :hover, :focus-visible) .dock__fold { grid-template-columns: 0fr; opacity: 0; }
+  .dock__node:not([aria-current], :hover, :focus-visible) .dock__label { padding-left: 0; }
+}
+
+/* ---------- scroll progress ----------
+   Where the browser has view timelines, the join after a station fills while that station's own section passes the
+   top of the window, with no script. Elsewhere dock.js sets --p to the same value (0 to 1 over the four joins). */
+@keyframes join-fill { from { clip-path: inset(-8px 100% -8px 0); } to { clip-path: inset(-8px 0% -8px 0); } }
+@supports (timeline-scope: --a) and (animation-range: exit-crossing) {
+  @media (prefers-reduced-motion: no-preference) {
+    body { timeline-scope: --st-try, --st-how, --st-faq, --st-roadmap; }
+    #try { view-timeline-name: --st-try; }
+    #how { view-timeline-name: --st-how; }
+    #faq { view-timeline-name: --st-faq; }
+    #roadmap { view-timeline-name: --st-roadmap; }
+    .dock__join > i { animation: join-fill linear both; animation-range: exit-crossing 0% exit-crossing 100%; }
+    .dock__join[data-seg="try"] > i { animation-timeline: --st-try; }
+    .dock__join[data-seg="how"] > i { animation-timeline: --st-how; }
+    .dock__join[data-seg="faq"] > i { animation-timeline: --st-faq; }
+    .dock__join[data-seg="roadmap"] > i { animation-timeline: --st-roadmap; }
+  }
+}
+
+/* ---------- phones: a thumb bar with progress only ---------- */
+@media (max-width: 40rem) {
+  .dock { inset: auto 0 calc(var(--space-sm) + env(safe-area-inset-bottom, 0px)) 0; }
+  .dock__nav, .dock.is-compact .dock__nav { gap: var(--space-sm); padding: var(--space-2xs) var(--space-2xs) var(--space-2xs) var(--space-md); }
+  .dock__brand, .dock__chip { display: none; }
+  .dock__node, .dock.is-compact .dock__node { padding: 0 var(--space-2xs); }
+  .dock__node .dock__fold, .dock.is-compact .dock__node .dock__fold { grid-template-columns: 0fr; opacity: 0; }
+  .dock__node .dock__label { padding-left: 0; }
+  .dock__join { width: 18px; }
+  .dock__long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  html:not(.js) .dock__long { position: static; width: auto; height: auto; clip-path: none; }
+  html:not(.js) .dock { position: static; width: auto; max-width: none; padding: var(--space-sm); }
+  html:not(.js) .dock__nav { flex-wrap: wrap; border-radius: var(--radius-card); padding: var(--space-sm); }
+  html:not(.js) .dock__path { flex-wrap: wrap; width: 100%; order: 3; }
+  html:not(.js) .dock__join { display: none; }
+  html:not(.js) .dock__node .dock__fold { grid-template-columns: 1fr; opacity: 1; }
+  html:not(.js) .dock__node .dock__label { padding-left: var(--space-xs); }
+  html:not(.js) .dock__brand { display: inline-flex; }
+  html:not(.js) .hero { padding-top: var(--space-md); }
+}
+
+/* ---------- the jump hint and palette ---------- */
+.jump { position: fixed; right: var(--space-lg); bottom: var(--space-lg); z-index: var(--z-top); display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 44px; padding: 0 var(--space-xs) 0 var(--space-md); border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: var(--glass-shadow); color: var(--color-ink-2); font-size: var(--text-sm); cursor: pointer; transition: color var(--dur-micro) var(--ease), transform var(--dur-micro) var(--ease); }
+.jump:hover { color: var(--color-ink); }
+.jump:active { transform: translateY(1px); }
+.jump:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.jump kbd, .pal kbd { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 var(--space-2xs); border: 1px solid var(--color-rule-2); border-radius: var(--radius-tag); background: var(--color-paper-3); color: var(--color-ink); font: 500 0.8125rem/1 var(--font-mono); }
+@media (max-width: 62rem) { .jump { display: none; } }
+
+.pal { width: min(34rem, calc(100% - 2 * var(--space-md))); max-height: min(34rem, 84svh); margin: 10svh auto auto; padding: 0; overflow: hidden; border: 1px solid var(--glass-edge); border-radius: var(--radius-card); background: var(--glass-solid); color: var(--color-ink); box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-hi); }
+.pal::backdrop { background: var(--veil); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.pal[open] { animation: pal-in var(--dur-short) var(--ease-out); }
+@keyframes pal-in { from { opacity: 0; transform: translateY(-10px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { .pal[open] { animation: none; } }
+.pal__q { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-lg); border-bottom: 1px solid var(--color-rule); font: 500 1rem/1.5 var(--font-mono); }
+.pal__sql { color: var(--sql-kw); white-space: nowrap; }
+.pal__q input { flex: 1; min-width: 0; height: 40px; border: 0; background: transparent; color: var(--color-ink); font: 500 1rem/1.5 var(--font-mono); }
+.pal__q input::placeholder { color: var(--color-muted); opacity: 1; }
+.pal__q input:focus-visible { outline: none; box-shadow: 0 2px 0 var(--color-focus); }
+.pal__list { max-height: 22rem; overflow: auto; margin: 0; padding: var(--space-xs); }
+.pal__list li { display: flex; align-items: center; gap: var(--space-sm); min-height: 48px; padding: 0 var(--space-md); border-radius: var(--radius-ctl); cursor: pointer; font-family: var(--font-mono); font-size: 0.9375rem; }
+.pal__list li[aria-selected="true"] { background: var(--color-raise); box-shadow: inset 2px 0 0 var(--color-link); }
+.pal__from { color: var(--sql-kw); }
+.pal__name { color: var(--color-ink); }
+.pal__desc { margin-left: auto; color: var(--color-ink-2); font-family: var(--font-body); font-size: var(--text-sm); }
+.pal__none { padding: var(--space-md) var(--space-lg); color: var(--color-ink-2); }
+.pal__hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); padding: var(--space-sm) var(--space-lg); border-top: 1px solid var(--color-rule); color: var(--color-ink-2); font-size: var(--text-xs); }
+.pal__hint span { display: inline-flex; align-items: center; gap: var(--space-2xs); }
