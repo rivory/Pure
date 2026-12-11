@@ -33,7 +33,12 @@ describe("App", () => {
   it("renders the shell with no connection", async () => {
     renderWithProviders(<App />)
 
-    expect(screen.getByText("Press Cmd+K to search")).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", {
+        name: /Search tables, queries and actions/,
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "SQL" })).toBeInTheDocument()
     expect(screen.getByText("Queries")).toBeInTheDocument()
     expect(screen.getByRole("tab", { name: "Query 1" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Run Query" })).toBeVisible()

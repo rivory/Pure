@@ -1,5 +1,4 @@
 import { Shell } from "@/app/shell"
-import { TitleBar } from "@/app/title-bar"
 import { useShortcuts } from "@/app/use-shortcuts"
 import {
   useActivateConnection,
@@ -13,10 +12,5 @@ export default function App() {
   useActivateConnection()
   useShortcuts()
 
-  return (
-    <div>
-      <TitleBar />
-      <Shell />
-    </div>
-  )
+  return <Shell />
 }

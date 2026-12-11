@@ -14,35 +14,36 @@ import {
 import { Cable } from "lucide-react"
 import { strings } from "@/shared/strings"
 
+// The sidebar fills the box under the top bar and collapses to icons (Cmd+B,
+// the trigger and the rail). Its content is the navigation landmark.
 export function AppSidebar() {
   const connectionListTrigger = (
     <SidebarMenuButton onSelect={(e) => e.preventDefault()}>
-      <div className="flex size-6 items-center justify-center rounded-md border bg-background">
-        <Cable className="size-4" />
-      </div>
-      <div className="text-muted-foreground">{strings.connections.title}</div>
+      <Cable />
+      <span>{strings.connections.title}</span>
     </SidebarMenuButton>
   )
 
   return (
-    <Sidebar
-      collapsible="icon"
-      variant="floating"
-      className="overflow-hidden mt-[25px] h-auto"
-    >
-      <SidebarHeader>
-        <ConnectionSwitcher />
-      </SidebarHeader>
-      <SidebarContent>
-        <NavDatabase />
-      </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <ConnectionListDialog dialogTrigger={connectionListTrigger} />
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
+    <Sidebar collapsible="icon">
+      <nav
+        aria-label={strings.app.sidebarLabel}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
+        <SidebarHeader>
+          <ConnectionSwitcher />
+        </SidebarHeader>
+        <SidebarContent>
+          <NavDatabase />
+        </SidebarContent>
+        <SidebarFooter>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <ConnectionListDialog dialogTrigger={connectionListTrigger} />
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+      </nav>
       <SidebarRail />
     </Sidebar>
   )

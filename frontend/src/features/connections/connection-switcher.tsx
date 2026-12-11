@@ -77,16 +77,18 @@ export function ConnectionSwitcher() {
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton
               size="lg"
-              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+              className="h-13 px-3 border border-sidebar-border group-data-[collapsible=icon]:justify-center data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                <Database className="size-4" />
-              </div>
-              <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-semibold">{shown.name}</span>
-                <span className="truncate text-xs">{shown.name}</span>
-              </div>
-              <ChevronsUpDown className="ml-auto" />
+              <Database className="hidden size-4 group-data-[collapsible=icon]:block" />
+              <span className="grid min-w-0 flex-1 text-left group-data-[collapsible=icon]:hidden">
+                <span className="truncate font-medium text-ps-text">
+                  {shown.name}
+                </span>
+                <span className="truncate text-xs leading-4 text-ps-muted">
+                  {strings.connections.databaseOn(shown.database, shown.host)}
+                </span>
+              </span>
+              <ChevronsUpDown className="ml-auto group-data-[collapsible=icon]:hidden" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent
