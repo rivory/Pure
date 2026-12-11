@@ -179,6 +179,8 @@ Restructure the React side without changing behaviour, as a strangler: rebuild t
 ### Stage 3a: first run and TLS (M)
 - Welcome (with the Socket animation), connect form with URL paste, Advanced (SSL mode, certificate, keychain choice), connecting and failure states, schema read, and ready. The AI setup step from the design is not built until the AI phase, so first run ends at "ready".
 - Done when: a user with a PostgreSQL goes from a fresh install to a loaded schema, over TLS with verification, and failures say what went wrong.
+- **Split into four PRs (planner, December 2026):** (1) TLS in the backend, (2) the password choice (save or ask each session), (3) one connection form with URL paste and Advanced, (4) the first-run flow. Decided: the root certificate is stored as PEM text in SQLite, client certificates wait, a pasted URL is parsed in the frontend only, "save password" is checked when a keychain exists, and the schema read uses `ListDatabase` only.
+- **Built (PR 1):** `verify-ca` and `verify-full` with a root certificate kept in `connections.ssl_root_cert` (migration 0003), built into the pool's TLS config in Go (`model.TLSConfig`), and `ConnectionsAPI.ChooseCertificate`. No root certificate means the system roots. `require` still does not check the certificate. The form for it comes with PR 3.
 
 ### Stage S1: query engine for the user's SQL (L)
 Replaces the old "safe executor" stage. This is the base of the product. Frontend query calls come back on only after it is merged.
