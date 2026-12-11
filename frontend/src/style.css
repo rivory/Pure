@@ -35,8 +35,11 @@
 
   /* Light theme. */
   --ps-cust: #257de0;
-  --ps-sales: #e0661f;
-  --ps-cat: #009e80;
+  /* The canvas has #e0661f and #009e80 here. They measure 2.92 and 2.87 on
+     --ps-raise, under the 3:1 of the contrast test, so both are 3 to 4 percent
+     darker (same hue). */
+  --ps-sales: #d8631e;
+  --ps-cat: #00977b;
   --ps-bg: #fafafa;
   --ps-side: #f2f2f3;
   --ps-card: #fefeff;
