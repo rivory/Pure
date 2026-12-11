@@ -25,6 +25,7 @@
       <a href="#workflow">Workflow</a>
       <a href="#sql">SQL editor</a>
       <a href="#review">Review</a>
+      <a href="#pricing">Pricing</a>
       <a href="#status">Status</a>
     </nav>
     <div class="nav__r">
@@ -242,6 +243,62 @@
     </div>
   </section>
 
+  <section class="block block--s" id="pricing" aria-labelledby="pricing-h">
+    <div class="container">
+      <div class="pricing" data-pricing>
+        <header class="pricing__head">
+          <h2 id="pricing-h">Pricing, proposed</h2>
+          <p class="pricing__flag"><span class="label label--future">Proposed, not final. Nothing is for sale.</span></p>
+          <p class="block__lead">pureSQL is not released and cannot be bought. These are price points we plan to test; they will change.</p>
+        </header>
+        <!-- Tier contents come from docs/build-plan.md and docs/product-context.md only. Community: stages S1 to S4,
+             S6 (SQL client), R (relations map), S9 (edits with review), A2 and A3 (Ask AI), A1 and A2 (local model, none
+             on Windows at first). Pro: A5 (workflows, run history), A4 (library, external AI providers, your own key
+             stored per A2). Team: nothing is documented; the three ideas are not commitments (product-context.md, a
+             teammate who wants the same checks repeated). Building = phase 1 stage, Designed = AI phase. -->
+        <ul class="tiers">
+          <li class="tier">
+            <h3>Community</h3>
+            <p class="tier__price"><span class="tier__pre">proposed</span> <span class="tier__amt">Free</span></p>
+            <ul class="tier__list">
+              <li>The SQL client: editor, results grid, schema tree, history and saved queries <span class="st st--building">Building</span></li>
+              <li>A map of how your tables relate <span class="st st--building">Building</span></li>
+              <li>Edits reviewed before they are written <span class="st st--building">Building</span></li>
+              <li>Ask: questions answered with a plan you read first <span class="st st--designed">Designed</span></li>
+              <li>AI on your own computer. None on Windows at first <span class="st st--designed">Designed</span></li>
+            </ul>
+          </li>
+          <li class="tier">
+            <h3>Pro</h3>
+            <p class="tier__price"><span class="tier__pre">proposed</span> <span class="tier__amt">$15 per month</span></p>
+            <ul class="tier__list">
+              <li class="tier__incl">Everything in Community, and</li>
+              <li>Workflows, with the history of each run <span class="st st--designed">Designed</span></li>
+              <li>A library of saved questions and workflows <span class="st st--designed">Designed</span></li>
+              <li>AI from outside services, with your own key <span class="st st--designed">Designed</span>
+                <span class="tier__sub">Which services, and what data they get, is not decided.</span></li>
+            </ul>
+          </li>
+          <li class="tier">
+            <h3>Team</h3>
+            <p class="tier__price"><span class="tier__pre">proposed</span> <span class="tier__amt">$29 per seat per month</span></p>
+            <ul class="tier__list">
+              <li class="tier__incl">Everything in Pro</li>
+            </ul>
+            <div class="tier__ideas">
+              <p class="tier__ideas-h"><span class="st st--idea">Ideas, not commitments</span></p>
+              <ul>
+                <li>A workflow library the whole team shares</li>
+                <li>Approval rules for a team</li>
+                <li>A history of who changed what</li>
+              </ul>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
   <section class="block block--s" id="status" aria-labelledby="status-h">
     <div class="container">
       <div class="sheet">
@@ -280,7 +337,8 @@
             <dt>Not decided</dt>
             <dd>
               <ul>
-                <li>Price, licence, release timing</li>
+                <li>Licence and release timing</li>
+                <li>Price: the figures in Pricing are proposals, not decisions</li>
                 <li>Outside AI services, and what data they get</li>
                 <li>Whether a laptop-sized model is good enough</li>
                 <li>Databases other than PostgreSQL</li>

@@ -10,10 +10,13 @@
  *   - a relative href, src, CSS url() or @import that does not resolve to a file;
  *   - a #anchor with no matching id in the page;
  *   - words the page must not claim in its own voice: download, a version number such as v1., "% faster",
- *     "trusted by", customers, a price such as $5, testimonial, benchmark, links to installers.
- *     The word list is checked against the visible text of every .html file EXCEPT elements marked
- *     data-demo or data-sample. Demo output and the schema ledger are labelled invented sample data
- *     (the sample shop has "customers"), so they carry the attribute. Anything else must not say these words;
+ *     "trusted by", customers, a price such as $5 or a price period (per month, /mo, /seat), testimonial,
+ *     benchmark, links to installers. The word list is checked against the visible text of every .html file
+ *     EXCEPT elements marked data-demo or data-sample. Demo output and the artwork are labelled invented sample
+ *     data (the sample shop has "customers"), so they carry the attribute. Anything else must not say these words;
+ *   - prices and price periods are allowed in one place only: the data-pricing element. There must be exactly
+ *     one, it must say "Proposed" and "Nothing is for sale", and it must hold no link and no button. Every
+ *     other banned word stays banned inside it;
  *   - website/index.html not matching scripts/bake-site.mjs (the no-JS output and the ledger are generated).
  * Prettier and ESLint run in frontend/ and never see website/; this script is the only check on it. */
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
@@ -106,8 +109,9 @@ const WORDS = [
   [/\$\s?\d|\d\s?(?:USD|EUR)\b|€\s?\d|£\s?\d/i, 'a price'],
   [/\btestimonial/i, 'a testimonial'],
   [/\bbenchmark/i, 'a benchmark'],
-  [/\bper (?:month|year|seat|user)\b/i, 'a price period']
+  [/\bper (?:month|year|seat|user)\b|\/\s?(?:mo|month|yr|year|seat|user)\b/i, 'a price period']
 ];
+const PRICE_WORDS = new Set(['a price', 'a price period']);
 /* Visible text of an html file, without scripts, styles, comments, and without elements marked data-demo or data-sample. */
 function ownVoice(html) {
   let s = html.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' ')).replace(/<script\b[\s\S]*?<\/script>/gi, (c) => c.replace(/[^\n]/g, ' ')).replace(/<style\b[\s\S]*?<\/style>/gi, (c) => c.replace(/[^\n]/g, ' '));
@@ -123,19 +127,51 @@ function ownVoice(html) {
     if (skip) {
       if (name === skip && !closing && !/\/\s*$/.test(attrs)) depth++;
       else if (name === skip && closing && --depth === 0) skip = null;
-    } else if (!closing && !VOID.has(name) && !/\/\s*$/.test(attrs) && /\bdata-(?:demo|sample)\b/.test(attrs)) { skip = name; depth = 1; }
+    } else if (!closing && !VOID.has(name) && !/\/\s*$/.test(attrs) && /\bdata-(?:demo|sample|pricing)\b/.test(attrs)) { skip = name; depth = 1; }
     if (!skip) for (const a of attrs.matchAll(/\b(?:content|alt|title|aria-label)\s*=\s*"([^"]*)"/g)) out += ' ' + a[1] + ' ';
   }
   if (!skip) out += s.slice(last);
   return out;
 }
+/* The inner html of every element that carries an attribute, found by walking tags (nesting counted). */
+function elementsWith(html, attr) {
+  const s = html.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '));
+  const re = /<(\/?)([a-zA-Z][\w-]*)([^>]*)>/g, VOID = new Set(['br', 'img', 'input', 'link', 'meta', 'hr', 'path', 'rect', 'circle', 'ellipse', 'line']);
+  const out = [];
+  let m, open = null;
+  while ((m = re.exec(s))) {
+    const closing = m[1] === '/', name = m[2].toLowerCase(), self = /\/\s*$/.test(m[3]);
+    if (open) {
+      if (name === open.name && !closing && !self) open.depth++;
+      else if (name === open.name && closing && --open.depth === 0) { out.push({ at: open.at, inner: s.slice(open.from, m.index) }); open = null; }
+    } else if (!closing && !VOID.has(name) && !self && new RegExp('\\b' + attr + '\\b').test(m[3])) open = { name, depth: 1, from: m.index + m[0].length, at: m.index };
+  }
+  return out;
+}
+const textOf = (html) => html.replace(/<script\b[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ');
+let pricingBlocks = 0;
 for (const f of files.filter((x) => extname(x) === '.html')) {
-  const text = ownVoice(readFileSync(f, 'utf8'));
+  const raw = readFileSync(f, 'utf8');
+  const text = ownVoice(raw);
   for (const [re, what] of WORDS) {
     const m = re.exec(text);
-    if (m) fail(f, lineOf(text, m.index), `claims ${what}: "${text.slice(Math.max(0, m.index - 20), m.index + 30).replace(/\s+/g, ' ').trim()}" (allowed only inside data-demo or data-sample elements)`);
+    if (m) fail(f, lineOf(text, m.index), `claims ${what}: "${text.slice(Math.max(0, m.index - 20), m.index + 30).replace(/\s+/g, ' ').trim()}" (allowed only inside data-demo or data-sample elements${PRICE_WORDS.has(what) ? ', and prices only inside the data-pricing element' : ''})`);
+  }
+  for (const el of elementsWith(raw, 'data-pricing')) {
+    pricingBlocks++;
+    const t = textOf(el.inner), line = lineOf(raw, el.at);
+    if (!/Proposed/.test(t)) fail(f, line, 'the data-pricing element must say "Proposed"');
+    if (!/Nothing is for sale/.test(t)) fail(f, line, 'the data-pricing element must say "Nothing is for sale"');
+    if (/<a[\s>]/i.test(el.inner)) fail(f, line, 'the data-pricing element holds a link; the only call to action is GitHub, outside it');
+    if (/<button[\s>]/i.test(el.inner) || /role\s*=\s*"button"/i.test(el.inner)) fail(f, line, 'the data-pricing element holds a button');
+    for (const [re, what] of WORDS) {
+      if (PRICE_WORDS.has(what)) continue;
+      const m = re.exec(t);
+      if (m) fail(f, line, `claims ${what} inside the pricing block: "${t.slice(Math.max(0, m.index - 20), m.index + 30).trim()}"`);
+    }
   }
 }
+if (pricingBlocks !== 1) fail(join(dir, 'index.html'), 0, `expected exactly one data-pricing element, found ${pricingBlocks}`);
 for (const f of files) if (/\.(dmg|exe|msi|pkg|appimage|deb|rpm|zip)$/i.test(f)) fail(f, 0, 'installer or archive in the site');
 for (const f of files.filter((x) => extname(x) === '.html')) {
   const text = readFileSync(f, 'utf8');

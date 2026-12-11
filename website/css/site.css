@@ -155,6 +155,27 @@ body { background: var(--color-paper); }
 .sheet__lead { margin-top: var(--space-sm); color: var(--color-ink-2); max-width: 56ch; }
 @media (max-width: 40rem) { .sheet { padding: var(--space-lg) var(--space-md); } }
 
+/* ---------- pricing, proposed ---------- */
+.pricing__head h2 { font-size: var(--text-section); line-height: 1.08; }
+.pricing__flag { margin-top: var(--space-lg); margin-bottom: var(--space-md); }
+.pricing__head .block__lead { max-width: 40em; }
+.tiers { margin-top: var(--space-xl); display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: var(--space-md); }
+.tier { display: flex; flex-direction: column; gap: var(--space-md); padding: var(--space-lg); background: var(--color-paper-2); border: 1px solid var(--color-rule); border-radius: var(--radius-card); }
+.tier h3 { font-size: var(--text-lg); letter-spacing: -0.01em; }
+.tier__price { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2xs) var(--space-xs); }
+.tier__pre { font-size: var(--text-xs); color: var(--color-ink-2); }
+.tier__amt { font-size: var(--text-xl); line-height: 1.2; font-weight: 500; letter-spacing: -0.02em; }
+.tier__list { display: flex; flex-direction: column; gap: var(--space-sm); padding-top: var(--space-md); border-top: 1px solid var(--color-rule); }
+.tier__list li { color: var(--color-ink); }
+.tier__list .tier__incl { color: var(--color-ink-2); }
+.tier__sub { display: block; margin-top: var(--space-3xs); font-size: var(--text-sm); color: var(--color-ink-2); }
+.st { display: inline-flex; align-items: center; min-height: 22px; margin-left: var(--space-2xs); padding: 0 var(--space-xs); border: 1px solid var(--color-rule-2); border-radius: var(--radius-tag); font-size: var(--text-xs); line-height: 1; white-space: nowrap; color: var(--color-ink-2); vertical-align: 1px; }
+.st--designed, .st--idea { border-style: dashed; border-color: var(--color-ink-2); }
+.tier__ideas { padding-top: var(--space-md); border-top: 1px solid var(--color-rule); color: var(--color-ink-2); }
+.tier__ideas-h .st { margin-left: 0; color: var(--color-ink); }
+.tier__ideas ul { margin-top: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-xs); font-size: var(--text-sm); }
+.tier__ideas li::before { content: "\2013"; margin-right: var(--space-xs); color: var(--color-muted); }
+
 /* ---------- status ---------- */
 .status { margin: var(--space-lg) 0 0; border-top: 1px solid var(--color-rule); }
 .status__row { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: var(--space-md) var(--space-lg); padding: var(--space-md) 0; border-bottom: 1px solid var(--color-rule); }
