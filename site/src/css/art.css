@@ -1,0 +1,72 @@
+/* The artwork and the thread: one drawing of the five sample tables joined by three keys, in two sizes. The bake
+   plugin draws the SVG; this file styles it. Colours come from tokens.css. */
+.art { width: 100%; height: auto; overflow: visible; }
+.rel--cust { --c: var(--ps-cust); }
+.rel--sales { --c: var(--ps-sales); }
+.rel--cat { --c: var(--ps-cat); }
+.tbl__card { stroke-width: 1; }
+.tbl__sheen { fill: none; stroke-width: 1.5; stroke-linecap: round; }
+.tbl__head { fill: var(--art-04); }
+.tbl__name { fill: var(--color-ink-2); font: 500 13px var(--font-mono); letter-spacing: 0.01em; }
+.tbl__rule { stroke: var(--art-10); stroke-width: 1; fill: none; }
+.tbl__dot { fill: var(--art-55); }
+.tbl--island .tbl__card { stroke-dasharray: 3 6; }
+.art__dots { opacity: 0.9; }
+.rel__base { fill: none; stroke-width: 1.5; stroke-linecap: round; }
+.rel__glow, .rel__lit, .rel__spark { fill: none; stroke-linecap: round; opacity: 0; stroke-dasharray: 0 1000; }
+.rel__glow { stroke: var(--c); stroke-width: 9; }
+.rel__lit { stroke: var(--c); stroke-width: 2.4; }
+.rel__spark { stroke: color-mix(in srgb, var(--c) 40%, var(--art-spark)); stroke-width: 3.2; }
+
+/* hero: the keys are drawn in colour, with one pass of light on load (plain CSS, no script) */
+.art--hero .rel__base { stroke: var(--c); opacity: 0.85; stroke-width: 2.25; }
+.art--hero .rel__glow { stroke-dasharray: 1000 0; opacity: 0.3; }
+.art--hero .rel__many { fill: var(--c); }
+.art--hero .rel__one { fill: var(--ps-bg); stroke: var(--c); stroke-width: 1.75; }
+.art--hero .rel__glow { animation: rel-pass-glow 2.6s var(--ease) var(--pass-delay, 0ms) both; }
+.art--hero .rel__lit { animation: rel-pass 2.6s var(--ease) var(--pass-delay, 0ms) both; }
+.art--hero .rel__spark { animation: rel-comet 1.43s var(--ease) var(--pass-delay, 0ms) both; }
+@keyframes rel-pass {
+  0% { stroke-dasharray: 0 1000; opacity: 0; }
+  4% { opacity: 1; }
+  55% { stroke-dasharray: 1000 0; opacity: 1; }
+  100% { stroke-dasharray: 1000 0; opacity: 0; }
+}
+@keyframes rel-pass-glow {
+  0% { stroke-dasharray: 0 1000; opacity: 0; }
+  4% { opacity: 0.9; }
+  55% { stroke-dasharray: 1000 0; opacity: 0.9; }
+  100% { stroke-dasharray: 1000 0; opacity: 0.3; }
+}
+@keyframes rel-comet {
+  0% { stroke-dasharray: 40 1000; stroke-dashoffset: 40; opacity: 1; }
+  92% { opacity: 1; }
+  100% { stroke-dasharray: 40 1000; stroke-dashoffset: -960; opacity: 0; }
+}
+
+/* thread: dim until a demo's query uses a key, then the key is drawn in its colour and fades again */
+.art--thread .tbl__card { fill: var(--ps-bg); stroke: var(--art-10); }
+.art--thread .tbl__name { font-size: 11px; }
+.art--thread .rel__base { stroke: var(--art-08); stroke-width: 1.25; }
+.art--thread .rel__many { fill: var(--art-16); }
+.art--thread .rel__one { fill: var(--ps-bg); stroke: var(--art-16); stroke-width: 1.25; }
+.tbl.is-lit .tbl__card { stroke: var(--art-55); }
+.tbl.is-lit .tbl__name { fill: var(--color-ink); }
+.rel.is-lit .rel__base { opacity: 0.2; }
+.rel.is-lit .rel__lit, .rel.is-lit .rel__glow { animation: rel-lit var(--light-leg) var(--ease) var(--delay, 0ms) both; }
+.rel.is-lit .rel__spark { animation: rel-comet var(--light-leg) var(--ease) var(--delay, 0ms) both; }
+.rel.is-lit .rel__many { fill: var(--c); }
+.rel.is-lit .rel__one { stroke: var(--c); }
+.rel.is-fading .rel__lit, .rel.is-fading .rel__glow { animation: rel-fade var(--dur-long) var(--ease) forwards; }
+.rel.is-fading .rel__spark { animation: none; opacity: 0; }
+@keyframes rel-lit { from { stroke-dasharray: 0 1000; opacity: 0.95; } to { stroke-dasharray: 1000 0; opacity: 0.9; } }
+@keyframes rel-fade { from { stroke-dasharray: 1000 0; opacity: 0.9; } to { stroke-dasharray: 1000 0; opacity: 0; } }
+.rel.is-lit .rel__glow { --glow: 0.55; }
+@media (prefers-reduced-motion: reduce) {
+  .art--hero .rel__lit, .art--hero .rel__spark { animation: none; opacity: 0; }
+  .art--hero .rel__glow { animation: none; opacity: 0.3; }
+  .rel.is-lit .rel__lit { animation: none; stroke-dasharray: 1000 0; opacity: 0.9; }
+  .rel.is-lit .rel__glow { animation: none; stroke-dasharray: 1000 0; opacity: 0.5; }
+  .rel.is-lit .rel__spark, .rel.is-fading .rel__lit, .rel.is-fading .rel__glow { animation: none; opacity: 0; }
+}
+

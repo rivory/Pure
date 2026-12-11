@@ -1,7 +1,8 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body { overflow-x: clip; }
-html { scrollbar-color: var(--color-muted) var(--color-paper); scroll-padding-top: var(--space-2xl); }
-body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.55; -webkit-font-smoothing: antialiased; caret-color: var(--color-link); }
+html { scrollbar-color: var(--color-muted) var(--color-paper); scroll-padding-top: 5rem; scroll-behavior: smooth; }
+@media (max-width: 40rem) { html.js { scroll-padding-top: 0; scroll-padding-bottom: 5rem; } }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.6; font-feature-settings: "cv11", "ss03"; font-optical-sizing: auto; -webkit-font-smoothing: antialiased; caret-color: var(--color-link); }
 ::selection { background: color-mix(in srgb, var(--color-accent) 45%, transparent); color: var(--color-ink); }
 :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.16em; }

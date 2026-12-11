@@ -1,0 +1,17 @@
+/* Controls shared by the page: buttons, labels, the skip link. */
+.skip { position: absolute; left: var(--space-md); top: 0; transform: translateY(-200%); z-index: var(--z-dialog); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-ctl); background: var(--color-accent); color: var(--color-accent-ink); text-decoration: none; font-weight: 500; }
+.skip:focus-visible { transform: translateY(var(--space-sm)); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-height: 44px; padding: 0 var(--space-lg); border: 1px solid var(--color-rule-2); border-radius: var(--radius-ctl); background: var(--color-paper-3); color: var(--color-ink); font: 500 0.9375rem/1.2 var(--font-body); text-align: center; text-decoration: none; cursor: pointer; transition: background-color var(--dur-micro) var(--ease), border-color var(--dur-micro) var(--ease), transform var(--dur-micro) var(--ease); }
+.btn:hover { background: var(--color-raise); border-color: var(--color-muted); }
+.btn:active { transform: translateY(1px); }
+.btn--primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }
+.btn--primary:hover { background: color-mix(in srgb, var(--color-accent), var(--color-ink) 14%); border-color: color-mix(in srgb, var(--color-accent), var(--color-ink) 14%); }
+.btn--lg { min-height: 52px; padding: 0 var(--space-xl); font-size: 1.0625rem; border-radius: var(--radius-card); }
+.btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+
+.labels { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-md); }
+.label { display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--space-sm); border: 1px solid var(--color-rule-2); border-radius: var(--radius-tag); font-size: var(--text-xs); line-height: 1.2; color: var(--color-ink-2); white-space: nowrap; }
+.label--soon { border-color: color-mix(in srgb, var(--ps-sales) 70%, var(--color-paper)); color: var(--color-ink); }
+.label--build { border-color: color-mix(in srgb, var(--ps-cust) 80%, var(--color-paper)); color: var(--color-ink); }
+.label--later { border-color: color-mix(in srgb, var(--ps-cat) 70%, var(--color-paper)); color: var(--color-ink); }

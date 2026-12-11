@@ -61,8 +61,8 @@ function art(P, META, G, mode, id) {
   o += hero ? ' role="img" aria-label="The five sample tables drawn as a map. Four are joined by keys, in three colours. products stands on its own.">' : ' aria-hidden="true">';
   o += '\n<defs>';
   if (hero) {
-    o += `<linearGradient id="cf-${id}" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#2a2a2e" stop-opacity=".85"/><stop offset="1" stop-color="#141415" stop-opacity=".92"/></linearGradient>`;
-    o += `<linearGradient id="ce-${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ededed" stop-opacity=".34"/><stop offset=".5" stop-color="#ededed" stop-opacity=".1"/><stop offset="1" stop-color="#ededed" stop-opacity=".05"/></linearGradient>`;
+    o += `<linearGradient id="cf-${id}" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#38383e" stop-opacity=".92"/><stop offset="1" stop-color="#19191b" stop-opacity=".95"/></linearGradient>`;
+    o += `<linearGradient id="ce-${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ededed" stop-opacity=".55"/><stop offset=".5" stop-color="#ededed" stop-opacity=".2"/><stop offset="1" stop-color="#ededed" stop-opacity=".12"/></linearGradient>`;
     o += `<radialGradient id="rg-${id}" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`;
     o += `<mask id="dm-${id}"><rect width="${G.w}" height="${G.h}" fill="url(#rg-${id})"/></mask>`;
     o += `<pattern id="dp-${id}" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#ededed" fill-opacity=".16"/></pattern>`;

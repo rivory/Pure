@@ -12,3 +12,9 @@ import './js/demo-flow.js';
 import './js/demo-sql.js';
 import './js/demo-review.js';
 import './js/main.js';
+
+import { startDock } from './nav/dock.js';
+import { startPalette } from './nav/palette.js';
+
+startDock();
+startPalette();
