@@ -15,6 +15,9 @@ export type QueryTab = Extract<Tab, { kind: "query" }>
 interface TabsState {
   tabs: Tab[]
   activeTabId: string
+  // The tab just opened, whose editor takes the focus when it mounts.
+  focusTabId: string | null
+  clearFocusRequest: () => void
   // Opens a new, empty query tab and makes it the active one.
   addTab: () => void
   // The last tab stays open. Closing the active one activates the last that remains.
@@ -39,6 +42,8 @@ function newQueryTab(id: string): QueryTab {
 export const useTabsStore = create<TabsState>((set) => ({
   tabs: [newQueryTab("1")],
   activeTabId: "1",
+  focusTabId: null,
+  clearFocusRequest: () => set({ focusTabId: null }),
 
   addTab: () =>
     set(({ tabs }) => {
@@ -49,7 +54,11 @@ export const useTabsStore = create<TabsState>((set) => ({
       })
       const id = String(Math.max(...usedNumbers, 0) + 1)
 
-      return { tabs: [...tabs, newQueryTab(id)], activeTabId: id }
+      return {
+        tabs: [...tabs, newQueryTab(id)],
+        activeTabId: id,
+        focusTabId: id,
+      }
     }),
 
   closeTab: (id) =>

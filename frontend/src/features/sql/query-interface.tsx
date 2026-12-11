@@ -48,6 +48,13 @@ export function QueryInterface({
     const tab = useTabsStore.getState().tabs.find((t) => t.id === tabId)
     return tab?.kind === "query" ? tab : undefined
   })
+  // A tab that was just opened gets the focus; switching tabs does not.
+  const [autoFocus] = useState(
+    () => useTabsStore.getState().focusTabId === tabId,
+  )
+  useEffect(() => {
+    if (autoFocus) useTabsStore.getState().clearFocusRequest()
+  }, [autoFocus])
   const [queryText, setQueryText] = useState(initial?.queryText ?? "")
   const [results, setResults] = useState(initial?.results ?? null)
   const [queryHistory, setQueryHistory] = useState<string[]>([])
@@ -276,6 +283,7 @@ export function QueryInterface({
         <div className="flex-grow">
           <CodeMirror
             value={queryText}
+            autoFocus={autoFocus}
             height="200px"
             extensions={[
               sql(),

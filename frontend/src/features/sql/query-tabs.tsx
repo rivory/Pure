@@ -4,6 +4,7 @@ import { useTabsStore, type Tab } from "@/features/sql/tabs-store"
 import { Plus, X } from "lucide-react"
 import { Button } from "@/shared/ui/button"
 import { assertNever } from "@/shared/lib/assert-never"
+import { strings } from "@/shared/strings"
 import type { model } from "@/api"
 
 // TODO: the table list and table info calls (ListTables, GetTableInfo) are
@@ -25,29 +26,40 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
       <div className="flex items-center border-b">
         <Tabs.List className="flex-1 flex overflow-x-auto whitespace-nowrap scrollbar-none">
           {tabs.map((tab) => (
-            <Tabs.Trigger
+            // The close button sits next to the tab, not inside it: a button
+            // cannot hold another one.
+            <div
               key={tab.id}
-              value={tab.id}
-              className="group relative"
+              role="presentation"
+              className="group flex items-center border-b-2 border-transparent pr-1 has-data-[state=active]:border-ps-link"
             >
-              <span>{tab.title}</span>
+              <Tabs.Trigger
+                value={tab.id}
+                className="px-3 py-2 text-ps-text2 transition-colors hover:text-ps-text data-[state=active]:text-ps-text"
+              >
+                {tab.title}
+              </Tabs.Trigger>
               {tabs.length > 1 && (
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    closeTab(tab.id)
-                  }}
+                  size="icon"
+                  aria-label={strings.sql.closeTab(tab.title)}
+                  className="size-6 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+                  onClick={() => closeTab(tab.id)}
                 >
                   <X className="h-3 w-3" />
                 </Button>
               )}
-            </Tabs.Trigger>
+            </div>
           ))}
         </Tabs.List>
-        <Button variant="ghost" size="sm" className="mx-2" onClick={addTab}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mx-2"
+          aria-label={strings.commands.newTab.title}
+          onClick={addTab}
+        >
           <Plus className="h-4 w-4" />
         </Button>
       </div>

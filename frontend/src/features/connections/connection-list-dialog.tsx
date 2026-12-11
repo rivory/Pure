@@ -49,7 +49,7 @@ export function ConnectionListDialog({
   )
 
   const connectionEditTrigger = (
-    <button className="p-2 hover:bg-primary/90 hover:text-primary-foreground aspect-square  rounded-lg transition-colors duration-200 ease-in-out">
+    <button className="aspect-square rounded-lg p-2 text-ps-text2 transition-colors hover:bg-ps-raise hover:text-ps-text">
       <Pencil className="h-4 w-4" />
     </button>
   )
@@ -83,10 +83,8 @@ export function ConnectionListDialog({
                   key={connectionKey(item)}
                   className={cn(
                     "group flex items-center w-full text-left",
-                    "transition-colors duration-200 ease-in-out",
-                    "hover:bg-accent hover:text-accent-foreground",
-                    activeItem === item.id &&
-                      "bg-accent text-accent-foreground",
+                    "transition-colors hover:bg-ps-raise",
+                    activeItem === item.id && "bg-ps-raise",
                     index !== connections.length - 1 &&
                       "border-b border-border",
                   )}
@@ -94,12 +92,12 @@ export function ConnectionListDialog({
                   onMouseLeave={() => setActiveItem(null)}
                 >
                   <button
-                    className="flex-grow flex items-center justify-between  p-4 cursor-pointer"
+                    className="flex-grow flex items-center justify-between  p-4 cursor-pointer focus-visible:-outline-offset-2"
                     onClick={() => onItemClick(item)}
                   >
                     <div
                       className={cn(
-                        "transition-colors duration-200 ease-in-out",
+                        "transition-colors",
                         "flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground mr-6",
                         activeItem === item.id && "bg-ps-ok text-ps-bg",
                       )}
@@ -108,7 +106,7 @@ export function ConnectionListDialog({
                     </div>
                     <div className="flex-1 text-left">
                       <div className="font-medium">{item.name}</div>
-                      <div className="text-sm text-muted-foreground group-hover:text-accent-foreground">
+                      <div className="text-sm text-ps-text2">
                         {item.host}:{item.port}
                       </div>
                     </div>
@@ -119,7 +117,7 @@ export function ConnectionListDialog({
                       connection={item}
                     />
                     <button
-                      className="p-2 hover:bg-destructive hover:text-destructive-foreground aspect-square  rounded-lg transition-colors duration-200 ease-in-out"
+                      className="aspect-square rounded-lg p-2 text-ps-text2 transition-colors hover:bg-ps-danger hover:text-ps-onerr"
                       onClick={(e) => {
                         e.stopPropagation()
                         onDeleteItem(item)
