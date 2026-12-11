@@ -1,4 +1,11 @@
-import { Cable, PanelLeft, Plus, PlugZap, SunMoon } from "lucide-react"
+import {
+  Cable,
+  PanelLeft,
+  Plus,
+  PlugZap,
+  Settings,
+  SunMoon,
+} from "lucide-react"
 import { useUiStore } from "@/app/ui-store"
 import { useThemeStore } from "@/features/settings/theme-store"
 import { useTabsStore } from "@/features/sql/tabs-store"
@@ -7,7 +14,7 @@ import type { Command } from "./registry"
 import { useRegisterCommands } from "./use-register-commands"
 
 // The commands of the app today. None of them runs a query or calls the AI.
-// Later stages register theirs (a table, a saved query, Settings, Shortcuts) by
+// Later stages register theirs (a table, a saved query, Shortcuts) by
 // calling useRegisterCommands where the thing they open lives.
 export const appCommands: readonly Command[] = [
   {
@@ -42,6 +49,15 @@ export const appCommands: readonly Command[] = [
     keywords: strings.commands.toggleTheme.keywords,
     icon: SunMoon,
     run: () => useThemeStore.getState().toggle(),
+  },
+  {
+    id: "view.settings",
+    group: "view",
+    title: strings.commands.settings.title,
+    keywords: strings.commands.settings.keywords,
+    icon: Settings,
+    shortcut: { key: "," },
+    run: () => useUiStore.getState().setSettingsOpen(true),
   },
   {
     id: "view.sidebar",

@@ -12,7 +12,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/shared/ui/sidebar"
-import { Cable } from "lucide-react"
+import { Cable, Settings } from "lucide-react"
 import { strings } from "@/shared/strings"
 
 // The sidebar fills the box under the top bar and collapses to icons (Cmd+B,
@@ -20,6 +20,7 @@ import { strings } from "@/shared/strings"
 export function AppSidebar() {
   const connectionsDialog = useUiStore((s) => s.connectionsDialog)
   const setConnectionsDialog = useUiStore((s) => s.setConnectionsDialog)
+  const setSettingsOpen = useUiStore((s) => s.setSettingsOpen)
 
   const connectionListTrigger = (
     <SidebarMenuButton onSelect={(e) => e.preventDefault()}>
@@ -50,6 +51,12 @@ export function AppSidebar() {
                   setConnectionsDialog(open ? "list" : null)
                 }
               />
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton onClick={() => setSettingsOpen(true)}>
+                <Settings />
+                <span>{strings.settings.title}</span>
+              </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>

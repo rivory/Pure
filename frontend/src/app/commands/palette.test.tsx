@@ -71,6 +71,7 @@ describe("command palette", () => {
       expect.stringContaining("Switch connection"),
       expect.stringContaining("New connection"),
       expect.stringContaining("Toggle theme"),
+      expect.stringContaining("Settings"),
       expect.stringContaining("Toggle sidebar"),
     ])
     expect(within(dialog).getByText("move")).toBeInTheDocument()
@@ -123,6 +124,7 @@ describe("command palette", () => {
     await user.type(input(), "view")
     expect(optionNames()).toEqual([
       expect.stringContaining("Toggle theme"),
+      expect.stringContaining("Settings"),
       expect.stringContaining("Toggle sidebar"),
     ])
 
@@ -142,7 +144,7 @@ describe("command palette", () => {
 
     await user.clear(input())
     expect(screen.queryByText("Nothing matches.")).not.toBeInTheDocument()
-    expect(options()).toHaveLength(5)
+    expect(options()).toHaveLength(6)
   })
 
   it("the arrow keys move the selection and Enter runs the selected command", async () => {
@@ -309,6 +311,6 @@ describe("command palette", () => {
     await openWithKeys(user)
 
     expect(input()).toHaveValue("")
-    expect(options()).toHaveLength(5)
+    expect(options()).toHaveLength(6)
   })
 })

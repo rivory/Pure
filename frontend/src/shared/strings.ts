@@ -53,10 +53,23 @@ export const strings = {
       title: "Toggle theme",
       keywords: ["dark", "light", "appearance", "mode"],
     },
+    settings: {
+      title: "Settings",
+      keywords: ["preferences", "motion", "animation", "appearance"],
+    },
     toggleSidebar: {
       title: "Toggle sidebar",
       keywords: ["collapse", "expand", "hide", "show", "navigation"],
     },
+  },
+
+  settings: {
+    title: "Settings",
+    description: "Changes apply at once and are saved on this computer.",
+    theme: "Theme",
+    themes: { dark: "Dark", light: "Light" },
+    motion: "Motion",
+    motions: { system: "System", full: "On", reduced: "Reduced" },
   },
 
   connections: {
@@ -125,6 +138,7 @@ export const strings = {
   sql: {
     queryTabTitle: (id: string) => `Query ${id}`,
     selectQuery: "Select a query",
+    closeTab: (title: string) => `Close ${title}`,
     runQuery: "Run Query",
     nullCell: "NULL",
     selectConnectionFirst: "Please select a connection first",

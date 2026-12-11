@@ -215,11 +215,11 @@
 }
 
 .CollapsibleContent[data-state="open"] {
-  animation: slideDown 300ms ease-out;
+  animation: slideDown var(--ps-dur-slow) var(--ps-ease);
 }
 
 .CollapsibleContent[data-state="closed"] {
-  animation: slideUp 300ms ease-out;
+  animation: slideUp var(--ps-dur-slow) var(--ps-ease);
 }
 
 @layer base {
@@ -244,4 +244,19 @@
   body {
     @apply bg-background text-foreground font-sans text-body;
   }
+}
+
+/* The one motion setting. The motion store resolves "system" and puts
+   data-motion on <html>. With "reduced", everything still reaches its end state
+   (Radix waits for the end of an exit animation) but without visible movement.
+   !important so that no utility or library duration wins. */
+[data-motion="reduced"] *,
+[data-motion="reduced"] *::before,
+[data-motion="reduced"] *::after {
+  animation-delay: 0s !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-delay: 0s !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }

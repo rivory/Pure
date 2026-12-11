@@ -7,7 +7,7 @@ export type Mode = "sql" | "ask-ai"
 export type ConnectionsDialog = "list" | "add" | null
 
 // State of the shell that no feature owns: the mode, the command palette, the
-// connection dialogs the palette can open, and the sidebar. Each is read by
+// connection dialogs the palette can open, the settings and the sidebar. Each is read by
 // more than one component.
 interface UiState {
   // Ask AI cannot be entered while AI_ENABLED is false, whoever asks.
@@ -20,6 +20,9 @@ interface UiState {
 
   connectionsDialog: ConnectionsDialog
   setConnectionsDialog: (dialog: ConnectionsDialog) => void
+
+  settingsOpen: boolean
+  setSettingsOpen: (open: boolean) => void
 
   sidebarOpen: boolean
   setSidebarOpen: (open: boolean) => void
@@ -38,6 +41,9 @@ export const useUiStore = create<UiState>((set) => ({
 
   connectionsDialog: null,
   setConnectionsDialog: (connectionsDialog) => set({ connectionsDialog }),
+
+  settingsOpen: false,
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
 
   sidebarOpen: true,
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
