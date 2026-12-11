@@ -1,22 +1,44 @@
 import { useEffect } from "react"
-import { useTabsStore } from "@/features/sql/tabs-store"
+import { findByShortcut, useCommandRegistry } from "@/app/commands/registry"
 import { useUiStore } from "@/app/ui-store"
 
-// The keyboard shortcuts of the whole window. Cmd on macOS and Ctrl elsewhere
-// both work. (The sidebar adds its own Cmd/Ctrl+B.)
-//   Cmd/Ctrl+T  new query tab
-//   Cmd/Ctrl+K  show or hide the search field
+// A modal dialog other than the palette is open: the window behind it is not
+// to be driven by the keyboard.
+const OTHER_DIALOG_OPEN =
+  "[role=dialog][data-state=open]:not([data-command-palette]), [role=alertdialog][data-state=open]"
+const ANY_DIALOG_OPEN =
+  "[role=dialog][data-state=open], [role=alertdialog][data-state=open]"
+
+// The keyboard shortcuts of the whole window, from one listener. Cmd on macOS
+// and Ctrl elsewhere both work. (The sidebar adds its own Cmd/Ctrl+B.)
+//   Cmd/Ctrl+K  show or hide the command palette
+//   any other   the shortcut of a registered command, for example Cmd/Ctrl+T
+//               for a new query tab
+//
+// The listener is on the window and runs after the target has had the key, so
+// it works while the focus is in the SQL editor. CodeMirror only calls
+// preventDefault for the keys it binds, and never stops the event. On macOS it
+// binds Ctrl+K (delete to the end of the line) and Ctrl+T (transpose); a key
+// the editor has handled is left alone here.
 export function useShortcuts() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat) return
       if (!e.metaKey && !e.ctrlKey) return
 
-      if (e.key === "t") {
-        e.preventDefault() // Prevent the browser default behaviour
-        useTabsStore.getState().addTab()
-      } else if (e.key === "k") {
+      if (e.key.toLowerCase() === "k" && !e.shiftKey && !e.altKey) {
+        // Not over another dialog; over the palette itself it closes it.
+        if (document.querySelector(OTHER_DIALOG_OPEN)) return
         e.preventDefault()
-        useUiStore.getState().toggleSearch()
+        useUiStore.getState().togglePalette()
+        return
+      }
+
+      if (document.querySelector(ANY_DIALOG_OPEN)) return
+      const command = findByShortcut(useCommandRegistry.getState().commands, e)
+      if (command) {
+        e.preventDefault() // Prevent the browser default behaviour
+        command.run()
       }
     }
 

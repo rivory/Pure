@@ -1,3 +1,4 @@
+import { useUiStore } from "@/app/ui-store"
 import { NavDatabase } from "@/features/schema/database-nav"
 import { ConnectionSwitcher } from "@/features/connections/connection-switcher"
 import { ConnectionListDialog } from "@/features/connections/connection-list-dialog"
@@ -17,6 +18,9 @@ import { strings } from "@/shared/strings"
 // The sidebar fills the box under the top bar and collapses to icons (Cmd+B,
 // the trigger and the rail). Its content is the navigation landmark.
 export function AppSidebar() {
+  const connectionsDialog = useUiStore((s) => s.connectionsDialog)
+  const setConnectionsDialog = useUiStore((s) => s.setConnectionsDialog)
+
   const connectionListTrigger = (
     <SidebarMenuButton onSelect={(e) => e.preventDefault()}>
       <Cable />
@@ -39,7 +43,13 @@ export function AppSidebar() {
         <SidebarFooter>
           <SidebarMenu>
             <SidebarMenuItem>
-              <ConnectionListDialog dialogTrigger={connectionListTrigger} />
+              <ConnectionListDialog
+                dialogTrigger={connectionListTrigger}
+                open={connectionsDialog === "list"}
+                onOpenChange={(open) =>
+                  setConnectionsDialog(open ? "list" : null)
+                }
+              />
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>

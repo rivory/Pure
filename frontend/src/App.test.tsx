@@ -1,9 +1,10 @@
-import { screen, waitFor } from "@testing-library/react"
+import { fireEvent, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { connections, schema } from "@/api"
 import { useConnectionStore } from "@/features/connections/store"
 import { useTabsStore } from "@/features/sql/tabs-store"
+import { useCommandRegistry } from "@/app/commands/registry"
 import { useUiStore } from "@/app/ui-store"
 import { renderWithProviders } from "@/test/render"
 import App from "./App"
@@ -24,6 +25,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(connections.list).mockResolvedValue([])
   vi.mocked(schema.listDatabases).mockResolvedValue([])
+  useCommandRegistry.setState({ commands: {} })
   useConnectionStore.setState(useConnectionStore.getInitialState(), true)
   useTabsStore.setState(useTabsStore.getInitialState(), true)
   useUiStore.setState(useUiStore.getInitialState(), true)
@@ -56,5 +58,59 @@ describe("App", () => {
 
     expect(await screen.findByRole("tab", { name: "Query 2" })).toBeVisible()
     expect(useTabsStore.getState().activeTabId).toBe("2")
+  })
+
+  // The real CodeMirror editor, with the keymap of the basic setup, has the
+  // focus. CodeMirror calls preventDefault for the keys it binds and never stops
+  // the event, so the window listener still hears Cmd+K and Cmd+T. (On macOS it
+  // binds Ctrl+K and Ctrl+T, not Cmd+K and Cmd+T; a key it handled is skipped,
+  // see use-shortcuts.test.tsx.)
+  describe("with the focus in the SQL editor", () => {
+    async function focusEditor() {
+      renderWithProviders(<App />)
+      await waitFor(() => expect(connections.list).toHaveBeenCalled())
+      const editor = document.querySelector<HTMLElement>(".cm-content")!
+      expect(editor).not.toBeNull()
+      editor.focus()
+      expect(editor).toHaveFocus()
+      return editor
+    }
+
+    it("Cmd+K opens the palette", async () => {
+      const editor = await focusEditor()
+
+      fireEvent.keyDown(editor, { key: "k", metaKey: true, cancelable: true })
+
+      expect(useUiStore.getState().paletteOpen).toBe(true)
+      expect(
+        await screen.findByRole("dialog", { name: "Command palette" }),
+      ).toBeInTheDocument()
+    })
+
+    it("Ctrl+K opens the palette", async () => {
+      const editor = await focusEditor()
+
+      fireEvent.keyDown(editor, { key: "k", ctrlKey: true, cancelable: true })
+
+      expect(useUiStore.getState().paletteOpen).toBe(true)
+    })
+
+    it("Cmd+T adds a tab", async () => {
+      const editor = await focusEditor()
+
+      fireEvent.keyDown(editor, { key: "t", metaKey: true, cancelable: true })
+
+      expect(useTabsStore.getState().tabs).toHaveLength(2)
+    })
+
+    it("typing in the editor is not taken for a shortcut", async () => {
+      const editor = await focusEditor()
+
+      fireEvent.keyDown(editor, { key: "k" })
+      fireEvent.keyDown(editor, { key: "t" })
+
+      expect(useUiStore.getState().paletteOpen).toBe(false)
+      expect(useTabsStore.getState().tabs).toHaveLength(1)
+    })
   })
 })

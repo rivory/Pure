@@ -26,6 +26,9 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 }
 
+// cmdk scrolls the selected row into view, which jsdom does not implement.
+Element.prototype.scrollIntoView = () => undefined
+
 afterEach(() => {
   cleanup()
 })

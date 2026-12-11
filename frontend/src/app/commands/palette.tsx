@@ -1,0 +1,155 @@
+import { useMemo, useRef } from "react"
+import { useUiStore } from "@/app/ui-store"
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+} from "@/shared/ui/command"
+import { Kbd } from "@/shared/ui/kbd"
+import { strings } from "@/shared/strings"
+import {
+  listSections,
+  useCommandRegistry,
+  type Command as Cmd,
+} from "./registry"
+import { formatShortcut } from "./shortcut"
+
+// The button of the top bar that opens the palette has data-palette-trigger.
+// When the palette closes and the element that had the focus before is gone or
+// was none (a click does not focus a button in every webview), the focus goes
+// to that button.
+const PALETTE_TRIGGER = "[data-palette-trigger]"
+
+// The command palette: a modal over the window, opened by Cmd/Ctrl+K and by the
+// search button of the top bar.
+//
+// Running a command closes the palette first and runs the command after Radix
+// has taken the focus trap down and the focus is back where it was. A command
+// that opens a dialog then gets the focus into that dialog, and nothing moves
+// it back to the old place afterwards.
+export function CommandPalette() {
+  const open = useUiStore((s) => s.paletteOpen)
+  const setOpen = useUiStore((s) => s.setPaletteOpen)
+  const opener = useRef<HTMLElement | null>(null)
+  const pending = useRef<Cmd | null>(null)
+
+  function restoreFocus() {
+    const target =
+      opener.current?.isConnected && opener.current !== document.body
+        ? opener.current
+        : document.querySelector<HTMLElement>(PALETTE_TRIGGER)
+    opener.current = null
+    target?.focus()
+  }
+
+  function runPending() {
+    const command = pending.current
+    pending.current = null
+    if (!command) return
+    try {
+      command.run()
+    } catch (error) {
+      console.error(`Command ${command.id} failed`, error)
+    }
+  }
+
+  return (
+    <CommandDialog
+      open={open}
+      onOpenChange={setOpen}
+      title={strings.palette.label}
+      description={strings.palette.description}
+      data-command-palette=""
+      onOpenAutoFocus={() => {
+        // Radix has not moved the focus yet: this is the element that opened it.
+        opener.current =
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault()
+        restoreFocus()
+        runPending()
+      }}
+    >
+      <PaletteBody
+        onRun={(command) => {
+          pending.current = command
+          setOpen(false)
+        }}
+      />
+    </CommandDialog>
+  )
+}
+
+// The input, the list and the hints. It is mounted when the palette opens, so
+// the search starts empty and `enabled` is read afresh every time.
+function PaletteBody({ onRun }: { onRun: (command: Cmd) => void }) {
+  const commands = useCommandRegistry((s) => s.commands)
+  const sections = useMemo(() => listSections(commands), [commands])
+
+  return (
+    <Command label={strings.palette.label}>
+      <CommandInput placeholder={strings.palette.placeholder} />
+      <CommandList aria-label={strings.palette.list}>
+        <CommandEmpty>{strings.palette.empty}</CommandEmpty>
+        {sections.map((section) => (
+          <CommandGroup key={section.id} heading={section.label}>
+            {section.commands.map((command) => {
+              const Icon = command.icon
+              const shortcut = command.shortcut ?? command.shortcutHint
+              return (
+                <CommandItem
+                  key={command.id}
+                  // The id is the value, so two commands with the same title
+                  // are not taken for one. What the user types is matched
+                  // against the title, the group and the keywords.
+                  value={command.id}
+                  keywords={[
+                    command.title,
+                    section.label,
+                    ...(command.keywords ?? []),
+                  ]}
+                  onSelect={() => onRun(command)}
+                >
+                  {Icon && <Icon aria-hidden="true" />}
+                  <span className="min-w-0 flex-1 truncate">
+                    {command.title}
+                  </span>
+                  {command.hint && (
+                    <span className="shrink-0 text-ps-muted">
+                      {command.hint}
+                    </span>
+                  )}
+                  {shortcut && (
+                    <CommandShortcut className={command.hint ? "ml-0" : ""}>
+                      {formatShortcut(shortcut)}
+                    </CommandShortcut>
+                  )}
+                </CommandItem>
+              )
+            })}
+          </CommandGroup>
+        ))}
+      </CommandList>
+      <div className="flex flex-none flex-wrap gap-4 border-t border-ps-line px-5 py-2 text-xs leading-4 text-ps-muted">
+        <span className="flex items-center gap-1">
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd> {strings.palette.hintMove}
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd>↵</Kbd> {strings.palette.hintRun}
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd>esc</Kbd> {strings.palette.hintClose}
+        </span>
+      </div>
+    </Command>
+  )
+}

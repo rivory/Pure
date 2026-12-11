@@ -1,3 +1,4 @@
+import { useAppCommands } from "@/app/commands/app-commands"
 import { Shell } from "@/app/shell"
 import { useShortcuts } from "@/app/use-shortcuts"
 import {
@@ -10,6 +11,7 @@ export default function App() {
   // connections feature (queries and store).
   useAutoSelectFirst()
   useActivateConnection()
+  useAppCommands()
   useShortcuts()
 
   return <Shell />
