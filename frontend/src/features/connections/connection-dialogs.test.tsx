@@ -200,3 +200,58 @@ describe("ConnectionListDialog", () => {
     )
   })
 })
+
+describe("the dialogs controlled from outside", () => {
+  it("ConnectionListDialog shows what `open` says and reports every change", async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.connections, [local, staging])
+    const { rerender } = renderWithProviders(
+      <ConnectionListDialog
+        dialogTrigger={<button>Connections</button>}
+        open={false}
+        onOpenChange={onOpenChange}
+      />,
+      { queryClient },
+    )
+
+    // The trigger asks to open, but the parent decides.
+    await user.click(screen.getByRole("button", { name: "Connections" }))
+    expect(onOpenChange).toHaveBeenCalledWith(true)
+    expect(screen.queryByText("Staging")).toBeNull()
+
+    rerender(
+      <ConnectionListDialog
+        dialogTrigger={<button>Connections</button>}
+        open
+        onOpenChange={onOpenChange}
+      />,
+    )
+    expect(await screen.findByText("Staging")).toBeInTheDocument()
+
+    await user.keyboard("{Escape}")
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it("ConnectionAddDialog opens without a trigger when `open` is true", async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    renderWithProviders(
+      <ConnectionAddDialog open onOpenChange={onOpenChange} />,
+    )
+
+    expect(
+      await screen.findByRole("dialog", { name: "New connection" }),
+    ).toBeInTheDocument()
+
+    await user.keyboard("{Escape}")
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it("ConnectionAddDialog stays closed when `open` is false", () => {
+    renderWithProviders(<ConnectionAddDialog open={false} />)
+
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+})

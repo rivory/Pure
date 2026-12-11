@@ -1,4 +1,5 @@
 import { useState, type JSX } from "react"
+import { useControllableOpen } from "@/shared/hooks/use-controllable-open"
 import { toastFailure } from "@/shared/toast"
 import { strings } from "@/shared/strings"
 import { z } from "zod"
@@ -31,12 +32,18 @@ const validateSchema = z.object({
   sslMode: sslModeSchema,
 })
 
+// The form for a new connection. It keeps its own open state unless `open` is
+// given (the palette opens one from the UI store, and that one has no trigger).
 export function ConnectionAddDialog({
   dialogTrigger,
+  open: openProp,
+  onOpenChange,
 }: {
-  dialogTrigger: JSX.Element
+  dialogTrigger?: JSX.Element
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useControllableOpen(openProp, onOpenChange)
   const [sslMode, setSslMode] = useState<SSLMode>("")
   const addConnection = useAddConnection()
 
@@ -85,7 +92,7 @@ export function ConnectionAddDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>
+      {dialogTrigger && <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>}
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
           <DialogTitle>{strings.connections.add.title}</DialogTitle>

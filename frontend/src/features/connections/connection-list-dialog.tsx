@@ -1,4 +1,5 @@
 import { useState, type JSX } from "react"
+import { useControllableOpen } from "@/shared/hooks/use-controllable-open"
 import type { model } from "@/api"
 import { strings } from "@/shared/strings"
 import { cn } from "@/shared/lib/utils"
@@ -22,12 +23,18 @@ import {
 import { Button } from "@/shared/ui/button"
 import { ScrollArea } from "@/shared/ui/scroll-area"
 
+// The list of connections. It keeps its own open state unless `open` is given
+// (the palette opens it from the UI store).
 export function ConnectionListDialog({
   dialogTrigger,
+  open: openProp,
+  onOpenChange,
 }: {
   dialogTrigger: JSX.Element
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useControllableOpen(openProp, onOpenChange)
   const [activeItem, setActiveItem] = useState<number | null>(null)
   const { data } = useConnections()
   const connections = data ?? noConnections
