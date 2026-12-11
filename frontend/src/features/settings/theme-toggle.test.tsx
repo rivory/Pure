@@ -14,10 +14,15 @@ describe("ThemeToggle", () => {
     useThemeStore.getState().setTheme("dark")
     render(<ThemeToggle />)
 
-    await user.click(screen.getByRole("button"))
+    await user.click(
+      screen.getByRole("button", { name: "Switch to the light theme" }),
+    )
 
     expect(useThemeStore.getState().theme).toBe("light")
     expect(document.documentElement).toHaveClass("light")
     expect(document.documentElement).not.toHaveClass("dark")
+    expect(
+      screen.getByRole("button", { name: "Switch to the dark theme" }),
+    ).toBeInTheDocument()
   })
 })

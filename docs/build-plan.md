@@ -171,7 +171,7 @@ Restructure the React side without changing behaviour, as a strangler: rebuild t
 
 ### Stage 2: design system and app shell (M)
 - Tokens from the style sheet (colours with their contrast ratios, type, spacing, radii) as CSS variables, dark and light, mapped into the Tailwind and shadcn setup.
-- The shell: top bar with the SQL and Ask AI switch. The Ask AI switch is shown greyed out until the AI phase (decided: the first users are testers), with a short note on hover and focus ("Ask AI comes in a later version"), `aria-disabled` so it stays reachable by keyboard, and one constant that turns it on. The rest of the shell: a real Cmd+K palette shared by both modes (using `cmdk`), fixed sidebars, dialog patterns, focus handling (trap, return focus) and visible focus rings. Toasts and the strings file already exist from stage F2.
+- The shell: top bar with the SQL and Ask AI switch. The Ask AI switch is shown greyed out until the AI phase (decided: the first users are testers), with a short note on hover and focus ("Ask AI comes in a later version"), `aria-disabled` so it stays reachable by keyboard, and one constant that turns it on. The rest of the shell: a real Cmd+K palette shared by both modes (using `cmdk`), a collapsible sidebar (decided: it stays collapsible, with Cmd+B and the rail), dialog patterns, focus handling (trap, return focus) and visible focus rings. Toasts and the strings file already exist from stage F2.
 - The motion setting in Settings, following the system "reduce motion" setting.
 - Done when: existing screens use the tokens, both themes pass contrast, and everything is reachable by keyboard.
 
