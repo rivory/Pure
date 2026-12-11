@@ -1,8 +1,10 @@
-/* Demo 3, the SQL editor. A real <textarea> sits over a <pre> that carries the colour (the overlay technique),
- * so the caret, selection, input methods and undo are the browser's own. Colour comes from PureSim.tokenize,
- * completion from PureSim.META and the aliases in the text, and every result is the engine's own output.
- * It shows what phase 1 plans for the editor: colour, completion from the schema, run the selection or the
- * statement under the cursor, errors marked at their position. No run time is shown, because none is measured. */
+/* Demo 3, the SQL editor, drawn as the app's SQL screen: one tab, the editor with line numbers, the Run bar,
+ * and the results grid with the type under each column name and a row count. A real <textarea> sits over a
+ * <pre> that carries the colour (the overlay technique), so the caret, selection, input methods and undo are
+ * the browser's own. Colour comes from PureSim.tokenize, completion from PureSim.META and the aliases in the
+ * text, and every result is the engine's own output. It shows what phase 1 plans for the editor: colour,
+ * completion from the schema, run the selection or the statement under the cursor, errors marked at their
+ * position. No run time is shown, because none is measured. */
 (function () {
   'use strict';
   var P = (window.Pure = window.Pure || {});
@@ -15,7 +17,6 @@
     { name: 'A write', sql: "UPDATE orders SET status = 'cancelled'\nWHERE id = 1002;" }
   ];
   var KEYWORDS = ['SELECT', 'FROM', 'WHERE', 'GROUP BY', 'ORDER BY', 'LIMIT', 'OFFSET', 'JOIN', 'LEFT JOIN', 'ON', 'AS', 'AND', 'OR', 'NOT', 'IN', 'IS NULL', 'IS NOT NULL', 'LIKE', 'BETWEEN', 'DISTINCT', 'HAVING', 'ASC', 'DESC', 'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'ROUND', 'COALESCE', 'UPPER', 'LOWER', 'LENGTH'];
-  var WRITES_NOTE = 'Writes do not run here. In the app a typed write runs as written, a confirmation first if it has no WHERE. Grid edits are reviewed.';
 
   /* ---------- reading the text ---------- */
   function aliases(text) {
@@ -46,22 +47,28 @@
     return { line: before.length, col: before[before.length - 1].length + 1 };
   }
 
+  function lineNumbers(text) {
+    var n = text.split('\n').length, t = '';
+    for (var i = 1; i <= n; i++) t += i + (i < n ? '\n' : '');
+    return t;
+  }
+
   /* ---------- the result under the editor ---------- */
   function resultHtml(o, v, off) {
     if (o.kind === 'rows') {
       var n = o.rows.length;
-      return '<p class="sqled__count"><strong class="num">' + P.plural(n, 'row', 'rows') + '</strong></p>' + (n ? P.grid(o, 50, 'Query result') : '') + (n > 50 ? '<p class="fine">Showing the first 50 rows.</p>' : '');
+      return '<div class="aw-res"><span class="aw-seg"><span>Rows</span></span><span class="aw-hint">' + P.plural(n, 'row', 'rows') + (n > 50 ? ', the first 50 shown' : '') + '</span></div>' + (n ? P.grid(o, 50, 'Query result') : '');
     }
     if (o.kind === 'error') {
       var where = '', pos = o.pos == null ? -1 : o.pos;
       if (v != null && pos >= 0) { var lc = lineCol(v, off + pos); where = 'Line ' + lc.line + ', column ' + lc.col + ': '; }
-      return '<div class="msg msg--err" role="group" aria-label="Error"><p><strong>Error.</strong> ' + esc(where + o.message) + '</p>' + (o.hint ? '<p class="fine">' + esc(o.hint) + '</p>' : '') + (v != null && pos >= 0 ? '<p><button type="button" class="btn btn--sm" data-goto="' + (off + pos) + ',' + (o.len || 0) + '">Show in the editor</button></p>' : '') + '</div>';
+      return '<div class="aw-msg aw-msg--err" role="group" aria-label="Error"><p><strong>Error.</strong> ' + esc(where + o.message) + '</p>' + (o.hint ? '<p>' + esc(o.hint) + '</p>' : '') + (v != null && pos >= 0 ? '<button type="button" class="abtn abtn--sm" data-goto="' + (off + pos) + ',' + (o.len || 0) + '">Show in the editor</button>' : '') + '</div>';
     }
     if (o.kind === 'unsupported') {
-      return '<div class="msg" role="group" aria-label="Not run"><p>' + esc(o.message) + '</p></div>';
+      return '<div class="aw-msg" role="group" aria-label="Not run"><p>' + esc(o.message) + '</p></div>';
     }
-    if (o.kind === 'tx') return '<div class="msg"><p>' + esc(o.message) + '</p></div>';
-    return '<div class="msg"><p>Nothing to run. Write a SELECT.</p></div>';
+    if (o.kind === 'tx') return '<div class="aw-msg"><p>' + esc(o.message) + '</p></div>';
+    return '<div class="aw-msg"><p>Nothing to run. Write a SELECT.</p></div>';
   }
 
   function summary(o) {
@@ -73,27 +80,35 @@
 
   P.sql = {
     staticHtml: function () {
-      var sql = EX[0].sql, o = P.run(sql);
-      return '<pre class="code"><code>' + P.hl(sql) + '</code></pre><p class="fine">Output of this query on the sample data. With JavaScript on, this is an editor with colour, completion and errors marked in place.</p>' + resultHtml(o, null, 0) + '<p class="fine">' + esc(WRITES_NOTE) + '</p>';
+      var e = EX[0], o = P.run(e.sql);
+      return '<div class="aw-tabs"><div class="aw-tab is-on">' + esc(e.name) + '</div></div>' +
+        '<div class="aw-ed aw-ed--static"><pre class="ed__nums" aria-hidden="true">' + lineNumbers(e.sql) + '</pre><pre class="ed__code"><code>' + P.hl(e.sql) + '</code></pre></div>' +
+        '<div class="aw-bar"><span class="aw-hint">The output of this query on the sample data. With JavaScript on, this is an editor.</span></div>' +
+        '<div class="aw-out">' + resultHtml(o, null, 0) + '</div>';
     },
 
     init: function (host) {
       host.innerHTML =
-        '<div class="sqled">' +
-        '<p class="sqled__ex"><span id="sq-ex">Load an example</span>' + EX.map(function (e, i) { return '<button type="button" class="chip" data-ex="' + i + '" aria-describedby="sq-ex">' + esc(e.name) + '</button>'; }).join('') + '</p>' +
-        '<div class="ed"><pre class="ed__hl" aria-hidden="true"><code></code></pre>' +
-        '<textarea class="ed__ta" id="sq-ta" rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="SQL editor" aria-describedby="sq-help" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="sq-list" role="combobox"></textarea>' +
-        '<ul class="ed__list" id="sq-list" role="listbox" aria-label="Suggestions" hidden></ul><span class="ed__probe" aria-hidden="true">0000000000</span></div>' +
-        '<p class="sqled__bar"><button type="button" class="btn btn--primary btn--sm" data-run>Run</button><span class="fine" id="sq-help">Cmd or Ctrl+Enter runs. Tab accepts a suggestion, Esc closes it.</span></p>' +
-        '<div class="sqled__out" data-out></div>' +
-        '<p class="fine">' + esc(WRITES_NOTE) + '</p></div>';
+        '<div class="aw-tabs" role="tablist"><div class="aw-tab is-on"><span role="tab" aria-selected="true" id="sq-tab"></span></div></div>' +
+        '<div class="aw-ed"><pre class="ed__nums" aria-hidden="true"></pre><div class="ed__field"><pre class="ed__hl" aria-hidden="true"><code></code></pre>' +
+        '<textarea class="ed__ta" id="sq-ta" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="SQL editor" aria-describedby="sq-help" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="sq-list" role="combobox"></textarea>' +
+        '<ul class="ed__list" id="sq-list" role="listbox" aria-label="Suggestions" hidden></ul><span class="ed__probe" aria-hidden="true">0000000000</span></div></div>' +
+        '<div class="aw-bar"><button type="button" class="abtn abtn--primary" data-run>Run<kbd>⌘↵</kbd></button><span class="aw-hint" id="sq-help">Cmd or Ctrl+Enter runs. Tab accepts a suggestion, Esc closes it.</span></div>' +
+        '<div class="aw-out" data-out></div>';
+      var tools = host.parentNode.querySelector('[data-tools]');
+      if (tools) tools.innerHTML = '<span class="tools__k" id="sq-ex">Load an example</span>' + EX.map(function (e, i) { return '<button type="button" class="chip" data-ex="' + i + '" aria-describedby="sq-ex">' + esc(e.name) + '</button>'; }).join('');
 
-      var box = host.querySelector('.ed'), ta = host.querySelector('.ed__ta'), hlBox = host.querySelector('.ed__hl'), code = hlBox.firstChild;
+      var box = host.querySelector('.ed__field'), ta = host.querySelector('.ed__ta'), hlBox = host.querySelector('.ed__hl'), code = hlBox.firstChild;
       var list = host.querySelector('.ed__list'), probe = host.querySelector('.ed__probe'), out = host.querySelector('[data-out]');
+      var nums = host.querySelector('.ed__nums'), tab = host.querySelector('#sq-tab');
       var S = { mark: null, items: [], at: 0, from: 0 };
 
-      function draw() { code.innerHTML = P.hl(ta.value, S.mark) + '\n '; }
-      function sync() { hlBox.scrollTop = ta.scrollTop; hlBox.scrollLeft = ta.scrollLeft; }
+      function draw() {
+        code.innerHTML = P.hl(ta.value, S.mark) + '\n ';
+        var t = lineNumbers(ta.value);
+        if (nums.textContent !== t) nums.textContent = t;
+      }
+      function sync() { hlBox.scrollTop = ta.scrollTop; hlBox.scrollLeft = ta.scrollLeft; nums.scrollTop = ta.scrollTop; }
 
       /* ---- completion ---- */
       function closeList() {
@@ -178,7 +193,7 @@
         if (o.kind === 'rows') { P.running(host, true); P.query(text, 'sql'); setTimeout(function () { P.running(host, false); }, 1800); }
       }
 
-      function load(i) { ta.value = EX[i].sql; S.mark = null; draw(); sync(); closeList(); ta.focus(); ta.setSelectionRange(0, 0); runNow(false); }
+      function load(i) { tab.textContent = EX[i].name; ta.value = EX[i].sql; S.mark = null; draw(); sync(); closeList(); ta.focus(); ta.setSelectionRange(0, 0); runNow(false); }
 
       ta.addEventListener('input', function () { S.mark = null; draw(); sync(); suggest(false); });
       ta.addEventListener('scroll', function () { sync(); if (!list.hidden) place(); });
@@ -199,17 +214,19 @@
         e.preventDefault(); S.at = +li.getAttribute('data-i'); accept();
       });
 
+      if (tools) tools.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-ex]'); if (b) load(+b.getAttribute('data-ex'));
+      });
       host.addEventListener('click', function (e) {
         var b = e.target.closest('button'); if (!b || !host.contains(b)) return;
         if (b.hasAttribute('data-run')) { runNow(false); ta.focus(); }
-        else if (b.hasAttribute('data-ex')) load(+b.getAttribute('data-ex'));
         else if (b.hasAttribute('data-goto')) {
           var g = b.getAttribute('data-goto').split(',').map(Number);
           ta.focus(); ta.setSelectionRange(g[0], g[0] + (g[1] || 0));
         }
       });
 
-      ta.value = EX[0].sql; draw(); runNow(true);
+      tab.textContent = EX[0].name; ta.value = EX[0].sql; draw(); runNow(true);
     }
   };
 })();

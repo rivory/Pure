@@ -59,13 +59,16 @@
 
   var NUM = { int4: 1, int8: 1, numeric: 1, float8: 1 };
 
-  /* A results grid from one engine result ({columns, rows, total}). max limits the rows drawn. */
-  function grid(res, max, cap) {
-    var cols = res.columns, rows = res.rows.slice(0, max || res.rows.length), h = '<div class="grid__wrap" tabindex="0" role="region" aria-label="' + esc(cap || 'Results') + ', scrollable"><table class="grid"' + (cap ? ' aria-label="' + esc(cap) + '"' : '') + '><thead><tr>';
+  /* A results grid from one engine result ({columns, rows, total}), drawn the way the app's grid is: a row
+     number in the gutter, the name of each column with its type under it. max limits the rows drawn.
+     opts.box draws a rounded border round it (a table inside a message); without it the grid fills its parent. */
+  function grid(res, max, cap, opts) {
+    var cols = res.columns, rows = res.rows.slice(0, max || res.rows.length);
+    var h = '<div class="grid__wrap' + (opts && opts.box ? ' grid__wrap--box' : '') + '" tabindex="0" role="region" aria-label="' + esc(cap || 'Results') + ', scrollable"><table class="grid"' + (cap ? ' aria-label="' + esc(cap) + '"' : '') + '><thead><tr><th scope="col" class="gut"><span class="visually-hidden">Row</span></th>';
     cols.forEach(function (c) { h += '<th scope="col"' + (NUM[c.type] ? ' class="num"' : '') + '>' + esc(c.name) + '<span class="grid__type">' + esc(c.type) + '</span></th>'; });
     h += '</tr></thead><tbody>';
-    rows.forEach(function (r) {
-      h += '<tr>';
+    rows.forEach(function (r, n) {
+      h += '<tr><td class="gut">' + (n + 1) + '</td>';
       r.forEach(function (v, i) {
         var txt = Sim.fmtCell(v, cols[i].type), cls = (NUM[cols[i].type] ? 'num' : '') + (v === null ? ' null' : '');
         h += '<td' + (cls.trim() ? ' class="' + cls.trim() + '"' : '') + '>' + esc(txt) + '</td>';
@@ -82,18 +85,15 @@
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function run(sql) { return Sim.exec(sql).results[0]; }
 
-  /* The steps of a plan or workflow. step = {name, state: 'wait' | 'run' | 'done', rows, sql}. */
-  function steps(list, showSql) {
-    var h = '<ol class="steps">';
-    list.forEach(function (s, i) {
-      var status = s.state === 'done' ? esc(s.rows) : s.state === 'run' ? 'running' : (s.quiet ? '' : 'waiting');
-      h += '<li class="step step--' + s.state + '"><span class="step__n">' + (i + 1) + '</span><span class="step__name">' + esc(s.name) + '</span><span class="step__rows">' + status + '</span>';
-      if (showSql && s.sql) h += '<pre class="code step__sql"><code>' + hl(s.sql) + '</code></pre>';
-      h += '</li>';
-    });
-    return h + '</ol>';
+  /* A tick drawn as the app draws it (the same path as its own tick). */
+  var TICK = '<svg class="tick" aria-hidden="true" viewBox="0 0 24 24"><path pathLength="24" d="M5 12.5l4.5 4.5L19 7"></path></svg>';
+
+  /* The tables a SQL text reads, as words: "orders", "orders and customers". */
+  function reads(sql) {
+    var t = P.analyze ? P.analyze(sql).tables : [];
+    if (!t.length) return '';
+    return 'reads ' + (t.length === 1 ? t[0] : t.slice(0, -1).join(', ') + ' and ' + t[t.length - 1]);
   }
 
-  P.steps = steps;
-  P.esc = esc; P.hl = hl; P.grid = grid; P.money = money; P.plural = plural; P.run = run;
+  P.esc = esc; P.hl = hl; P.grid = grid; P.money = money; P.plural = plural; P.run = run; P.TICK = TICK; P.reads = reads;
 })();

@@ -18,7 +18,7 @@
   --light-leg: 720ms; /* time the light takes along one key */
 
   /* layout */
-  --container: 1200px; --demo: 560px; --gutter: 32px; --section-gap-s: 120px; --section-gap: 144px;
+  --container: 1200px; --demo: 560px; --sheet: 820px; --gutter: 32px; --section-gap-s: 120px; --section-gap: 144px;
   --z-base: 1; --z-raised: 10; --z-sticky: 200; --z-top: 300;
 
   /* the app's dark steps: --ps-side is the page, --ps-bg the app's working area, then card and raise */

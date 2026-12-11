@@ -15,8 +15,8 @@
 
   /* A sheet shows a warm edge while its demo runs a query. */
   P.running = function (el, on) {
-    var sheet = el && el.closest('.sheet');
-    if (sheet) sheet.classList.toggle('is-running', !!on);
+    var win = el && (el.closest('.appwin') || el.closest('.sheet'));
+    if (win) win.classList.toggle('is-running', !!on);
   };
 
   ['ask', 'flow', 'sql', 'review'].forEach(function (name) {
