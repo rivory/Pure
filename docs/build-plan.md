@@ -17,7 +17,7 @@ Written December 2026. It turns the canvas redesign (see `product-context.md`) i
 - `main.go`: window 1024 by 768 with a 960 by 640 minimum, hidden macOS title bar, the error formatter turned on.
 
 **Frontend (React 19, Vite, Tailwind 4, shadcn and Radix, about 2,700 lines)**
-- One page in `App.tsx`: sidebar, query tabs, a CodeMirror editor, a plain results table, add and edit connection dialogs and a theme context. Cmd+K opens a command palette (`cmdk`; commands are registered in `app/commands`). No router, no shared state layer, French strings in places. The design tokens (dark and light, with a contrast test) live in `style.css` and the shadcn names alias them.
+- One page in `App.tsx`: sidebar, query tabs, a CodeMirror editor, a plain results table, add and edit connection dialogs and a theme context. Cmd+K opens a command palette (`cmdk`; commands are registered in `app/commands`). No router. Server state is in TanStack Query and UI state in Zustand, and the strings are in English in `shared/strings.ts`. A settings dialog holds the theme and the motion choice (System, On, Reduced), both in localStorage. The design tokens (dark and light, with a contrast test) live in `style.css` and the shadcn names alias them.
 - `monaco-editor.tsx` is not imported anywhere (checked), so Monaco is dead weight.
 - Leftovers from a template (checked): `sidebar.tsx` has mock "Acme Inc" data, `nav-main`, `nav-project` and `nav-user` are demo components, and there are two sets of connection dialogs that both still have importers (`connection-switcher.tsx` uses `add-db-dialog` and `edit-connection-dialog`, `sidebar.tsx` uses `components/connection/*`). `@radix-ui/themes` is used only by `main.tsx` and `query-tabs.tsx`, next to the shadcn setup. TypeScript is ^4.6, old for React 19 types.
 
@@ -174,6 +174,7 @@ Restructure the React side without changing behaviour, as a strangler: rebuild t
 - The shell: top bar with the SQL and Ask AI switch. The Ask AI switch is shown greyed out until the AI phase (decided: the first users are testers), with a short note on hover and focus ("Ask AI comes in a later version"), `aria-disabled` so it stays reachable by keyboard, and one constant that turns it on. The rest of the shell: a real Cmd+K palette shared by both modes (using `cmdk`), a collapsible sidebar (decided: it stays collapsible, with Cmd+B and the rail), dialog patterns, focus handling (trap, return focus) and visible focus rings. Toasts and the strings file already exist from stage F2.
 - The motion setting in Settings, following the system "reduce motion" setting.
 - Done when: existing screens use the tokens, both themes pass contrast, and everything is reachable by keyboard.
+- **Built.** Theme and motion are kept in localStorage; `SettingsAPI` still has no methods and moving the two settings there is left for later. The motion store resolves "System" and sets `data-motion` on `<html>`.
 
 ### Stage 3a: first run and TLS (M)
 - Welcome (with the Socket animation), connect form with URL paste, Advanced (SSL mode, certificate, keychain choice), connecting and failure states, schema read, and ready. The AI setup step from the design is not built until the AI phase, so first run ends at "ready".
