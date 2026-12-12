@@ -1,5 +1,23 @@
 export namespace model {
 	
+	export class CertificateInfo {
+	    subject: string;
+	    issuer: string;
+	    notAfter: string;
+	    expired: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new CertificateInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.subject = source["subject"];
+	        this.issuer = source["issuer"];
+	        this.notAfter = source["notAfter"];
+	        this.expired = source["expired"];
+	    }
+	}
 	export class Connection {
 	    id: number;
 	    uuid: number[];

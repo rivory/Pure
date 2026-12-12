@@ -1,7 +1,9 @@
 import {
   AddConnection,
+  ChooseCertificate,
   Connect,
   DeleteConnection,
+  DescribeCertificate,
   KeychainAvailable,
   ListConnections,
   SetActiveConnection,
@@ -52,4 +54,17 @@ export function keychainAvailable(): Promise<boolean> {
 // NOT_FOUND error.
 export function remove(uuid: string): Promise<void> {
   return call(() => DeleteConnection(uuid))
+}
+
+// Opens the file dialog for a root certificate and returns its PEM text, or ""
+// if the user cancelled. A file that holds no certificate is a VALIDATION error.
+export function chooseCertificate(): Promise<string> {
+  return call(() => ChooseCertificate())
+}
+
+// The name, issuer and end of validity of each certificate in PEM text.
+export function describeCertificate(
+  pem: string,
+): Promise<Array<model.CertificateInfo>> {
+  return call(() => DescribeCertificate(pem))
 }

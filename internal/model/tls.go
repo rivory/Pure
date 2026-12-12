@@ -3,8 +3,10 @@ package model
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"strings"
+	"time"
 )
 
 // TLSConfig returns the TLS settings for the verify modes, and nil for every
@@ -93,4 +95,59 @@ func verifyChain(raw [][]byte, roots *x509.CertPool) error {
 	_, err := certs[0].Verify(opts)
 
 	return err
+}
+
+// CertificateInfo is what the form shows of a root certificate, so that the
+// user can see what they chose without reading PEM text.
+type CertificateInfo struct {
+	// Subject and Issuer are the common name, or the whole name when there is
+	// none.
+	Subject string `json:"subject"`
+	Issuer  string `json:"issuer"`
+	// NotAfter is the end of validity, in RFC 3339 and UTC.
+	NotAfter string `json:"notAfter"`
+	Expired  bool   `json:"expired"`
+}
+
+// DescribeRootCert describes each certificate in PEM text. Text without a
+// certificate is a validation error, as for ParseRootCert.
+func DescribeRootCert(text string) ([]CertificateInfo, error) {
+	return describeRootCert(text, time.Now())
+}
+
+func describeRootCert(text string, now time.Time) ([]CertificateInfo, error) {
+	var infos []CertificateInfo
+	rest := []byte(text)
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil, invalidf("the root certificate is not valid: %v", err)
+		}
+		infos = append(infos, CertificateInfo{
+			Subject:  nameOf(cert.Subject.CommonName, cert.Subject.String()),
+			Issuer:   nameOf(cert.Issuer.CommonName, cert.Issuer.String()),
+			NotAfter: cert.NotAfter.UTC().Format(time.RFC3339),
+			Expired:  now.After(cert.NotAfter),
+		})
+	}
+	if len(infos) == 0 {
+		return nil, invalidf("the root certificate is not valid PEM text: it must hold at least one certificate")
+	}
+
+	return infos, nil
+}
+
+func nameOf(commonName, full string) string {
+	if commonName != "" {
+		return commonName
+	}
+	return full
 }

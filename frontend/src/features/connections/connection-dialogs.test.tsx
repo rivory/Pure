@@ -20,6 +20,7 @@ vi.mock("@/api", async (importOriginal) => ({
     update: vi.fn(),
     setActive: vi.fn(),
     remove: vi.fn(),
+    keychainAvailable: vi.fn(),
   },
 }))
 vi.mock("@/shared/toast", () => ({
@@ -46,6 +47,7 @@ beforeEach(() => {
   vi.mocked(connections.add).mockResolvedValue(makeConnection())
   vi.mocked(connections.update).mockResolvedValue(undefined)
   vi.mocked(connections.setActive).mockResolvedValue(undefined)
+  vi.mocked(connections.keychainAvailable).mockResolvedValue(true)
 })
 
 describe("ConnectionEditDialog", () => {
@@ -142,7 +144,7 @@ describe("ConnectionAddDialog", () => {
     await user.type(screen.getByLabelText("Username"), "app")
     await user.type(screen.getByLabelText("Password"), "pw")
     await user.type(screen.getByLabelText("Host"), "db.example.com")
-    await user.type(screen.getByLabelText("Port"), "5432")
+    // The port starts at 5432.
     await user.click(screen.getByRole("button", { name: "Add" }))
 
     await waitFor(() => expect(connections.add).toHaveBeenCalledTimes(1))
@@ -167,7 +169,8 @@ describe("ConnectionAddDialog", () => {
       <ConnectionAddDialog dialogTrigger={<button>New</button>} />,
     )
     await user.click(screen.getByRole("button", { name: "New" }))
-    await user.type(screen.getByLabelText("Port"), "5432")
+    await user.type(screen.getByLabelText("Host"), "db.example.com")
+    await user.type(screen.getByLabelText("Username"), "app")
     await user.click(screen.getByRole("button", { name: "Add" }))
 
     await waitFor(() =>

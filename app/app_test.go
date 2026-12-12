@@ -205,7 +205,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		api  any
 		want []string
 	}{
-		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
+		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetTableInfo", "ListDatabase", "ListTableForDatabase", "ListTables"}},
 		{&QueryAPI{}, []string{"Cancel", "Query"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
@@ -242,6 +242,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&ConnectionsAPI{}, "AddConnection", "model.Connection,string -> model.Connection,error"},
 		{&ConnectionsAPI{}, "Connect", "string,string -> error"},
 		{&ConnectionsAPI{}, "DeleteConnection", "string -> error"},
+		{&ConnectionsAPI{}, "DescribeCertificate", "string -> []model.CertificateInfo,error"},
 		{&ConnectionsAPI{}, "KeychainAvailable", " -> bool"},
 		{&ConnectionsAPI{}, "UpdateConnection", "model.Connection,string -> error"},
 		{&ConnectionsAPI{}, "SetActiveConnection", "model.Connection -> error"},

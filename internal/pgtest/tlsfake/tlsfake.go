@@ -44,7 +44,7 @@ func Start(t testing.TB, names ...string) *Server {
 // names includes it, or connect by name where the name resolves to Host.
 func StartWithPassword(t testing.TB, password string, names ...string) *Server {
 	t.Helper()
-	root, rootKey, rootPEM := newRoot(t)
+	root, rootKey, rootPEM := newRoot(t, time.Now().Add(24*time.Hour))
 	leaf := newLeaf(t, root, rootKey, names)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -70,7 +70,14 @@ func StartWithPassword(t testing.TB, password string, names ...string) *Server {
 // OtherRootPEM returns the certificate of a root that signed nothing.
 func OtherRootPEM(t testing.TB) string {
 	t.Helper()
-	_, _, p := newRoot(t)
+	_, _, p := newRoot(t, time.Now().Add(24*time.Hour))
+	return p
+}
+
+// ExpiredRootPEM returns the certificate of a root whose validity ended.
+func ExpiredRootPEM(t testing.TB) string {
+	t.Helper()
+	_, _, p := newRoot(t, time.Now().Add(-time.Hour))
 	return p
 }
 
@@ -135,7 +142,7 @@ func serve(c net.Conn, config *tls.Config, password string) {
 	}
 }
 
-func newRoot(t testing.TB) (*x509.Certificate, *ecdsa.PrivateKey, string) {
+func newRoot(t testing.TB, notAfter time.Time) (*x509.Certificate, *ecdsa.PrivateKey, string) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -144,8 +151,8 @@ func newRoot(t testing.TB) (*x509.Certificate, *ecdsa.PrivateKey, string) {
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial(t),
 		Subject:               pkix.Name{CommonName: "pureSQL test root"},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().Add(24 * time.Hour),
+		NotBefore:             time.Now().Add(-48 * time.Hour),
+		NotAfter:              notAfter,
 		IsCA:                  true,
 		BasicConstraintsValid: true,
 		KeyUsage:              x509.KeyUsageCertSign,

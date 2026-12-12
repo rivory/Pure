@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"pureSQL/internal/pgtest/tlsfake"
 
@@ -268,5 +269,30 @@ func TestLogValueOmitsTheRootCertificateText(t *testing.T) {
 
 	if strings.Contains(buf.String(), "SECRET-LOOKING-PEM") || !strings.Contains(buf.String(), `"hasRootCert":true`) {
 		t.Errorf("log = %s", buf.String())
+	}
+}
+
+func TestDescribeRootCert(t *testing.T) {
+	good := tlsfake.OtherRootPEM(t)
+
+	infos, err := DescribeRootCert(good + "\n" + tlsfake.ExpiredRootPEM(t))
+	if err != nil || len(infos) != 2 {
+		t.Fatalf("= %+v, %v, want two certificates", infos, err)
+	}
+	if infos[0].Subject != "pureSQL test root" || infos[0].Issuer != "pureSQL test root" || infos[0].Expired {
+		t.Errorf("first = %+v", infos[0])
+	}
+	if _, err := time.Parse(time.RFC3339, infos[0].NotAfter); err != nil {
+		t.Errorf("NotAfter = %q: %v", infos[0].NotAfter, err)
+	}
+	if !infos[1].Expired {
+		t.Errorf("second = %+v, want expired", infos[1])
+	}
+
+	for _, bad := range []string{"", "hello", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"} {
+		var ve *ValidationError
+		if _, err := DescribeRootCert(bad); !errors.As(err, &ve) {
+			t.Errorf("%q: err = %v, want a validation error", bad, err)
+		}
 	}
 }
