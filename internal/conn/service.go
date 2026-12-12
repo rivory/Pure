@@ -62,8 +62,15 @@ type Service struct {
 	poolMu      sync.Mutex // guards the fields below and the poolEntry fields
 	pools       map[poolKey]*poolEntry
 	poolsClosed bool
-	stopJanitor chan struct{} // closed to stop the janitor, nil until it runs
-	idleTimeout time.Duration // see poolIdleTimeout
+
+	// sessions are the dedicated connections of the SQL tabs, by connection
+	// UUID (see OpenSession). They are outside the pools: a tab keeps its
+	// transaction and its settings between runs.
+	sessionsMu     sync.Mutex
+	sessions       map[uuid.UUID]map[*Session]struct{}
+	sessionsClosed bool
+	stopJanitor    chan struct{} // closed to stop the janitor, nil until it runs
+	idleTimeout    time.Duration // see poolIdleTimeout
 	// draining counts the pools opened and not yet closed.
 	draining sync.WaitGroup
 }
@@ -386,6 +393,11 @@ func (c *Service) Update(ctx context.Context, conn model.Connection, password st
 	// The pools were opened with the old settings.
 	c.refreshActive(conn)
 	c.retireConnection(conn.Uuid)
+	// A session is closed only when its own settings changed: a rename keeps the
+	// tabs of the connection.
+	c.closeSessionsWhere(conn.Uuid, func(s *Session) bool {
+		return s.settings != poolSettings(conn, s.database)
+	})
 
 	if !conn.SavePassword && existing.SavePassword {
 		if err := c.secrets.Delete(id); err != nil {
@@ -582,6 +594,7 @@ func (c *Service) forget(id string) error {
 	c.sessionDelete(id)
 	if parsed, err := uuid.Parse(id); err == nil {
 		c.retireConnection(parsed)
+		c.closeSessionsWhere(parsed, func(*Session) bool { return true })
 	}
 	if !c.hasKeychain() {
 		return nil
@@ -601,6 +614,7 @@ func (c *Service) Close() {
 	c.sessMu.Unlock()
 
 	c.swapActive(nil)
+	c.closeAllSessions()
 	c.closePools(closeTimeout)
 }
 

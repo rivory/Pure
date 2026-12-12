@@ -1,0 +1,426 @@
+package query
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"pureSQL/internal/apperr"
+	"pureSQL/internal/conn"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// TxStatus is where the session is in a transaction.
+type TxStatus string
+
+const (
+	TxIdle   TxStatus = "idle"
+	TxActive TxStatus = "in_transaction"
+	// TxFailed: a statement failed inside a transaction. Only ROLLBACK works.
+	TxFailed TxStatus = "failed"
+)
+
+func txStatus(b byte) TxStatus {
+	switch b {
+	case 'T':
+		return TxActive
+	case 'E':
+		return TxFailed
+	}
+	return TxIdle
+}
+
+// Policy says who wrote the SQL and so what it may do. Only the user's own SQL
+// runs for now; the AI policy comes with the AI phase.
+type Policy string
+
+// PolicyUser is SQL the user typed.
+const PolicyUser Policy = "user"
+
+// Request is a run: one or more statements.
+type Request struct {
+	SQL    string `json:"sql"`
+	Policy Policy `json:"policy"`
+}
+
+// Column describes a column of a result set.
+type Column struct {
+	Name     string `json:"name"`
+	TypeOID  uint32 `json:"typeOid"`
+	TypeName string `json:"typeName"`
+}
+
+// ResultSet is the rows a statement returned. Rows holds the first page; the
+// others come from Engine.GetPage with ID.
+type ResultSet struct {
+	ID      string   `json:"id"`
+	Columns []Column `json:"columns"`
+	Rows    [][]any  `json:"rows"`
+	// RowCount is how many rows are kept (and can be paged).
+	RowCount int `json:"rowCount"`
+	// Truncated is true when more rows came than were kept; TruncatedBy says
+	// why: "rows" (the cap per result set) or "memory" (the shared budget).
+	Truncated   bool   `json:"truncated"`
+	TruncatedBy string `json:"truncatedBy,omitempty"`
+}
+
+// Page is a slice of a result set.
+type Page struct {
+	Rows   [][]any `json:"rows"`
+	Offset int     `json:"offset"`
+	Total  int     `json:"total"`
+}
+
+// Notice is a message the server sent while a statement ran (RAISE NOTICE).
+type Notice struct {
+	Severity string `json:"severity"`
+	Code     string `json:"code"`
+	Message  string `json:"message"`
+	Detail   string `json:"detail,omitempty"`
+	Hint     string `json:"hint,omitempty"`
+}
+
+// StatementError is the error of a statement. Position is a byte offset in the
+// script that was run, or -1 when the server gave none.
+type StatementError struct {
+	Code     string `json:"code"`
+	SQLState string `json:"sqlState"`
+	Message  string `json:"message"`
+	Detail   string `json:"detail,omitempty"`
+	Hint     string `json:"hint,omitempty"`
+	Position int    `json:"position"`
+}
+
+// StatementResult is the outcome of one statement of a run.
+type StatementResult struct {
+	Index        int             `json:"index"`
+	Start        int             `json:"start"`
+	End          int             `json:"end"`
+	Command      string          `json:"command"`
+	RowsAffected int64           `json:"rowsAffected"`
+	DurationMs   float64         `json:"durationMs"`
+	Set          *ResultSet      `json:"set,omitempty"`
+	Error        *StatementError `json:"error,omitempty"`
+	Notices      []Notice        `json:"notices,omitempty"`
+}
+
+// Result is the outcome of a run. It stops at the first statement that fails;
+// Skipped counts the ones after it, which were not run.
+type Result struct {
+	Statements []StatementResult `json:"statements"`
+	Skipped    int               `json:"skipped"`
+	TxStatus   TxStatus          `json:"txStatus"`
+	DurationMs float64           `json:"durationMs"`
+}
+
+// maxNotices is how many notices of one statement are kept.
+const maxNotices = 1000
+
+// Session is a SQL tab's connection: its transaction, search_path and other
+// settings last between runs. One run goes at a time.
+type Session struct {
+	engine *Engine
+	cs     *conn.Session
+	id     string
+
+	// runMu is held for the length of a run, and by the code that closes the
+	// connection, so that nobody closes it under a statement.
+	runMu sync.Mutex
+
+	mu      sync.Mutex
+	cancel  context.CancelFunc // of the run in progress
+	closed  bool
+	broken  error
+	tx      TxStatus
+	notices []Notice
+	dropped int
+	noting  bool // a statement is running: notices are kept
+
+	// stop is closed by Close, to end the watcher.
+	stop chan struct{}
+}
+
+func newSession(e *Engine, cs *conn.Session, id string) *Session {
+	return &Session{engine: e, cs: cs, id: id, tx: TxIdle, stop: make(chan struct{})}
+}
+
+// ID identifies the session to the frontend.
+func (s *Session) ID() string { return s.id }
+
+// TxStatus is the state after the last run.
+func (s *Session) TxStatus() TxStatus {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.tx
+}
+
+func (s *Session) onNotice(_ *pgconn.PgConn, n *pgconn.Notice) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if !s.noting {
+		return
+	}
+	if len(s.notices) >= maxNotices {
+		s.dropped++
+		return
+	}
+	s.notices = append(s.notices, Notice{
+		Severity: n.Severity, Code: n.Code, Message: n.Message, Detail: n.Detail, Hint: n.Hint,
+	})
+}
+
+// watch ends the session when the connection service retires it (deleted, new
+// password, application closing): the run in progress is cancelled and the
+// connection closed once the run is over.
+func (s *Session) watch() {
+	select {
+	case <-s.cs.Done():
+		s.mu.Lock()
+		if s.broken == nil {
+			s.broken = apperr.New(apperr.CodeConnRefused, "This connection was changed or removed. Open the tab again.")
+		}
+		if s.cancel != nil {
+			s.cancel()
+		}
+		s.mu.Unlock()
+		_ = s.Close(context.Background())
+	case <-s.stop:
+	}
+}
+
+// Close rolls back an open transaction, closes the connection and drops the
+// session's results. It waits for a run in progress, which it cancels first.
+func (s *Session) Close(ctx context.Context) error {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return nil
+	}
+	s.closed = true
+	if s.cancel != nil {
+		s.cancel()
+	}
+	s.mu.Unlock()
+	close(s.stop)
+
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
+
+	if s.broken == nil && s.cs.Conn.PgConn().TxStatus() != 'I' {
+		rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		_, _ = s.cs.Conn.Exec(rctx, "ROLLBACK")
+		cancel()
+	}
+	s.engine.forget(s)
+	return s.cs.Close(ctx)
+}
+
+// Run runs the statements of the request one after the other on the session's
+// connection, and stops at the first that fails (that is in the result, not an
+// error). The error is for a run that could not start or that lost the
+// connection. Cancelling ctx cancels the statement on the server.
+func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
+	if !s.runMu.TryLock() {
+		e := apperr.New(apperr.CodeBusy, "This tab is still running a query.")
+		e.Retryable = true
+		return nil, e
+	}
+	defer s.runMu.Unlock()
+
+	s.mu.Lock()
+	switch {
+	case s.closed || s.broken != nil:
+		err := s.broken
+		s.mu.Unlock()
+		if err == nil {
+			err = apperr.New(apperr.CodeNotFound, "This tab was closed.")
+		}
+		return nil, err
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	s.cancel = cancel
+	s.mu.Unlock()
+	defer func() {
+		cancel()
+		s.mu.Lock()
+		s.cancel = nil
+		s.mu.Unlock()
+	}()
+
+	stmts := Split(req.SQL)
+	for _, st := range stmts {
+		if refusesCopy(st.SQL) {
+			return nil, apperr.New(apperr.CodeValidation,
+				"COPY FROM STDIN and COPY TO STDOUT are not supported here. Use COPY with a file on the server, or INSERT.")
+		}
+	}
+
+	started := time.Now()
+	res := &Result{Statements: []StatementResult{}}
+	for i, st := range stmts {
+		out, err := s.runStatement(runCtx, i, st)
+		if err != nil {
+			// The connection is lost: nothing more can run on it.
+			s.mu.Lock()
+			s.broken = apperr.From(err)
+			s.mu.Unlock()
+			return nil, err
+		}
+		res.Statements = append(res.Statements, out)
+		if out.Error != nil {
+			res.Skipped = len(stmts) - i - 1
+			break
+		}
+	}
+	res.DurationMs = ms(time.Since(started))
+	res.TxStatus = txStatus(s.cs.Conn.PgConn().TxStatus())
+
+	s.mu.Lock()
+	s.tx = res.TxStatus
+	s.mu.Unlock()
+	return res, nil
+}
+
+func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
+
+// runStatement runs one statement. A returned error means the connection is
+// lost; an error of the statement itself is in the result.
+func (s *Session) runStatement(ctx context.Context, index int, st Statement) (StatementResult, error) {
+	out := StatementResult{Index: index, Start: st.Start, End: st.End}
+
+	s.mu.Lock()
+	s.notices, s.dropped, s.noting = nil, 0, true
+	s.mu.Unlock()
+	started := time.Now()
+
+	rows, err := s.cs.Conn.Query(ctx, st.SQL)
+	if err == nil {
+		out.Set, err = s.readRows(rows)
+		if err == nil {
+			tag := rows.CommandTag()
+			out.Command = command(tag.String())
+			out.RowsAffected = tag.RowsAffected()
+		}
+	}
+	out.DurationMs = ms(time.Since(started))
+
+	s.mu.Lock()
+	s.noting = false
+	out.Notices = s.notices
+	s.notices = nil
+	s.mu.Unlock()
+
+	if err != nil {
+		var pg *pgconn.PgError
+		// A server that ends the connection (a terminated backend, a shutdown)
+		// answers with an error too, but nothing can run on it any more.
+		if !errors.As(err, &pg) || s.cs.Conn.IsClosed() {
+			return out, err
+		}
+		out.Error = statementError(pg, st)
+	}
+	return out, nil
+}
+
+// readRows reads the rows of a statement that returns some, keeps up to the caps
+// and returns the set. The rest are read and dropped, so that the command tag is
+// right and the connection is ready for the next statement.
+func (s *Session) readRows(rows pgx.Rows) (*ResultSet, error) {
+	defer rows.Close()
+
+	fds := rows.FieldDescriptions()
+	if len(fds) == 0 {
+		rows.Close()
+		return nil, rows.Err()
+	}
+
+	types := s.cs.Conn.TypeMap()
+	set := &ResultSet{ID: uuid.NewString(), Columns: make([]Column, len(fds)), Rows: [][]any{}}
+	oids := make([]uint32, len(fds))
+	for i, fd := range fds {
+		oids[i] = fd.DataTypeOID
+		set.Columns[i] = Column{Name: fd.Name, TypeOID: fd.DataTypeOID}
+		if t, ok := types.TypeForOID(fd.DataTypeOID); ok {
+			set.Columns[i].TypeName = t.Name
+		}
+	}
+
+	fill := s.engine.results.fill(s.id)
+	full := false
+	for rows.Next() {
+		if full {
+			continue
+		}
+		if len(fill.rows) >= MaxRows {
+			set.Truncated, set.TruncatedBy, full = true, "rows", true
+			continue
+		}
+		values, err := rows.Values()
+		if err != nil {
+			fill.discard()
+			return nil, err
+		}
+		size := int64(perRow)
+		for _, raw := range rows.RawValues() {
+			size += int64(len(raw)) + perValue
+		}
+		row := make([]any, len(values))
+		for i, v := range values {
+			row[i] = Convert(oids[i], v)
+		}
+		if !fill.add(row, size) {
+			set.Truncated, set.TruncatedBy, full = true, "memory", true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		fill.discard()
+		return nil, err
+	}
+
+	set.RowCount = len(fill.rows)
+	first := fill.rows
+	if len(first) > FirstPage {
+		first = first[:FirstPage]
+	}
+	set.Rows = first
+	fill.put(set.ID)
+	return set, nil
+}
+
+func command(tag string) string {
+	for i := 0; i < len(tag); i++ {
+		if tag[i] == ' ' {
+			return tag[:i]
+		}
+	}
+	return tag
+}
+
+// statementError converts a server error, mapping its position (in characters,
+// from 1, inside the statement) to a byte offset in the script.
+func statementError(pg *pgconn.PgError, st Statement) *StatementError {
+	e := &StatementError{
+		Code:     apperr.From(pg).Code,
+		SQLState: pg.Code,
+		Message:  pg.Message,
+		Detail:   pg.Detail,
+		Hint:     pg.Hint,
+		Position: -1,
+	}
+	if pg.Position > 0 {
+		offset := 0
+		for n := int32(1); n < pg.Position && offset < len(st.SQL); n++ {
+			_, size := utf8.DecodeRuneInString(st.SQL[offset:])
+			offset += size
+		}
+		e.Position = st.Start + offset
+	}
+	return e
+}

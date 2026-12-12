@@ -35,6 +35,8 @@ const (
 	CodeCancelled        = "CANCELLED"
 	CodeValidation       = "VALIDATION"
 	CodeInternal         = "INTERNAL"
+	// CodeBusy: the SQL tab is running something already. Retry when it ends.
+	CodeBusy = "BUSY"
 )
 
 // WireJSON selects what the frontend receives for an error. Wails sends the
