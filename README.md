@@ -56,8 +56,9 @@ and have access to your Go methods, there is also a dev server that runs on <htt
 - **Call a Go method by hand.** In the console of either one, the bound methods are on `window.go.app`. They return promises, and a failure is a JSON string with a `code`:
 
   ```js
-  const connections = await window.go.app.ConnectionsAPI.ListConnections()
-  const id = connections[0].uuid
+  // `window.` keeps the variable between lines; a `const` is lost in some consoles (Safari)
+  window.connections = await window.go.app.ConnectionsAPI.ListConnections()
+  window.id = connections[0].uuid
   await window.go.app.SchemaAPI.ListDatabaseNames(id)
   await window.go.app.SchemaAPI.GetSnapshot(id, "", false) // true reads it again
   await window.go.app.SchemaAPI.GetSnapshot(id, "no_such_db", false).catch((e) => e)
