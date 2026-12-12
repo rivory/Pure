@@ -18,6 +18,10 @@ export function DeleteConnection(arg1) {
   return window['go']['app']['ConnectionsAPI']['DeleteConnection'](arg1);
 }
 
+export function DescribeCertificate(arg1) {
+  return window['go']['app']['ConnectionsAPI']['DescribeCertificate'](arg1);
+}
+
 export function KeychainAvailable() {
   return window['go']['app']['ConnectionsAPI']['KeychainAvailable']();
 }

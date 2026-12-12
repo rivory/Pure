@@ -182,6 +182,18 @@ func (a *ConnectionsAPI) DeleteConnection(connUUID string) error {
 	return fail("DeleteConnection", a.svc().Delete(ctx, connUUID))
 }
 
+// DescribeCertificate returns the name, issuer and end of validity of each
+// certificate in PEM text, for the connection form to show. Text that holds no
+// certificate is a VALIDATION error.
+func (a *ConnectionsAPI) DescribeCertificate(pem string) ([]model.CertificateInfo, error) {
+	infos, err := model.DescribeRootCert(pem)
+	if err != nil {
+		return nil, fail("DescribeCertificate", err)
+	}
+
+	return infos, nil
+}
+
 // KeychainAvailable reports whether this computer can keep passwords across
 // runs. When it cannot, the form offers no "save password".
 func (a *ConnectionsAPI) KeychainAvailable() bool {
