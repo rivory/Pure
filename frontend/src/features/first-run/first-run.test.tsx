@@ -6,6 +6,7 @@ import { AppError, connections, model, schema } from "@/api"
 import { useCommandRegistry } from "@/app/commands/registry"
 import { useUiStore } from "@/app/ui-store"
 import { useShortcuts } from "@/app/use-shortcuts"
+import { useMotionStore } from "@/features/settings/motion-store"
 import { useConnectionStore } from "@/features/connections/store"
 import { queryKeys } from "@/shared/lib/query-keys"
 import {
@@ -51,6 +52,8 @@ beforeEach(() => {
   useConnectionStore.setState(useConnectionStore.getInitialState(), true)
   useUiStore.setState(useUiStore.getInitialState(), true)
   useUiStore.setState({ view: "first-run" })
+  // No pause between the steps in tests.
+  useMotionStore.setState({ level: "off" })
   vi.mocked(connections.keychainAvailable).mockResolvedValue(true)
   vi.mocked(connections.add).mockResolvedValue(saved)
   vi.mocked(connections.setActive).mockResolvedValue(undefined)

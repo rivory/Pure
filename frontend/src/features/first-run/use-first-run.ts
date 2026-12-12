@@ -8,6 +8,7 @@ import {
   type model,
 } from "@/api"
 import { useUiStore } from "@/app/ui-store"
+import { useMotionStore } from "@/features/settings/motion-store"
 import { connectionKey } from "@/features/connections/connection-key"
 import { useConnectionStore } from "@/features/connections/store"
 import { queryKeys } from "@/shared/lib/query-keys"
@@ -41,6 +42,17 @@ export type Step =
     }
   | { kind: "ready"; saved: model.Connection; databases: Array<model.Database> }
 
+// A local database answers in a few milliseconds, which would make the steps
+// flash by unseen. Each step stays on screen at least this long, unless the
+// motion setting is Off.
+export const STEP_MIN_MS = 800
+
+async function hold(since: number) {
+  if (useMotionStore.getState().level === "off") return
+  const left = STEP_MIN_MS - (Date.now() - since)
+  if (left > 0) await new Promise((resolve) => setTimeout(resolve, left))
+}
+
 function targetOf(c: model.Connection): Target {
   return {
     host: c.host,
@@ -73,12 +85,16 @@ export function useFirstRun() {
       let phase: "activating" | "reading" = "activating"
       try {
         setStep({ kind: "connecting", phase, target })
+        let since = Date.now()
         await connections.setActive(saved)
+        await hold(since)
         if (run.current !== id) return
 
         phase = "reading"
         setStep({ kind: "connecting", phase, target })
+        since = Date.now()
         const databases = (await schema.listDatabases()) ?? []
+        await hold(since)
         if (run.current !== id) return
 
         queryClient.setQueryData(
@@ -109,7 +125,9 @@ export function useFirstRun() {
 
       let saved: model.Connection
       try {
+        const since = Date.now()
         saved = await connections.add(connection, password)
+        await hold(since)
       } catch (e) {
         if (run.current !== id) return
         setStep({ kind: "failed", stage: "add", error: toAppError(e), target })
