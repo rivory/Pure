@@ -90,7 +90,17 @@ export function ResultView({
 
     case "running":
       // Until the run is slow, the last result stays as it was.
-      if (!slow) return run.result && !run.error ? <Done run={run} /> : null
+      if (!slow) {
+        if (!run.result || run.error) return null
+        const wasCancelled = run.result.statements.some(
+          (st) => st.error?.code === "CANCELLED",
+        )
+        return wasCancelled ? (
+          <Cancelled run={run} onRunAgain={onRunAgain} />
+        ) : (
+          <Done run={run} />
+        )
+      }
       return (
         <div role="status" className="flex flex-col gap-3 p-4">
           <span>{text.running(seconds, cancelKey)}</span>
@@ -119,32 +129,8 @@ export function ResultView({
         </div>
       )
 
-    case "cancelled": {
-      const failed = run.result?.statements.find(
-        (s) => s.error?.code === "CANCELLED",
-      )
-      return (
-        <div
-          role="status"
-          className="fr-in m-4 flex flex-col gap-2 rounded-xl border border-ps-line p-4"
-        >
-          <span className="font-medium">
-            {text.cancelledAfter(Math.round((failed?.durationMs ?? 0) / 1000))}
-          </span>
-          <span className="text-ps-text2">
-            {text.cancelledBody(
-              (failed?.index ?? 0) > 0,
-              run.txStatus !== "idle",
-            )}
-          </span>
-          <span className="flex gap-2">
-            <Button type="button" onClick={onRunAgain}>
-              {text.runAgain}
-            </Button>
-          </span>
-        </div>
-      )
-    }
+    case "cancelled":
+      return <Cancelled run={run} onRunAgain={onRunAgain} />
 
     case "done":
       return <Done run={run} />
@@ -217,5 +203,35 @@ function Done({ run }: { run: TabRun }) {
       )}
       {!failed && lastSet && <RowsTable set={lastSet} />}
     </>
+  )
+}
+
+function Cancelled({
+  run,
+  onRunAgain,
+}: {
+  run: TabRun
+  onRunAgain: () => void
+}) {
+  const failed = run.result?.statements.find(
+    (s) => s.error?.code === "CANCELLED",
+  )
+  return (
+    <div
+      role="status"
+      className="fr-in m-4 flex flex-col gap-2 rounded-xl border border-ps-line p-4"
+    >
+      <span className="font-medium">
+        {text.cancelledAfter(Math.round((failed?.durationMs ?? 0) / 1000))}
+      </span>
+      <span className="text-ps-text2">
+        {text.cancelledBody((failed?.index ?? 0) > 0, run.txStatus !== "idle")}
+      </span>
+      <span className="flex gap-2">
+        <Button type="button" onClick={onRunAgain}>
+          {text.runAgain}
+        </Button>
+      </span>
+    </div>
   )
 }

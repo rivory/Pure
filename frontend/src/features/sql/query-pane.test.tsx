@@ -168,6 +168,31 @@ describe("QueryPane", () => {
     expect(screen.queryByRole("button", { name: /^Cancel/ })).toBeNull()
   })
 
+  it("keeps the cancelled card, not an error, while the next run is still fast", async () => {
+    const cancelled = ran([
+      statement({
+        error: {
+          code: "CANCELLED",
+          sqlState: "57014",
+          message: "canceling",
+          position: -1,
+        },
+        durationMs: 6000,
+      }),
+    ])
+    vi.mocked(query.run)
+      .mockResolvedValueOnce(cancelled)
+      .mockReturnValueOnce(new Promise(() => undefined))
+    const user = renderPane("select pg_sleep(30)")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    await screen.findByText("Cancelled after 6 s")
+    await user.click(screen.getByRole("button", { name: /^Run\s?(⌘|Ctrl)/ }))
+
+    expect(screen.getByText("Cancelled after 6 s")).toBeInTheDocument()
+    expect(screen.queryByText(/Query failed/)).toBeNull()
+  })
+
   it("cancels with the keyboard when the focus is not in the editor", async () => {
     vi.mocked(query.run).mockReturnValue(new Promise(() => undefined))
     const user = renderPane("select pg_sleep(30)")
