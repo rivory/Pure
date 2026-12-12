@@ -47,10 +47,10 @@ describe("Settings", () => {
     const button = screen.getByRole("button", { name: "Settings" })
 
     await user.click(button)
-    await user.click(screen.getByRole("radio", { name: "Reduced" }))
+    await user.click(screen.getByRole("radio", { name: "Calm" }))
 
-    expect(useMotionStore.getState().motion).toBe("reduced")
-    expect(document.documentElement.dataset.motion).toBe("reduced")
+    expect(useMotionStore.getState().motion).toBe("calm")
+    expect(document.documentElement.dataset.motion).toBe("calm")
 
     await user.keyboard("{Escape}")
 

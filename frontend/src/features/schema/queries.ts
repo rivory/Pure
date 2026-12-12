@@ -49,6 +49,10 @@ export function useDatabases() {
     queryKey: queryKeys.databases(activeKey),
     queryFn: loadDatabases,
     enabled: connected,
+    // The first-run flow reads the list before the app opens: it is not read
+    // again, with its loading toast, the moment the shell mounts. An edit still
+    // invalidates it.
+    staleTime: 60_000,
     placeholderData: keepPreviousData,
     // loadDatabases shows its own toasts, so the global handler stays quiet.
     meta: { silent: true },

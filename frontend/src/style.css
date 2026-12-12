@@ -57,6 +57,12 @@
   --ps-veil: rgba(23, 23, 23, 0.32);
   --ps-shadow: 0 16px 48px rgba(23, 23, 23, 0.18);
   --ps-sheen: rgba(254, 254, 255, 0.9);
+  /* The lines of the Welcome figure: the lit parts, the silhouette, the middle
+     tone and the faint creases. */
+  --ps-hl-hi: #232327;
+  --ps-hl-edge: #85858d;
+  --ps-hl-mid: #ababb2;
+  --ps-hl-lo: #d6d6db;
   /* The canvas does not change these between the themes. */
   --ps-accent: #1d4ed8;
   --ps-on: #fbfcff;
@@ -121,6 +127,10 @@
   --ps-veil: rgba(0, 0, 0, 0.62);
   --ps-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
   --ps-sheen: rgba(237, 237, 237, 0.11);
+  --ps-hl-hi: #e4e8f0;
+  --ps-hl-edge: #85878f;
+  --ps-hl-mid: #5d5e66;
+  --ps-hl-lo: #3b3c42;
 
   color-scheme: dark;
 }
@@ -247,16 +257,193 @@
 }
 
 /* The one motion setting. The motion store resolves "system" and puts
-   data-motion on <html>. With "reduced", everything still reaches its end state
-   (Radix waits for the end of an exit animation) but without visible movement.
+   data-motion on <html>: "full", "calm" or "off".
+
+   Calm keeps the fades and drops the movement: the animation library moves
+   things through these variables, so zeroing them leaves only the fade. The
+   screens with their own keyframes (the first run) keep a calm base and add
+   movement under [data-motion="full"].
+
+   Off stops everything. Every animation still reaches its end state (Radix
+   waits for the end of an exit animation) but without visible movement.
    !important so that no utility or library duration wins. */
-[data-motion="reduced"] *,
-[data-motion="reduced"] *::before,
-[data-motion="reduced"] *::after {
+[data-motion="calm"] * {
+  --tw-enter-translate-x: 0 !important;
+  --tw-enter-translate-y: 0 !important;
+  --tw-enter-scale: 1 !important;
+  --tw-enter-rotate: 0 !important;
+  --tw-exit-translate-x: 0 !important;
+  --tw-exit-translate-y: 0 !important;
+  --tw-exit-scale: 1 !important;
+  --tw-exit-rotate: 0 !important;
+}
+
+[data-motion="off"] *,
+[data-motion="off"] *::before,
+[data-motion="off"] *::after {
   animation-delay: 0s !important;
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-delay: 0s !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
+}
+
+/* The Welcome figure (features/first-run/figure). The canvas draws it with a
+   background fill and thin lines that keep their width when it scales. */
+.ps-fig path {
+  fill: var(--ps-bg);
+  stroke: var(--ps-hl-mid);
+  stroke-width: 0.9;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  transition: stroke 260ms cubic-bezier(0.5, 0, 0.1, 1);
+}
+.ps-fig .sil {
+  stroke: var(--ps-hl-edge);
+}
+.ps-fig .lo {
+  stroke: var(--ps-hl-lo);
+}
+.ps-fig .nf {
+  fill: none;
+}
+.ps-fig .hi {
+  stroke: var(--ps-hl-hi);
+}
+
+/* The first run's own movements, from the canvas page "Motion". Calm (fades
+   only) is the base. Full adds the movement, and Off stops everything above. */
+@keyframes ps-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ps-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes ps-check {
+  from {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ps-stamp {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  60% {
+    transform: scale(1.25);
+  }
+}
+@keyframes ps-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes ps-pulse {
+  to {
+    opacity: 0.4;
+  }
+}
+@keyframes ps-nudge {
+  25% {
+    transform: translateX(-5px);
+  }
+  55% {
+    transform: translateX(4px);
+  }
+  80% {
+    transform: translateX(-2px);
+  }
+}
+@keyframes ps-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* What arrives on a first-run screen: it fades in (calm), and rises (full). */
+.fr-in {
+  animation: ps-fade 0.3s ease-out backwards;
+}
+[data-motion="full"] .fr-in {
+  animation: ps-rise 0.4s var(--ps-ease) backwards;
+}
+.fr-in:nth-child(2) {
+  animation-delay: 55ms;
+}
+.fr-in:nth-child(3) {
+  animation-delay: 110ms;
+}
+.fr-in:nth-child(4) {
+  animation-delay: 165ms;
+}
+.fr-in:nth-child(5) {
+  animation-delay: 220ms;
+}
+
+/* A step of the connection: it arrives in turn. */
+.fr-step {
+  animation: ps-fade 0.6s ease-out backwards;
+}
+[data-motion="full"] .fr-step {
+  animation: ps-rise 0.7s var(--ps-ease) backwards;
+}
+.fr-step:nth-child(2) {
+  animation-delay: 200ms;
+}
+.fr-step:nth-child(3) {
+  animation-delay: 400ms;
+}
+
+/* The mark of a step: a ring that turns (pulses when calm), a check that draws
+   itself, a cross that shakes once. */
+.fr-mark-run::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  border: 2px solid var(--ps-line);
+  border-top-color: var(--ps-link);
+  animation: ps-pulse 0.8s ease-in-out infinite alternate;
+}
+[data-motion="full"] .fr-mark-run::after {
+  animation: ps-spin 0.8s linear infinite;
+}
+[data-motion="full"] .fr-mark-ok {
+  animation: ps-stamp 0.36s var(--ps-ease) backwards;
+}
+[data-motion="full"] .fr-alert {
+  animation:
+    ps-rise 0.2s var(--ps-ease) backwards,
+    ps-nudge 0.38s 0.2s ease-out;
+}
+.fr-shimmer {
+  position: relative;
+  overflow: hidden;
+  animation: ps-pulse 0.9s ease-in-out infinite alternate;
+}
+[data-motion="full"] .fr-shimmer {
+  animation: none;
+}
+[data-motion="full"] .fr-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--ps-sheen), transparent);
+  transform: translateX(-100%);
+  animation: ps-sweep 1.4s ease-in-out infinite;
 }

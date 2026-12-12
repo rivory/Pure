@@ -218,6 +218,11 @@ func (a *App) Shutdown(_ context.Context) {
 // Timeouts of the calls that go to the server or the disk, and not further.
 const connectionsTimeout = 30 * time.Second
 
+// addConnectionTestTimeout is how long AddConnection tests a new connection before it gives
+// up. The first-run screen tells the user that it stops after 10 seconds, so the
+// two must agree.
+const addConnectionTestTimeout = 10 * time.Second
+
 // withTimeout derives the context of a call.
 func withTimeout(base context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(base, d)

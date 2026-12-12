@@ -23,6 +23,67 @@ export const strings = {
     crashDescription: "This part of the app hit an unexpected error.",
   },
 
+  firstRun: {
+    windowTitle: "pureSQL",
+    welcome: {
+      title: "Connect your first database",
+      intro: "Then write SQL, or ask it questions in plain words.",
+      add: "Add a connection",
+      skip: "Skip for now",
+    },
+    skipped: {
+      sidebar: "No connection yet",
+      title: "Nothing to query yet",
+      intro: "Add a connection when you are ready.",
+      sql: "SQL",
+      askAi: "Ask AI",
+    },
+    details: {
+      title: "Where is your database?",
+      submit: "Connect",
+      passwordRefused:
+        "The server refused this password. Check it and connect again.",
+    },
+    connecting: {
+      title: "Connecting",
+      cancel: "Cancel",
+      giveUp: "Gives up after 10 seconds",
+      rows: {
+        add: (host: string, user: string) =>
+          `Find ${host} and sign in as ${user}`,
+        open: (database: string) => `Open the database ${database}`,
+        read: "Read the tables",
+      },
+    },
+    failed: {
+      signInTitle: "Could not sign in",
+      connectTitle: "Could not connect",
+      afterSaveTitle: "Connected, but the next step failed",
+      afterSaveNote:
+        "The connection is saved. Try again, or open the app and change it there.",
+      checkPassword: "Check the password",
+      backToForm: "Back to the form",
+      startOver: "Start over",
+      openApp: "Open the app",
+      hints: {
+        authFailed: "Check the user name and the password.",
+        connRefused:
+          "Check the host and the port, and that the server is running.",
+        tls: "Check the SSL mode and the root certificate in Advanced.",
+      },
+    },
+    ready: {
+      title: (name: string) => `${name} is ready`,
+      intro: "pureSQL found these tables.",
+      noTables: "There are no tables yet in the public schema.",
+      more: (count: number) => `and ${count} more`,
+      start: "Start now",
+    },
+    addShortcutMac: "⌘N",
+    addShortcutOther: "Ctrl N",
+    addCommand: { title: "Add a connection", keywords: ["new", "database"] },
+  },
+
   palette: {
     label: "Command palette",
     description: "Type to find a command, then press Enter to run it.",
@@ -69,7 +130,7 @@ export const strings = {
     theme: "Theme",
     themes: { dark: "Dark", light: "Light" },
     motion: "Motion",
-    motions: { system: "System", full: "On", reduced: "Reduced" },
+    motions: { system: "System", full: "Full", calm: "Calm", off: "Off" },
   },
 
   connections: {
@@ -128,6 +189,10 @@ export const strings = {
         ignored: (names: string[]) => `Not used: ${names.join(", ")}.`,
       },
       advanced: "Advanced",
+      hideAdvanced: "Hide advanced",
+      back: "Back",
+      fillExample: "Fill an example",
+      stackedHint: "PostgreSQL only for now. Encryption is under Advanced.",
       namePlaceholder: "Defaults to database@host",
       required: {
         host: "Enter the host.",

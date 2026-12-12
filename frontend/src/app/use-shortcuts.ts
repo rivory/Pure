@@ -27,6 +27,8 @@ export function useShortcuts() {
       if (!e.metaKey && !e.ctrlKey) return
 
       if (e.key.toLowerCase() === "k" && !e.shiftKey && !e.altKey) {
+        // The palette searches the app, which Welcome does not show yet.
+        if (useUiStore.getState().view !== "app") return
         // Not over another dialog; over the palette itself it closes it.
         if (document.querySelector(OTHER_DIALOG_OPEN)) return
         e.preventDefault()

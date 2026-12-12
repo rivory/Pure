@@ -1,18 +1,35 @@
 import { useAppCommands } from "@/app/commands/app-commands"
 import { Shell } from "@/app/shell"
+import { useInitialView } from "@/app/use-initial-view"
 import { useShortcuts } from "@/app/use-shortcuts"
+import { useUiStore } from "@/app/ui-store"
 import {
   useActivateConnection,
   useAutoSelectFirst,
 } from "@/features/connections/queries"
+import { FirstRun } from "@/features/first-run/first-run"
 
-export default function App() {
+// The app proper: it starts selecting, activating and registering commands only
+// once it is the view, so that the Welcome screen does not drive a connection
+// of its own accord.
+function AppMain() {
   // The connection list, the selection and the activation live in the
   // connections feature (queries and store).
   useAutoSelectFirst()
   useActivateConnection()
   useAppCommands()
-  useShortcuts()
 
   return <Shell />
+}
+
+export default function App() {
+  const view = useUiStore((s) => s.view)
+  useInitialView()
+  useShortcuts()
+
+  // Before the list answers the window is only its background: no Welcome
+  // flash for a user who has connections.
+  if (view === "loading") return <div className="h-svh bg-ps-bg" />
+  if (view === "first-run") return <FirstRun />
+  return <AppMain />
 }

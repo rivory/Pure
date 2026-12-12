@@ -135,6 +135,20 @@ describe("useActivateConnection", () => {
     expect(connections.setActive).toHaveBeenCalledWith(first)
   })
 
+  it("does not send a connection the backend has activated already", async () => {
+    // What the first-run flow leaves behind when it opens the app.
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.connections, [first])
+    useConnectionStore.getState().select("uuid-1")
+    useConnectionStore.getState().markActivated("uuid-1")
+
+    const { result } = renderHookWithProviders(useFlow, { queryClient })
+
+    expect(result.current.connected).toBe(true)
+    await Promise.resolve()
+    expect(connections.setActive).not.toHaveBeenCalled()
+  })
+
   it("activates again when another connection is selected", async () => {
     const { result } = renderHookWithProviders(useFlow, {
       reactStrictMode: true,

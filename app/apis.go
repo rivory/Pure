@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 
+	"pureSQL/internal/apperr"
 	"pureSQL/internal/model"
 	"pureSQL/internal/query"
 	"pureSQL/internal/schema"
@@ -132,11 +134,17 @@ func (a *ConnectionsAPI) ListConnections() ([]model.Connection, error) {
 // ListConnections would (no password; SavePassword is false on a computer
 // without a keychain, whatever was asked).
 func (a *ConnectionsAPI) AddConnection(conn model.Connection, password string) (model.Connection, error) {
-	ctx, cancel := withTimeout(a.base(), connectionsTimeout)
+	ctx, cancel := withTimeout(a.base(), addConnectionTestTimeout)
 	defer cancel()
 
 	saved, err := a.svc().Add(ctx, conn, password)
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			// "context deadline exceeded" tells the user nothing.
+			e := apperr.New(apperr.CodeConnRefused, fmt.Sprintf("The server did not answer within %d seconds. Check the host and the port.", int(addConnectionTestTimeout.Seconds())))
+			e.Retryable = true
+			err = e
+		}
 		return model.Connection{}, fail("AddConnection", err)
 	}
 

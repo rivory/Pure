@@ -552,3 +552,31 @@ func TestChooseCertificate(t *testing.T) {
 		}
 	})
 }
+
+func TestAddConnectionGivesUpAfterTenSeconds(t *testing.T) {
+	fake := &fakeConns{}
+	api := &ConnectionsAPI{base: func() context.Context { return context.Background() }, svc: func() connectionService { return fake }}
+
+	if _, err := api.AddConnection(model.Connection{}, ""); err != nil {
+		t.Fatal(err)
+	}
+	deadline, ok := fake.ctx.Deadline()
+	if !ok || time.Until(deadline) > addConnectionTestTimeout || time.Until(deadline) < addConnectionTestTimeout-2*time.Second {
+		t.Errorf("deadline = %v, %v, want about %v from now", deadline, ok, addConnectionTestTimeout)
+	}
+	if addConnectionTestTimeout != 10*time.Second {
+		t.Errorf("addConnectionTestTimeout = %v: the first-run screen says 10 seconds", addConnectionTestTimeout)
+	}
+
+	// A server that does not answer: the user reads a sentence, not the
+	// context error, and can retry.
+	fake.err = fmt.Errorf("failed to connect: %w", context.DeadlineExceeded)
+	_, err := api.AddConnection(model.Connection{}, "")
+	got := apperr.From(err)
+	if got == nil || got.Code != apperr.CodeConnRefused || !got.Retryable {
+		t.Fatalf("err = %#v, want a retryable %s", got, apperr.CodeConnRefused)
+	}
+	if !strings.Contains(got.Message, "did not answer within 10 seconds") {
+		t.Errorf("Message = %q", got.Message)
+	}
+}
