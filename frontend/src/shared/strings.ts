@@ -103,9 +103,63 @@ export const strings = {
       automatic: "Automatic",
       prefer: "Prefer encryption",
       require: "Require encryption",
+      verifyCa: "Verify the certificate (CA)",
+      verifyFull: "Verify the certificate and the host name",
       disable: "No encryption",
     },
 
+    form: {
+      url: "Connection URL",
+      urlPlaceholder: "Paste postgres://user:password@host:5432/database",
+      urlHint: "Fills the fields below. The password stays in its field.",
+      urlErrors: {
+        notAUrl: "This is not a postgres:// or postgresql:// URL.",
+        keyValue:
+          "A host=... dbname=... string is not supported. Use a postgres:// URL or fill the fields.",
+        manyHosts: "A URL with several hosts is not supported. Use one host.",
+        invalid: "This URL could not be read. Check the port and any % signs.",
+      },
+      urlNotes: {
+        allowMapped: "sslmode=allow was set to Prefer encryption.",
+        unknownSslMode: (value: string) =>
+          `The SSL mode "${value}" is not known, so it was left as it was.`,
+        rootCertFile:
+          "A root certificate file in the URL is not read: choose the file under Advanced.",
+        ignored: (names: string[]) => `Not used: ${names.join(", ")}.`,
+      },
+      advanced: "Advanced",
+      namePlaceholder: "Defaults to database@host",
+      required: {
+        host: "Enter the host.",
+        username: "Enter the user name.",
+      },
+      portInvalid: "The port is a number from 1 to 65535.",
+      certificate: {
+        label: "Root certificate",
+        choose: "Choose file",
+        replace: "Choose another file",
+        remove: "Remove",
+        none: "No certificate chosen.",
+        issuedBy: (issuer: string) => `issued by ${issuer}`,
+        expires: (date: string) => `expires ${date}`,
+        expired: "expired",
+        loadFailed: "The certificate could not be read.",
+        required:
+          "Choose the root certificate of the server, or use the system's trusted certificates.",
+        useSystem: "Use the system's trusted certificates",
+        useSystemHint:
+          "For servers whose certificate comes from a public authority.",
+      },
+      unixSocket:
+        "Certificate checks do not apply to a unix socket. Choose another mode.",
+      remoteWarning:
+        "This sends data to a remote server without checking who it is, or without encryption. Anyone on the network path can read or change it.",
+      autoHint:
+        "Automatic encrypts the connection to a remote server but does not check who it is. Choose a verify mode to check.",
+      savePassword: "Save the password in the system keychain",
+      savePasswordHint:
+        "Without it, you enter the password again each time you open the app.",
+    },
     list: {
       description: "Establish or create a new connection.",
     },

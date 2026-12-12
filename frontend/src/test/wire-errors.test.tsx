@@ -19,7 +19,12 @@ import { renderHookWithProviders, renderWithProviders } from "@/test/render"
 vi.mock("sonner")
 vi.mock("@/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api")>()),
-  connections: { list: vi.fn(), add: vi.fn(), update: vi.fn() },
+  connections: {
+    list: vi.fn(),
+    add: vi.fn(),
+    update: vi.fn(),
+    keychainAvailable: vi.fn(),
+  },
   schema: { listDatabases: vi.fn() },
 }))
 
@@ -57,7 +62,8 @@ describe.each(APP_ERROR_CODES)("an error with code %s", (code) => {
       <ConnectionAddDialog dialogTrigger={<button>New</button>} />,
     )
     await user.click(screen.getByRole("button", { name: "New" }))
-    await user.type(screen.getByLabelText("Port"), "5432")
+    await user.type(screen.getByLabelText("Host"), "db.example.com")
+    await user.type(screen.getByLabelText("Username"), "app")
     await user.click(screen.getByRole("button", { name: "Add" }))
 
     await waitFor(() =>

@@ -11,10 +11,21 @@ import {
 } from "@/shared/ui/select"
 
 // The values the backend accepts. The empty one means "automatic": prefer for a
-// local host, require otherwise. verify-ca and verify-full come with the
-// certificate field, which is not built yet.
-export const sslModeSchema = z.enum(["", "prefer", "require", "disable"])
+// local host, require otherwise.
+export const sslModeSchema = z.enum([
+  "",
+  "disable",
+  "prefer",
+  "require",
+  "verify-ca",
+  "verify-full",
+])
 export type SSLMode = z.infer<typeof sslModeSchema>
+
+// The modes that check the server's certificate.
+export function isVerifyMode(mode: string): boolean {
+  return mode === "verify-ca" || mode === "verify-full"
+}
 
 // Radix does not accept an empty value for an item, so the empty mode is
 // shown under this one.
@@ -24,10 +35,12 @@ const options: { value: SSLMode; label: string }[] = [
   { value: "", label: strings.connections.sslModes.automatic },
   { value: "prefer", label: strings.connections.sslModes.prefer },
   { value: "require", label: strings.connections.sslModes.require },
+  { value: "verify-ca", label: strings.connections.sslModes.verifyCa },
+  { value: "verify-full", label: strings.connections.sslModes.verifyFull },
   { value: "disable", label: strings.connections.sslModes.disable },
 ]
 
-// A row of the connection forms: the label and the select.
+// A row of the connection form: the label and the select.
 export function SSLModeSelect({
   value,
   onChange,
