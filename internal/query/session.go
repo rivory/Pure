@@ -46,6 +46,9 @@ const PolicyUser Policy = "user"
 type Request struct {
 	SQL    string `json:"sql"`
 	Policy Policy `json:"policy"`
+	// Confirmed says the user saw the CONFIRM_REQUIRED warning of this script
+	// and wants it to run.
+	Confirmed bool `json:"confirmed"`
 }
 
 // Column describes a column of a result set.
@@ -227,6 +230,9 @@ func (s *Session) Close(ctx context.Context) error {
 // error). The error is for a run that could not start or that lost the
 // connection. Cancelling ctx cancels the statement on the server.
 func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
+	if req.Policy != "" && req.Policy != PolicyUser {
+		return nil, apperr.New(apperr.CodeValidation, "unknown policy: "+string(req.Policy))
+	}
 	if !s.runMu.TryLock() {
 		e := apperr.New(apperr.CodeBusy, "This tab is still running a query.")
 		e.Retryable = true
@@ -259,6 +265,14 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 		if refusesCopy(st.SQL) {
 			return nil, apperr.New(apperr.CodeValidation,
 				"COPY FROM STDIN and COPY TO STDOUT are not supported here. Use COPY with a file on the server, or INSERT.")
+		}
+	}
+
+	if !req.Confirmed {
+		if dangers := Dangers(stmts); len(dangers) > 0 {
+			e := apperr.New(apperr.CodeConfirmRequired, "This script changes or removes data in bulk.")
+			e.Detail = confirmDetail(dangers)
+			return nil, e
 		}
 	}
 

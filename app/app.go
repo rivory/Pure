@@ -63,11 +63,11 @@ type App struct {
 type services struct {
 	conns  *conn.Service
 	schema *schema.Service
-	query  *query.Service
+	query  *query.Engine
 }
 
 func newServices(c *conn.Service) services {
-	return services{conns: c, schema: schema.New(c), query: query.New(c)}
+	return services{conns: c, schema: schema.New(c), query: query.NewEngine(c, query.DefaultBudget)}
 }
 
 // New returns an app that keeps its files in paths. Nothing is opened until
@@ -101,7 +101,7 @@ func newApp(paths config.Paths) *App {
 
 	a.Connections = &ConnectionsAPI{base: a.baseContext, svc: func() connectionService { return a.current().conns }, files: wailsFiles{}}
 	a.Schema = &SchemaAPI{base: a.baseContext, svc: func() schemaService { return a.current().schema }}
-	a.Query = &QueryAPI{base: a.baseContext, svc: func() queryService { return a.current().query }, jobs: a.jobs}
+	a.Query = &QueryAPI{base: a.baseContext, svc: func() queryService { return a.current().query }, runs: a.jobs}
 	a.Window = &WindowAPI{base: a.baseContext, rt: wailsWindow{}}
 	a.Settings = &SettingsAPI{}
 
@@ -200,10 +200,12 @@ func (a *App) openServices(ctx context.Context) (*conn.Service, *store.Store, er
 // Shutdown is called by Wails when the application closes.
 func (a *App) Shutdown(_ context.Context) {
 	a.mu.Lock()
-	conns, st, logs := a.services.conns, a.store, a.logs
+	conns, engine, st, logs := a.services.conns, a.services.query, a.store, a.logs
 	a.store, a.logs = nil, nil
 	a.mu.Unlock()
 
+	// The sessions first: closing one rolls back its open transaction.
+	engine.Close()
 	conns.Close()
 	if st != nil {
 		if err := st.Close(); err != nil {

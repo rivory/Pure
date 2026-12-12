@@ -4,4 +4,10 @@ import {query} from '../models';
 
 export function Cancel(arg1:string):Promise<void>;
 
-export function Query(arg1:string,arg2:string):Promise<query.QueryResult>;
+export function CloseSession(arg1:string):Promise<void>;
+
+export function GetPage(arg1:string,arg2:number,arg3:number):Promise<query.Page>;
+
+export function OpenSession(arg1:string,arg2:string):Promise<string>;
+
+export function Run(arg1:string,arg2:string,arg3:query.Request):Promise<query.Result>;
