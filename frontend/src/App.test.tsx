@@ -6,6 +6,7 @@ import { useConnectionStore } from "@/features/connections/store"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import { useCommandRegistry } from "@/app/commands/registry"
 import { useUiStore } from "@/app/ui-store"
+import { makeConnection } from "@/test/fixtures"
 import { renderWithProviders } from "@/test/render"
 import App from "./App"
 
@@ -29,6 +30,8 @@ beforeEach(() => {
   useConnectionStore.setState(useConnectionStore.getInitialState(), true)
   useTabsStore.setState(useTabsStore.getInitialState(), true)
   useUiStore.setState(useUiStore.getInitialState(), true)
+  // These tests drive the app, not the Welcome screen.
+  useUiStore.setState({ view: "app" })
 })
 
 describe("App", () => {
@@ -112,5 +115,42 @@ describe("App", () => {
       expect(useUiStore.getState().paletteOpen).toBe(false)
       expect(useTabsStore.getState().tabs).toHaveLength(1)
     })
+  })
+})
+
+describe("App views", () => {
+  beforeEach(() => {
+    useUiStore.setState({ view: "loading" })
+  })
+
+  it("shows neither Welcome nor the app before the list has answered", () => {
+    vi.mocked(connections.list).mockReturnValue(new Promise(() => undefined))
+
+    renderWithProviders(<App />)
+
+    expect(screen.queryByText("Welcome to pureSQL")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Run Query" })).toBeNull()
+  })
+
+  it("shows Welcome, not the shell, when there is no saved connection", async () => {
+    vi.mocked(connections.list).mockResolvedValue([])
+
+    renderWithProviders(<App />)
+
+    expect(await screen.findByText("Welcome to pureSQL")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Run Query" })).toBeNull()
+    expect(connections.setActive).not.toHaveBeenCalled()
+  })
+
+  it("opens the shell at once when there is a saved connection", async () => {
+    vi.mocked(connections.list).mockResolvedValue([makeConnection()])
+    vi.mocked(connections.setActive).mockResolvedValue(undefined)
+
+    renderWithProviders(<App />)
+
+    expect(
+      await screen.findByRole("button", { name: "Run Query" }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Welcome to pureSQL")).toBeNull()
   })
 })

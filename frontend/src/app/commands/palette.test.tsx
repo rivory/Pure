@@ -30,6 +30,8 @@ beforeEach(() => {
   useConnectionStore.setState(useConnectionStore.getInitialState(), true)
   useTabsStore.setState(useTabsStore.getInitialState(), true)
   useUiStore.setState(useUiStore.getInitialState(), true)
+  // These tests drive the app, not the Welcome screen.
+  useUiStore.setState({ view: "app" })
   useThemeStore.getState().setTheme("dark")
 })
 

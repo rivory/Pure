@@ -90,6 +90,8 @@ export function useActivateConnection(): { connected: boolean } {
     const key = connectionKey(active)
     if (requestedKey.current === key) return
     requestedKey.current = key
+    // The first-run flow has activated it already, before the app opened.
+    if (useConnectionStore.getState().activatedKey === key) return
     mutate(active)
   }, [active, mutate])
 

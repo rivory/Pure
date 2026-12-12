@@ -23,6 +23,39 @@ export const strings = {
     crashDescription: "This part of the app hit an unexpected error.",
   },
 
+  firstRun: {
+    title: "Welcome to pureSQL",
+    intro: "Connect to a PostgreSQL database to begin.",
+    submit: "Connect",
+    connecting: {
+      saving: (host: string) => `Testing the connection to ${host}`,
+      activating: "Opening the connection",
+      reading: "Reading the databases",
+    },
+    ready: {
+      title: "Connected",
+      summary: (name: string, count: number) =>
+        count === 0
+          ? `${name} answered, and it has no databases you can see.`
+          : `${name} has ${count} ${count === 1 ? "database" : "databases"}.`,
+      open: "Open pureSQL",
+    },
+    failed: {
+      addTitle: "Could not connect",
+      afterSaveTitle: "Connected, but the next step failed",
+      afterSaveNote:
+        "The connection is saved. Try again, or open the app and change it there.",
+      back: "Back to the form",
+      openApp: "Open the app",
+      hints: {
+        authFailed: "Check the user name and the password.",
+        connRefused:
+          "Check the host and the port, and that the server is running.",
+        tls: "Check the SSL mode and the root certificate in Advanced.",
+      },
+    },
+  },
+
   palette: {
     label: "Command palette",
     description: "Type to find a command, then press Enter to run it.",
