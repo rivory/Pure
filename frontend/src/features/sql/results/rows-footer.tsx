@@ -2,31 +2,38 @@ import type { ResultSet } from "@/api"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Skeleton } from "@/shared/ui/skeleton"
-import { PAGE_ROWS } from "../run-controller"
+import { PAGE_SIZES } from "../run-controller"
 import type { PageState } from "../session-store"
 
 const text = strings.sql
 
-// After this many loaded rows the plain table gets slow (the real grid is S4).
-export const SLOW_TABLE_ROWS = 5000
-
-// Under the rows: the truncated banner, the rows being loaded, Load more, and
-// what to do when the server no longer has the rest.
+// Under the rows: the page controls, the page being loaded, what to do when the
+// server no longer has the rows, and the truncated banner.
 export function RowsFooter({
   set,
   page,
-  loaded,
+  index,
+  size,
   disabled,
-  onLoadMore,
+  onPage,
+  onSize,
 }: {
   set: ResultSet
+  // The page being asked of the server, if the page on screen is not among the
+  // first rows.
   page: PageState | undefined
-  // How many rows are in the table now.
-  loaded: number
+  index: number
+  size: number
   disabled: boolean
-  onLoadMore: () => void
+  onPage: (index: number) => void
+  onSize: (size: number) => void
 }) {
-  const more = loaded < set.rowCount
+  const start = index * size
+  const end = Math.min(start + size, set.rowCount)
+  const busy = disabled || page?.loading === true
+  // The smallest page size: a result that fits in one page needs no controls.
+  const paged = set.rowCount > PAGE_SIZES[0]
+
   return (
     <div className="flex flex-none flex-col">
       {page?.loading && (
@@ -35,29 +42,10 @@ export function RowsFooter({
           className="flex flex-col gap-2 border-t border-ps-line px-4 py-2"
         >
           <span className="text-xs text-ps-muted">
-            {text.loadingRows(
-              loaded + 1,
-              Math.min(loaded + PAGE_ROWS, set.rowCount),
-            )}
+            {text.loadingRows(start + 1, end)}
           </span>
           <Skeleton className="h-3 w-[96%]" />
           <Skeleton className="h-3 w-[88%]" />
-        </div>
-      )}
-      {more && !page?.loading && !page?.evicted && (
-        <div className="flex items-center gap-3 border-t border-ps-line px-4 py-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={disabled}
-            onClick={onLoadMore}
-          >
-            {text.loadMore}
-          </Button>
-          {loaded >= SLOW_TABLE_ROWS && (
-            <span className="text-xs text-ps-muted">{text.slowTable}</span>
-          )}
         </div>
       )}
       {page?.evicted && (
@@ -74,6 +62,48 @@ export function RowsFooter({
           className="border-t border-ps-line px-4 py-2 text-xs text-ps-err"
         >
           {text.pageError(page.error)}
+        </div>
+      )}
+      {paged && (
+        <div className="flex items-center gap-3 border-t border-ps-line px-4 py-2 text-xs text-ps-text2">
+          <label className="flex flex-row items-center gap-2">
+            {text.pageSizeLabel}
+            <select
+              value={size}
+              disabled={disabled}
+              onChange={(e) => onSize(Number(e.target.value))}
+              className="h-7 rounded-md border border-ps-line bg-ps-bg px-2 text-ps-text"
+            >
+              {PAGE_SIZES.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="ml-auto tabular-nums">
+            {text.pageRange(start + 1, end, set.rowCount)}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label={text.previousPage}
+            disabled={busy || index === 0}
+            onClick={() => onPage(index - 1)}
+          >
+            ‹
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label={text.nextPage}
+            disabled={busy || end >= set.rowCount}
+            onClick={() => onPage(index + 1)}
+          >
+            ›
+          </Button>
         </div>
       )}
       {set.truncated && (

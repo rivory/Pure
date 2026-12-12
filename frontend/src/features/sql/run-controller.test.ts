@@ -3,7 +3,8 @@ import { AppError, query } from "@/api"
 import {
   cancelTab,
   closeTabSession,
-  loadMore,
+  setPageSize,
+  showPage,
   reconnect,
   runTab,
 } from "./run-controller"
@@ -313,45 +314,73 @@ describe("confirm", () => {
   })
 })
 
-describe("loadMore", () => {
+describe("pages", () => {
+  const set = { id: "set-1", rowCount: 1200, rows: { length: 500 } }
+
   async function ranWithSet() {
     vi.mocked(query.run).mockResolvedValue(
       result({
         statements: [
-          { index: 0, set: { id: "set-1", rows: [[1]], rowCount: 5 } },
+          { index: 0, set: { id: "set-1", rows: [[1]], rowCount: 1200 } },
         ],
       }),
     )
     await runTab("t1", "conn-1", "select")
   }
 
-  it("appends pages, and a second click while loading does nothing", async () => {
+  it("does not ask the server for a page inside the first rows", async () => {
+    await ranWithSet()
+
+    await showPage("t1", set, 3) // rows 300 to 399 of 100
+
+    expect(query.getPage).not.toHaveBeenCalled()
+    expect(state().pageIndex["set-1"]).toBe(3)
+  })
+
+  it("asks for a page beyond the first rows, and only once at a time", async () => {
     await ranWithSet()
     let answer: (p: never) => void = () => undefined
     vi.mocked(query.getPage).mockReturnValue(
       new Promise((resolve) => (answer = resolve)),
     )
 
-    const first = loadMore("t1", "set-1", 1)
-    void loadMore("t1", "set-1", 1)
-    answer({ rows: [[2], [3]], offset: 1, total: 5 } as never)
+    const first = showPage("t1", set, 6) // rows 600 to 699
+    void showPage("t1", set, 6)
+    answer({ rows: [[601]], offset: 600, total: 1200 } as never)
     await first
 
     expect(query.getPage).toHaveBeenCalledTimes(1)
-    expect(query.getPage).toHaveBeenCalledWith("set-1", 1, 500)
+    expect(query.getPage).toHaveBeenCalledWith("set-1", 600, 100)
     expect(state().pages["set-1"]).toMatchObject({
-      rows: [[2], [3]],
+      start: 600,
+      rows: [[601]],
       loading: false,
     })
   })
 
-  it("marks the set as gone on NOT_FOUND", async () => {
+  it("asks for a shorter last page", async () => {
+    await ranWithSet()
+    vi.mocked(query.getPage).mockResolvedValue({
+      rows: [],
+      offset: 1100,
+      total: 1200,
+    } as never)
+
+    await showPage("t1", set, 11) // rows 1100 to 1199, the last page
+
+    setPageSize("t1", 250)
+    await showPage("t1", set, 4) // rows 1000 to 1199: 200 rows
+
+    expect(query.getPage).toHaveBeenLastCalledWith("set-1", 1000, 200)
+  })
+
+  it("marks the rows as gone on NOT_FOUND", async () => {
     await ranWithSet()
     vi.mocked(query.getPage).mockRejectedValue(
       new AppError("NOT_FOUND", "gone"),
     )
 
-    await loadMore("t1", "set-1", 1)
+    await showPage("t1", set, 6)
 
     expect(state().pages["set-1"]).toMatchObject({
       evicted: true,
@@ -359,18 +388,29 @@ describe("loadMore", () => {
     })
   })
 
-  it("drops an answer that arrives after another run", async () => {
+  it("drops an answer that arrives after another run or another page", async () => {
     await ranWithSet()
     let answer: (p: never) => void = () => undefined
     vi.mocked(query.getPage).mockReturnValue(
       new Promise((resolve) => (answer = resolve)),
     )
-    const pending = loadMore("t1", "set-1", 1)
+    const pending = showPage("t1", set, 6)
 
-    await ranWithSet()
-    answer({ rows: [[9]], offset: 1, total: 5 } as never)
+    await showPage("t1", set, 0) // back to the first rows
+    answer({ rows: [[601]], offset: 600, total: 1200 } as never)
     await pending
 
-    expect(state().pages).toEqual({})
+    expect(state().pages["set-1"]?.rows ?? []).toEqual([])
+  })
+
+  it("goes back to the first page when the size changes, and keeps the size for the next run", async () => {
+    await ranWithSet()
+    await showPage("t1", set, 3)
+
+    setPageSize("t1", 25)
+    expect(state()).toMatchObject({ pageSize: 25, pageIndex: {}, pages: {} })
+
+    await ranWithSet()
+    expect(state().pageSize).toBe(25)
   })
 })

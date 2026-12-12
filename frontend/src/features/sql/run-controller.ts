@@ -79,6 +79,7 @@ export async function runTab(
       phase: cancelled ? "cancelled" : "done",
       result,
       pages: {},
+      pageIndex: {},
       txStatus: result.txStatus as TxStatus,
       runId: null,
     })
@@ -134,52 +135,61 @@ export async function reconnect(tabId: string): Promise<void> {
   }
 }
 
-const emptyPage: PageState = {
-  rows: [],
-  loading: false,
-  evicted: false,
-  error: null,
+// The page sizes the user can choose; 500 is the most, the size of the first
+// rows that come with a run.
+export const PAGE_SIZES = [25, 50, 100, 250, 500]
+
+// setPageSize changes the rows per page and goes back to the first page.
+export function setPageSize(tabId: string, size: number): void {
+  patch(tabId, { pageSize: size, pageIndex: {}, pages: {} })
 }
 
-// How many rows one click on Load more brings.
-export const PAGE_ROWS = 500
-
-// loadMore brings the next rows of a result set of the tab's last run.
-export async function loadMore(
+// showPage goes to a page (from 0) of a result set of the tab's last run. The
+// first 500 rows came with the run; a page beyond them is asked of the server,
+// one at a time.
+export async function showPage(
   tabId: string,
-  setId: string,
-  loaded: number,
+  set: { id: string; rowCount: number; rows: { length: number } },
+  index: number,
 ): Promise<void> {
   const run = get(tabId)
-  const current = run.pages[setId]
-  if (current?.loading || current?.evicted) return
+  const size = run.pageSize
+  const start = index * size
+  const end = Math.min(start + size, set.rowCount)
+  patch(tabId, { pageIndex: { ...run.pageIndex, [set.id]: index } })
+  if (end <= set.rows.length) return
+
+  const known = run.pages[set.id]
+  if (known?.start === start && (known.loading || known.rows.length > 0)) return
 
   const result = run.result
   const setPage = (p: Partial<PageState>) => {
-    // The tab ran something else meanwhile: this answer is not for it.
-    if (get(tabId).result !== result) return
-    const pages = get(tabId).pages
+    const now = get(tabId)
+    // The tab ran something else, or went to another page, meanwhile.
+    if (now.result !== result || now.pageIndex[set.id] !== index) return
     patch(tabId, {
       pages: {
-        ...pages,
-        [setId]: { ...emptyPage, ...pages[setId], ...p },
+        ...now.pages,
+        [set.id]: {
+          start,
+          rows: [],
+          loading: false,
+          evicted: false,
+          error: null,
+          ...p,
+        },
       },
     })
   }
 
-  setPage({ loading: true, error: null })
+  setPage({ loading: true })
   try {
-    const page = await query.getPage(setId, loaded, PAGE_ROWS)
-    setPage({
-      loading: false,
-      rows: [...(get(tabId).pages[setId]?.rows ?? []), ...page.rows],
-    })
+    const page = await query.getPage(set.id, start, end - start)
+    setPage({ rows: page.rows })
   } catch (e) {
     const error = toAppError(e)
     setPage(
-      error.code === "NOT_FOUND"
-        ? { loading: false, evicted: true }
-        : { loading: false, error: error.message },
+      error.code === "NOT_FOUND" ? { evicted: true } : { error: error.message },
     )
   }
 }

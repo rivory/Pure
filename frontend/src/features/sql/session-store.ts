@@ -31,11 +31,18 @@ export interface TabRun {
   // Set when the connection was lost: the banner offers to reconnect.
   lost: { hadTx: boolean; connectionKey: string } | null
   reconnecting: boolean
-  // Rows loaded after the first ones that came with the run, by result set.
+  // The rows of the page on screen when they are not among the first ones that
+  // came with the run, by result set.
   pages: Record<string, PageState>
+  // Rows per page, kept from one run to the next.
+  pageSize: number
+  // The page on screen (from 0), by result set.
+  pageIndex: Record<string, number>
 }
 
 export interface PageState {
+  // The row the page starts at.
+  start: number
   rows: unknown[][]
   loading: boolean
   // The server no longer has the set: the user runs the query again.
@@ -57,6 +64,8 @@ export const emptyRun: TabRun = {
   lost: null,
   reconnecting: false,
   pages: {},
+  pageSize: 100,
+  pageIndex: {},
 }
 
 interface SessionState {

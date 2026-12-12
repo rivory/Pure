@@ -403,32 +403,55 @@ describe("QueryPane", () => {
     expect(screen.queryByText("Hana")).toBeNull()
   })
 
-  it("loads more rows into the same table", async () => {
+  it("pages through the rows, and numbers them across pages", async () => {
+    const first = Array.from({ length: 500 }, (_, i) => [i + 1, `row ${i + 1}`])
     vi.mocked(query.run).mockResolvedValue(
-      ran([statement({ set: set([[1, "Hana"]], { rowCount: 3 }) })]),
+      ran([statement({ set: set(first, { rowCount: 700 }) })]),
     )
     vi.mocked(query.getPage).mockResolvedValue({
-      rows: [
-        [2, "Ola"],
-        [3, "Mei"],
-      ],
-      offset: 1,
-      total: 3,
+      rows: Array.from({ length: 100 }, (_, i) => [i + 601, `row ${i + 601}`]),
+      offset: 600,
+      total: 700,
     } as never)
     const user = renderPane("select * from t")
 
     await user.click(screen.getByRole("button", { name: /^Run/ }))
-    await user.click(await screen.findByRole("button", { name: "Load more" }))
+    expect(await screen.findByText("1–100 of 700")).toBeInTheDocument()
+    expect(screen.getByText("row 100")).toBeInTheDocument()
+    expect(screen.queryByText("row 101")).toBeNull()
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled()
 
-    expect(await screen.findByText("Mei")).toBeInTheDocument()
-    expect(query.getPage).toHaveBeenCalledWith("set-1", 1, 500)
-    expect(screen.getByText("Hana")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    expect(screen.getByText("101–200 of 700")).toBeInTheDocument()
+    expect(screen.getByText("row 101")).toBeInTheDocument()
+    expect(query.getPage).not.toHaveBeenCalled() // still among the first 500
+
+    await user.selectOptions(screen.getByLabelText("Rows per page"), "250")
+    expect(screen.getByText("1–250 of 700")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    // The third page of 250 starts at row 500: beyond the first 500.
+    expect(await screen.findByText("501–700 of 700")).toBeInTheDocument()
+    expect(query.getPage).toHaveBeenCalledWith("set-1", 500, 200)
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled()
+  })
+
+  it("has no page controls for a short result", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([statement({ set: set([[1, "Hana"]]) })]),
+    )
+    const user = renderPane("select 1")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await screen.findByText("Hana")
+    expect(screen.queryByLabelText("Rows per page")).toBeNull()
   })
 
   it("says to run the query again when the rows are gone", async () => {
+    const first = Array.from({ length: 500 }, (_, i) => [i + 1, `row ${i + 1}`])
     vi.mocked(query.run).mockResolvedValue(
-      ran([statement({ set: set([[1, "Hana"]], { rowCount: 3 }) })]),
+      ran([statement({ set: set(first, { rowCount: 700 }) })]),
     )
     vi.mocked(query.getPage).mockRejectedValue(
       new AppError("NOT_FOUND", "gone"),
@@ -436,10 +459,13 @@ describe("QueryPane", () => {
     const user = renderPane("select * from t")
 
     await user.click(screen.getByRole("button", { name: /^Run/ }))
-    await user.click(await screen.findByRole("button", { name: "Load more" }))
+    await user.selectOptions(
+      await screen.findByLabelText("Rows per page"),
+      "500",
+    )
+    await user.click(screen.getByRole("button", { name: "Next page" }))
 
     expect(await screen.findByText(/Run the query again/)).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull()
   })
 
   it.each([

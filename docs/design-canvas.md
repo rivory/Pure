@@ -57,7 +57,7 @@ Update this table in every PR that touches a screen.
 | First run: AI choice, key, download | Not built, waits for the AI phase |
 | Connection manager, new connection, delete, failed test | Built (PRs 3a and 3b) in simpler form |
 | Settings and motion | Built (stage 2): one motion setting (System, Full, Calm, Off; Calm is fades only) |
-| SQL mode: results, running, cancelled, error, multi, multi-fail, read-only transaction pill | Built (S1 PRs 4a and 4b): guard and tx-close dialogs, Messages tab, Load more, truncated banner, lost-connection banner: `features/sql` (`query-pane.tsx`, `results/`). Not built: Explain, Format, Save, Plan, the tree, the real grid, Begin/Commit/Rollback buttons, per-table guard titles and type-to-confirm, retry loop and 'Attempt N of 5' on reconnect |
+| SQL mode: results, running, cancelled, error, multi, multi-fail, read-only transaction pill | Built (S1 PRs 4a and 4b): guard and tx-close dialogs, Messages tab, paging with a page size select (the canvas has no pager), truncated banner, lost-connection banner: `features/sql` (`query-pane.tsx`, `results/`). Not built: Explain, Format, Save, Plan, the tree, the real grid, Begin/Commit/Rollback buttons, per-table guard titles and type-to-confirm, retry loop and 'Attempt N of 5' on reconnect |
 | Everything else | Not built (see `build-plan.md`) |
 
 ## Rule

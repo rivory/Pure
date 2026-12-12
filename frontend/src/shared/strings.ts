@@ -306,8 +306,11 @@ export const strings = {
       `Running for ${seconds} s. You can keep editing, or cancel with ${cancelKey}.`,
     rowCount: (n: number, ms: number) =>
       `${n.toLocaleString()} ${n === 1 ? "row" : "rows"} in ${formatMs(ms)}`,
-    rowsLoaded: (loaded: number, total: number) =>
-      `${loaded.toLocaleString()} of ${total.toLocaleString()} rows loaded`,
+    pageRange: (from: number, to: number, total: number) =>
+      `${from.toLocaleString()}–${to.toLocaleString()} of ${total.toLocaleString()}`,
+    previousPage: "Previous page",
+    nextPage: "Next page",
+    pageSizeLabel: "Rows per page",
     done: "Done",
     inserted: (n: number) => `${n} ${n === 1 ? "row" : "rows"} inserted`,
     updated: (n: number) => `${n} ${n === 1 ? "row" : "rows"} updated`,
@@ -374,13 +377,10 @@ export const strings = {
     levelColumn: "Level",
     messageColumn: "Message",
     noticeStatementColumn: "Statement",
-    loadMore: "Load more",
     loadingRows: (from: number, to: number) =>
       `Loading rows ${from.toLocaleString()} to ${to.toLocaleString()}`,
     evicted: "These rows are no longer kept. Run the query again to see them.",
     pageError: (message: string) => `Could not load more rows: ${message}`,
-    slowTable:
-      "More than 5,000 rows are loaded. The table gets slow until the new grid arrives.",
     truncatedRows: (n: number) =>
       `Showing the first ${n.toLocaleString()} rows`,
     truncatedRowsBody:

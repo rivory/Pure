@@ -4,7 +4,7 @@ import { isMac } from "@/shared/lib/platform"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Skeleton } from "@/shared/ui/skeleton"
-import { loadMore } from "../run-controller"
+import { setPageSize, showPage } from "../run-controller"
 import type { TabRun } from "../session-store"
 import type { ResultSet } from "@/api"
 import { ErrorCard } from "./error-card"
@@ -162,17 +162,29 @@ function SetView({
   run: TabRun
   set: ResultSet
 }) {
+  const size = run.pageSize
+  const index = run.pageIndex[set.id] ?? 0
+  const start = index * size
+  const end = Math.min(start + size, set.rowCount)
   const page = run.pages[set.id]
-  const rows = page ? [...set.rows, ...page.rows] : set.rows
+  // The first rows came with the run; a page beyond them was asked for.
+  const rows =
+    end <= set.rows.length
+      ? set.rows.slice(start, end)
+      : page?.start === start
+        ? page.rows
+        : []
   return (
     <>
-      <RowsTable set={set} rows={rows} />
+      <RowsTable set={set} rows={rows} firstRow={start} />
       <RowsFooter
         set={set}
-        page={page}
-        loaded={rows.length}
+        page={end <= set.rows.length ? undefined : page}
+        index={index}
+        size={size}
         disabled={run.phase === "running"}
-        onLoadMore={() => void loadMore(tabId, set.id, rows.length)}
+        onPage={(i) => void showPage(tabId, set, i)}
+        onSize={(n) => setPageSize(tabId, n)}
       />
     </>
   )
@@ -194,13 +206,8 @@ function Done({ tabId, run }: { tabId: string; run: TabRun }) {
       return <ErrorCard error={only.error} sql={run.sql} />
     }
     const set = only.set
-    const loaded = set
-      ? set.rows.length + (run.pages[set.id]?.rows.length ?? 0)
-      : 0
     const hint = set
-      ? loaded < set.rowCount
-        ? `${text.rowCount(set.rowCount, only.durationMs)}. ${text.rowsLoaded(loaded, set.rowCount)}`
-        : text.rowCount(set.rowCount, only.durationMs)
+      ? text.rowCount(set.rowCount, only.durationMs)
       : `${statementSummary(only)} · ${Math.round(only.durationMs)} ms`
     return (
       <>
