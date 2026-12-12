@@ -59,8 +59,8 @@ func TestFromMapsEveryRow(t *testing.T) {
 		{"other SQLSTATE", pg("23505"), CodeInternal, false},
 
 		// Sentinels.
-		{"secret not found", secrets.ErrNotFound, CodeAuthFailed, false},
-		{"password required", model.ErrPasswordRequired, CodeAuthFailed, false},
+		{"secret not found", secrets.ErrNotFound, CodePasswordRequired, false},
+		{"password required", model.ErrPasswordRequired, CodePasswordRequired, false},
 		{"connection not found", model.ErrConnectionNotFound, CodeNotFound, false},
 		{"no rows", sql.ErrNoRows, CodeNotFound, false},
 		{"unavailable", model.ErrUnavailable, CodeInternal, false},
@@ -124,7 +124,7 @@ func TestFromFollowsWrapping(t *testing.T) {
 		{"connect error around TLS", &connectFailure{errors.New("tls error: server refused TLS connection")}, CodeTLS},
 		{"joined", errors.Join(errors.New("first"), fmt.Errorf("x: %w", model.ErrConnectionNotFound)), CodeNotFound},
 		{"unavailable with cause", fmt.Errorf("%w: %w", model.ErrUnavailable, errors.New("disk full")), CodeInternal},
-		{"password required wrapped", fmt.Errorf("%w", model.ErrPasswordRequired), CodeAuthFailed},
+		{"password required wrapped", fmt.Errorf("%w", model.ErrPasswordRequired), CodePasswordRequired},
 		{"cancelled in the middle of a connect", &connectFailure{&net.OpError{Op: "dial", Err: context.Canceled}}, CodeCancelled},
 		{"wrapped deadline", fmt.Errorf("query: %w", context.DeadlineExceeded), CodeConnRefused},
 		{"tls error around op error", fmt.Errorf("%w", &net.OpError{Op: "read", Err: tls.RecordHeaderError{Msg: "x"}}), CodeTLS},

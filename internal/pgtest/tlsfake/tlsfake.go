@@ -12,7 +12,6 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
-	"io"
 	"math/big"
 	"net"
 	"strconv"
@@ -30,10 +29,20 @@ type Server struct {
 	RootPEM string
 }
 
-// Start listens on 127.0.0.1. Its certificate is valid for the given DNS names
+// Start is StartWithPassword with a server that accepts any login.
+func Start(t testing.TB, names ...string) *Server {
+	t.Helper()
+	return StartWithPassword(t, "", names...)
+}
+
+// StartWithPassword is Start for a server that asks for a clear text password
+// and refuses any other (SQLSTATE 28P01). An empty password means no check. It
+// answers simple queries (a ping) with an empty result.
+//
+// Its certificate is valid for the given DNS names
 // (and for no IP address): connect to Host and expect a host name error unless
 // names includes it, or connect by name where the name resolves to Host.
-func Start(t testing.TB, names ...string) *Server {
+func StartWithPassword(t testing.TB, password string, names ...string) *Server {
 	t.Helper()
 	root, rootKey, rootPEM := newRoot(t)
 	leaf := newLeaf(t, root, rootKey, names)
@@ -50,7 +59,7 @@ func Start(t testing.TB, names ...string) *Server {
 			if err != nil {
 				return
 			}
-			go serve(c, &tls.Config{Certificates: []tls.Certificate{leaf}, MinVersion: tls.VersionTLS12})
+			go serve(c, &tls.Config{Certificates: []tls.Certificate{leaf}, MinVersion: tls.VersionTLS12}, password)
 		}
 	}()
 
@@ -65,7 +74,7 @@ func OtherRootPEM(t testing.TB) string {
 	return p
 }
 
-func serve(c net.Conn, config *tls.Config) {
+func serve(c net.Conn, config *tls.Config, password string) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 
@@ -89,17 +98,38 @@ func serve(c net.Conn, config *tls.Config) {
 	if _, err := b.ReceiveStartupMessage(); err != nil {
 		return
 	}
+	if password != "" {
+		b.Send(&pgproto3.AuthenticationCleartextPassword{})
+		if b.Flush() != nil || b.SetAuthType(pgproto3.AuthTypeCleartextPassword) != nil {
+			return
+		}
+		msg, err := b.Receive()
+		given, ok := msg.(*pgproto3.PasswordMessage)
+		if err != nil || !ok || given.Password != password {
+			b.Send(&pgproto3.ErrorResponse{Severity: "FATAL", Code: "28P01", Message: "password authentication failed"})
+			_ = b.Flush()
+			return
+		}
+	}
 	b.Send(&pgproto3.AuthenticationOk{})
 	b.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
 	if err := b.Flush(); err != nil {
 		return
 	}
-	// Wait for the client to hang up.
+
 	for {
-		if _, err := b.Receive(); err != nil {
-			if err != io.EOF {
+		msg, err := b.Receive()
+		if err != nil {
+			return
+		}
+		switch msg.(type) {
+		case *pgproto3.Query:
+			b.Send(&pgproto3.EmptyQueryResponse{})
+			b.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
+			if b.Flush() != nil {
 				return
 			}
+		case *pgproto3.Terminate:
 			return
 		}
 	}

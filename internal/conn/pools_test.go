@@ -349,7 +349,7 @@ func TestPasswordWithReservedCharactersThroughTheService(t *testing.T) {
 	special.Name = "special"
 
 	// The real connection test, with the database defaulting to postgres.
-	if err := svc.Add(bg, special, password); err != nil {
+	if _, err := svc.Add(bg, special, password); err != nil {
 		t.Fatalf("AddConnection: %v", err)
 	}
 	conns, _ := svc.List(bg)

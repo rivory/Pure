@@ -51,6 +51,10 @@ type Connection struct {
 	// SSLRootCert is the PEM text of the root certificate the verify modes
 	// trust. It is public data, so unlike the password it goes to the frontend.
 	SSLRootCert string `json:"sslRootCert"`
+	// SavePassword says that the password is kept in the system keychain. When
+	// false it is asked for again in each session. It can only be true on a
+	// computer with a keychain: the service turns it off elsewhere.
+	SavePassword bool `json:"savePassword"`
 	// Password is never sent to or received from the frontend. It is filled
 	// from the secrets store just before a DSN is built.
 	Password string `json:"-"`
@@ -69,6 +73,7 @@ func (c Connection) LogValue() slog.Value {
 		slog.String("database", c.Database),
 		slog.String("sslMode", c.SSLMode),
 		slog.Bool("hasRootCert", c.SSLRootCert != ""),
+		slog.Bool("savePassword", c.SavePassword),
 	)
 }
 

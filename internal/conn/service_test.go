@@ -16,6 +16,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// keychain is an in-memory store that says it persists, like the system
+// keychain does. (secrets.NewMemory says it does not, like a computer without
+// a keychain.)
+type keychain struct{ secrets.Store }
+
+func (keychain) Persistent() bool { return true }
+
+func newKeychain() secrets.Store { return keychain{secrets.NewMemory()} }
+
 // bg is the context of calls that need none.
 var bg = context.Background()
 
@@ -29,7 +38,7 @@ func newService(t *testing.T) (*Service, secrets.Store) {
 	}
 	t.Cleanup(func() { st.Close() })
 
-	sec := secrets.NewMemory()
+	sec := newKeychain()
 	return New(st, sec), sec
 }
 
@@ -46,6 +55,7 @@ func testService(t *testing.T, server model.Connection) (*Service, model.Connect
 func save(t *testing.T, svc *Service, conn model.Connection) model.Connection {
 	t.Helper()
 	conn.Uuid = uuid.New()
+	conn.SavePassword = true
 	if conn.Type == "" {
 		conn.Type = model.Postgres
 	}
