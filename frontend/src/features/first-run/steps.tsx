@@ -226,9 +226,10 @@ export function ReadyPanel({
           role="status"
           className="m-0 flex list-none flex-col p-0 font-mono text-sm"
         >
-          {shown.map((table) => (
+          {shown.map((table, i) => (
             <li
               key={table}
+              style={{ animationDelay: `${300 + i * 220}ms` }}
               className="fr-step grid grid-cols-[20px_minmax(0,1fr)] gap-3 border-b border-ps-line py-2"
             >
               <StepMark mark="ok" />
@@ -236,7 +237,10 @@ export function ReadyPanel({
             </li>
           ))}
           {tables.length > shown.length && (
-            <li className="py-2 text-ps-muted">
+            <li
+              style={{ animationDelay: `${300 + shown.length * 220}ms` }}
+              className="fr-step py-2 text-ps-muted"
+            >
               {text.ready.more(tables.length - shown.length)}
             </li>
           )}

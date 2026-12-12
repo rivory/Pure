@@ -394,10 +394,10 @@
 
 /* A step of the connection: it arrives in turn. */
 .fr-step {
-  animation: ps-fade 0.26s ease-out backwards;
+  animation: ps-fade 0.4s ease-out backwards;
 }
 [data-motion="full"] .fr-step {
-  animation: ps-rise 0.34s var(--ps-ease) backwards;
+  animation: ps-rise 0.5s var(--ps-ease) backwards;
 }
 .fr-step:nth-child(2) {
   animation-delay: 130ms;
