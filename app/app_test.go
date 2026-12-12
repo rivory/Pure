@@ -81,6 +81,7 @@ func (f fakeQuery) Open(context.Context, string, string) (*query.Session, error)
 	return nil, f.err
 }
 func (fakeQuery) Session(string) (*query.Session, bool) { return nil, false }
+func (fakeQuery) Close()                                {}
 func (f fakeQuery) GetPage(string, int, int) (query.Page, error) {
 	return query.Page{Total: 3}, f.err
 }
@@ -216,7 +217,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 	}{
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetTableInfo", "ListDatabase", "ListTableForDatabase", "ListTables"}},
-		{&QueryAPI{}, []string{"Cancel", "CloseSession", "GetPage", "OpenSession", "Run"}},
+		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "GetPage", "OpenSession", "Run"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
 		{&SettingsAPI{}, nil},
 	}
@@ -261,6 +262,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&SchemaAPI{}, "GetTableInfo", "string -> []schema.TableInfo,error"},
 		{&QueryAPI{}, "OpenSession", "string,string -> string,error"},
 		{&QueryAPI{}, "CloseSession", "string -> error"},
+		{&QueryAPI{}, "CloseAllSessions", " -> error"},
 		{&QueryAPI{}, "Run", "string,string,query.Request -> *query.Result,error"},
 		{&QueryAPI{}, "GetPage", "string,int,int -> query.Page,error"},
 		{&QueryAPI{}, "Cancel", "string -> error"},

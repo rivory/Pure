@@ -1,15 +1,20 @@
 import * as Tabs from "@radix-ui/react-tabs"
-import { QueryInterface } from "@/features/sql/query-interface"
+import { QueryPane } from "@/features/sql/query-pane"
+import { useConnections } from "@/features/connections/queries"
+import { connectionKey } from "@/features/connections/connection-key"
+import { closeTabSession } from "@/features/sql/run-controller"
+import { useSessionStore } from "@/features/sql/session-store"
+import { TxCloseDialog } from "@/features/sql/tx-close-dialog"
 import { useTabsStore, type Tab } from "@/features/sql/tabs-store"
+import { useState } from "react"
 import { Plus, X } from "lucide-react"
 import { Button } from "@/shared/ui/button"
 import { assertNever } from "@/shared/lib/assert-never"
 import { strings } from "@/shared/strings"
 import type { model } from "@/api"
 
-// TODO: the table list and table info calls (ListTables, GetTableInfo) are
-// disabled until the query engine is back: see loadTables and loadTableInfo in
-// query-interface.tsx. They come back with the table views.
+// The table list and table info calls (ListTables, GetTableInfo) are not used by
+// the editor yet: the completions get an empty list until the tree (stage S2).
 interface QueryTabsProps {
   selectedConnection?: model.Connection
 }
@@ -20,6 +25,30 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
   const setActive = useTabsStore((s) => s.setActive)
   const addTab = useTabsStore((s) => s.addTab)
   const closeTab = useTabsStore((s) => s.closeTab)
+  const runs = useSessionStore((s) => s.runs)
+  const { data: connections } = useConnections()
+  // The tab the user is asked about: it has a transaction that is not finished.
+  const [closing, setClosing] = useState<Tab | null>(null)
+
+  // Closing a tab ends its session; a transaction in it is rolled back, so the
+  // user is asked first.
+  function requestClose(tab: Tab) {
+    if (runs[tab.id]?.txStatus && runs[tab.id].txStatus !== "idle") {
+      setClosing(tab)
+      return
+    }
+    finishClose(tab)
+  }
+  function finishClose(tab: Tab) {
+    setClosing(null)
+    closeTab(tab.id)
+    void closeTabSession(tab.id)
+  }
+  const connectionName = (tabId: string) => {
+    const key = runs[tabId]?.connectionKey
+    if (!key) return null
+    return connections?.find((c) => connectionKey(c) === key)?.name ?? null
+  }
 
   return (
     <Tabs.Root value={activeTabId} onValueChange={setActive}>
@@ -38,6 +67,11 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
                 className="px-3 py-2 text-ps-text2 transition-colors hover:text-ps-text data-[state=active]:text-ps-text"
               >
                 {tab.title}
+                {connectionName(tab.id) && (
+                  <span className="ml-2 text-xs text-ps-muted">
+                    {strings.sql.connectionLabel(connectionName(tab.id) ?? "")}
+                  </span>
+                )}
               </Tabs.Trigger>
               {tabs.length > 1 && (
                 <Button
@@ -45,7 +79,7 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
                   size="icon"
                   aria-label={strings.sql.closeTab(tab.title)}
                   className="size-6 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
-                  onClick={() => closeTab(tab.id)}
+                  onClick={() => requestClose(tab)}
                 >
                   <X className="h-3 w-3" />
                 </Button>
@@ -69,6 +103,11 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
           <TabView tab={tab} selectedConnection={selectedConnection} />
         </Tabs.Content>
       ))}
+      <TxCloseDialog
+        tabTitle={closing?.title ?? null}
+        onKeep={() => setClosing(null)}
+        onRollback={() => closing && finishClose(closing)}
+      />
     </Tabs.Root>
   )
 }
@@ -84,10 +123,7 @@ function TabView({
   switch (tab.kind) {
     case "query":
       return (
-        <QueryInterface
-          selectedConnection={selectedConnection}
-          tabId={tab.id}
-        />
+        <QueryPane selectedConnection={selectedConnection} tabId={tab.id} />
       )
     case "table":
       // Nothing opens a table tab yet: its view comes with the table stages.

@@ -19,7 +19,6 @@ describe("tabs store", () => {
         id: "1",
         title: "Query 1",
         queryText: "",
-        results: null,
       },
     ])
     expect(getState().activeTabId).toBe("1")
@@ -107,25 +106,20 @@ describe("tabs store", () => {
   })
 
   describe("updateQueryTab", () => {
-    const results = { columns: ["id"], rows: [[1], [2]] }
-
-    it("stores the text and the results of one tab", () => {
+    it("stores the text of one tab", () => {
       getState().addTab()
 
-      getState().updateQueryTab("2", { queryText: "select 1", results })
+      getState().updateQueryTab("2", { queryText: "select 1" })
 
-      expect(getState().tabs[0]).toMatchObject({ queryText: "", results: null })
-      expect(getState().tabs[1]).toMatchObject({
-        queryText: "select 1",
-        results,
-      })
+      expect(getState().tabs[0]).toMatchObject({ queryText: "" })
+      expect(getState().tabs[1]).toMatchObject({ queryText: "select 1" })
     })
 
     it("leaves the state alone when nothing changed", () => {
-      getState().updateQueryTab("1", { queryText: "select 1", results })
+      getState().updateQueryTab("1", { queryText: "select 1" })
       const before = getState().tabs
 
-      getState().updateQueryTab("1", { queryText: "select 1", results })
+      getState().updateQueryTab("1", { queryText: "select 1" })
 
       expect(getState().tabs).toBe(before)
     })
@@ -139,8 +133,8 @@ describe("tabs store", () => {
       })
       const before = getState().tabs
 
-      getState().updateQueryTab("t", { queryText: "x", results: null })
-      getState().updateQueryTab("missing", { queryText: "x", results: null })
+      getState().updateQueryTab("t", { queryText: "x" })
+      getState().updateQueryTab("missing", { queryText: "x" })
 
       expect(getState().tabs).toBe(before)
     })

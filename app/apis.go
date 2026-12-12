@@ -43,6 +43,8 @@ type queryService interface {
 	Open(ctx context.Context, connUUID, database string) (*query.Session, error)
 	Session(id string) (*query.Session, bool)
 	GetPage(resultID string, offset, limit int) (query.Page, error)
+	// Close closes every session.
+	Close()
 }
 
 // runTracker is what QueryAPI needs of the job registry: to stop a run by its
@@ -296,6 +298,15 @@ func (a *QueryAPI) CloseSession(sessionID string) error {
 	}
 
 	return fail("CloseSession", s.Close(a.base()))
+}
+
+// CloseAllSessions closes every session, rolling back what they left open. The
+// window calls it once when it loads: a reload (in development) forgets its
+// session IDs and leaves the connections behind.
+func (a *QueryAPI) CloseAllSessions() error {
+	a.svc().Close()
+
+	return nil
 }
 
 // Run runs a script on a session. runID is chosen by the caller (a UUID) so that

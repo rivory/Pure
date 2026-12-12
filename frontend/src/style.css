@@ -447,3 +447,29 @@
   transform: translateX(-100%);
   animation: ps-sweep 1.4s ease-in-out infinite;
 }
+
+/* The thin bar under the editor while a query runs (canvas keyframe m-run).
+   Calm and Off show it still; Full moves it. */
+@keyframes ps-run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+.ps-prog {
+  position: relative;
+  overflow: hidden;
+  background: var(--ps-raise);
+}
+.ps-prog::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 30%;
+  background: var(--ps-link);
+}
+[data-motion="full"] .ps-prog::after {
+  animation: ps-run 1.4s var(--ps-ease) infinite;
+}

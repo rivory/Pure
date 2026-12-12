@@ -1,0 +1,191 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+import CodeMirror from "@uiw/react-codemirror"
+import { sql } from "@codemirror/lang-sql"
+import { autocompletion, startCompletion } from "@codemirror/autocomplete"
+import { Prec } from "@codemirror/state"
+import { keymap } from "@codemirror/view"
+import type { model } from "@/api"
+import { connectionKey } from "@/features/connections/connection-key"
+import { createSqlCompletions } from "@/features/sql/sql-completions"
+import { useTabsStore } from "@/features/sql/tabs-store"
+import { useTheme } from "@/features/settings/theme-store"
+import { isMac } from "@/shared/lib/platform"
+import { cn } from "@/shared/lib/utils"
+import { strings } from "@/shared/strings"
+import { Button } from "@/shared/ui/button"
+import { Kbd } from "@/shared/ui/kbd"
+import { cancelTab, runTab } from "./run-controller"
+import { cancelKey, ResultView } from "./results/result-view"
+import { useSessionStore, useTabRun } from "./session-store"
+
+const text = strings.sql
+const runKey = isMac ? text.runKeyMac : text.runKeyOther
+
+// The transaction of the tab's session, read-only: Begin, Commit and Rollback
+// buttons come with the transactions stage (S5). Until then a transaction is
+// ended by running COMMIT or ROLLBACK.
+function TxStatus({
+  status,
+}: {
+  status: "idle" | "in_transaction" | "failed"
+}) {
+  if (status === "in_transaction") {
+    return (
+      <span
+        role="status"
+        className="inline-flex h-6 items-center rounded-full border border-ps-warn px-2 text-xs text-ps-warn"
+      >
+        {text.txOpen}
+      </span>
+    )
+  }
+  if (status === "failed") {
+    return (
+      <span
+        role="alert"
+        title={text.txHint}
+        className="inline-flex h-6 items-center rounded-full border border-ps-err px-2 text-xs text-ps-err"
+      >
+        {text.txFailed}
+      </span>
+    )
+  }
+  return <span className="text-xs text-ps-muted">{text.autoCommit}</span>
+}
+
+// A query tab: the editor, Run and Cancel, and the result of the last run. The
+// SQL goes to the tab's own session (see run-controller.ts).
+export function QueryPane({
+  tabId,
+  selectedConnection,
+}: {
+  readonly tabId: string
+  readonly selectedConnection?: model.Connection
+}) {
+  const updateQueryTab = useTabsStore((s) => s.updateQueryTab)
+  // Read once: the editor owns its text from then on.
+  const [initial] = useState(() => {
+    const tab = useTabsStore.getState().tabs.find((t) => t.id === tabId)
+    return tab?.kind === "query" ? tab.queryText : ""
+  })
+  // A tab that was just opened gets the focus; switching tabs does not.
+  const [autoFocus] = useState(
+    () => useTabsStore.getState().focusTabId === tabId,
+  )
+  useEffect(() => {
+    if (autoFocus) useTabsStore.getState().clearFocusRequest()
+  }, [autoFocus])
+
+  const [queryText, setQueryText] = useState(initial)
+  useEffect(() => {
+    updateQueryTab(tabId, { queryText })
+  }, [tabId, queryText, updateQueryTab])
+
+  const { theme } = useTheme()
+  const run = useTabRun(tabId)
+  const running = run.phase === "running"
+
+  // The tab runs on the connection it opened its session on; the first run
+  // uses the one selected now.
+  const connectionUUID =
+    run.connectionKey ??
+    (selectedConnection ? connectionKey(selectedConnection) : null)
+  const canRun = connectionUUID !== null && !running
+
+  // The editor's keys call these, and they must see the latest text.
+  const latest = useRef({ queryText, connectionUUID, running })
+  latest.current = { queryText, connectionUUID, running }
+
+  const start = useCallback(
+    (confirmed = false, sqlOverride?: string) => {
+      const {
+        queryText: current,
+        connectionUUID: uuid,
+        running: busy,
+      } = latest.current
+      if (!uuid || busy) return
+      void runTab(tabId, uuid, sqlOverride ?? current, confirmed)
+    },
+    [tabId],
+  )
+  const cancel = useCallback(() => void cancelTab(tabId), [tabId])
+
+  const editorKeys = useRef(
+    Prec.highest(
+      keymap.of([
+        {
+          key: "Mod-Enter",
+          run: () => {
+            start()
+            return true
+          },
+        },
+        {
+          key: "Mod-.",
+          run: () => {
+            cancel()
+            return true
+          },
+        },
+        { key: "Alt-Escape", run: startCompletion },
+      ]),
+    ),
+  )
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div aria-label={text.editorLabel} className="flex-none">
+        <CodeMirror
+          value={queryText}
+          autoFocus={autoFocus}
+          height="200px"
+          placeholder={text.editorPlaceholder}
+          extensions={[
+            sql(),
+            autocompletion({ override: [createSqlCompletions([])] }),
+            editorKeys.current,
+          ]}
+          onChange={setQueryText}
+          theme={theme === "dark" ? "dark" : "light"}
+          basicSetup={{ autocompletion: true, lintKeymap: true }}
+        />
+      </div>
+
+      <div className="flex flex-none items-center gap-2 border-y border-ps-line px-4 py-2">
+        {running ? (
+          <Button type="button" variant="outline" onClick={cancel}>
+            {text.cancel}
+            <Kbd>{cancelKey}</Kbd>
+          </Button>
+        ) : (
+          <Button type="button" disabled={!canRun} onClick={() => start()}>
+            {text.run}
+            <Kbd className="border-current text-current">{runKey}</Kbd>
+          </Button>
+        )}
+        {!connectionUUID && (
+          <span className="text-xs text-ps-muted">{text.noConnection}</span>
+        )}
+        <div className="ml-auto">
+          <TxStatus status={run.txStatus} />
+        </div>
+      </div>
+
+      <div
+        aria-hidden="true"
+        className={cn("ps-prog h-0.5 flex-none", !running && "invisible")}
+      />
+
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+        <ResultView
+          run={run}
+          onRunConfirmed={() => start(true, run.needsConfirm?.sql)}
+          onDismissConfirm={() =>
+            useSessionStore.getState().patch(tabId, { needsConfirm: null })
+          }
+          onRunAgain={() => start(false, run.sql)}
+        />
+      </div>
+    </div>
+  )
+}

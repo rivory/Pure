@@ -1,4 +1,6 @@
 import { useAppCommands } from "@/app/commands/app-commands"
+import { query } from "@/api"
+import { forgetSessions } from "@/features/sql/run-controller"
 import { Shell } from "@/app/shell"
 import { useInitialView } from "@/app/use-initial-view"
 import { useShortcuts } from "@/app/use-shortcuts"
@@ -8,6 +10,7 @@ import {
   useAutoSelectFirst,
 } from "@/features/connections/queries"
 import { FirstRun } from "@/features/first-run/first-run"
+import { useEffect } from "react"
 
 // The app proper: it starts selecting, activating and registering commands only
 // once it is the view, so that the Welcome screen does not drive a connection
@@ -26,6 +29,15 @@ export default function App() {
   const view = useUiStore((s) => s.view)
   useInitialView()
   useShortcuts()
+
+  // A reload (in development) forgets the tabs' sessions but leaves their
+  // connections open on the server: close them once, as the window loads.
+  useEffect(() => {
+    forgetSessions()
+    query.closeAllSessions().catch((e) => {
+      console.error("Could not close the sessions left open", e)
+    })
+  }, [])
 
   // Before the list answers the window is only its background: no Welcome
   // flash for a user who has connections.

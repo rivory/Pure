@@ -4,6 +4,8 @@ import {query} from '../models';
 
 export function Cancel(arg1:string):Promise<void>;
 
+export function CloseAllSessions():Promise<void>;
+
 export function CloseSession(arg1:string):Promise<void>;
 
 export function GetPage(arg1:string,arg2:number,arg3:number):Promise<query.Page>;

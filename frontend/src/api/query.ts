@@ -1,5 +1,6 @@
 import {
   Cancel,
+  CloseAllSessions,
   CloseSession,
   GetPage,
   OpenSession,
@@ -25,6 +26,12 @@ export function openSession(
 // session that is gone is not an error.
 export function closeSession(sessionId: string): Promise<void> {
   return call(() => CloseSession(sessionId))
+}
+
+// closeAllSessions closes every session. The window calls it once when it
+// loads: a reload forgets the session IDs but leaves the connections open.
+export function closeAllSessions(): Promise<void> {
+  return call(() => CloseAllSessions())
 }
 
 // newRunId makes the ID of a run. It is chosen here, before the call, so that

@@ -6,6 +6,10 @@ export function Cancel(arg1) {
   return window['go']['app']['QueryAPI']['Cancel'](arg1);
 }
 
+export function CloseAllSessions() {
+  return window['go']['app']['QueryAPI']['CloseAllSessions']();
+}
+
 export function CloseSession(arg1) {
   return window['go']['app']['QueryAPI']['CloseSession'](arg1);
 }
