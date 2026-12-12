@@ -10,6 +10,14 @@ export function ChooseCertificate() {
   return window['go']['app']['ConnectionsAPI']['ChooseCertificate']();
 }
 
+export function Connect(arg1, arg2) {
+  return window['go']['app']['ConnectionsAPI']['Connect'](arg1, arg2);
+}
+
+export function KeychainAvailable() {
+  return window['go']['app']['ConnectionsAPI']['KeychainAvailable']();
+}
+
 export function ListConnections() {
   return window['go']['app']['ConnectionsAPI']['ListConnections']();
 }

@@ -4,6 +4,7 @@ import { z } from "zod"
 export const APP_ERROR_CODES = [
   "CONN_REFUSED",
   "AUTH_FAILED",
+  "PASSWORD_REQUIRED",
   "TLS",
   "NOT_FOUND",
   "CANCELLED",

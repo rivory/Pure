@@ -11,6 +11,7 @@ export namespace model {
 	    database: string;
 	    sslMode: string;
 	    sslRootCert: string;
+	    savePassword: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Connection(source);
@@ -28,6 +29,7 @@ export namespace model {
 	        this.database = source["database"];
 	        this.sslMode = source["sslMode"];
 	        this.sslRootCert = source["sslRootCert"];
+	        this.savePassword = source["savePassword"];
 	    }
 	}
 	export class Database {
