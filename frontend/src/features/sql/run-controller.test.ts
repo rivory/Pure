@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AppError, query } from "@/api"
-import { cancelTab, closeTabSession, runTab } from "./run-controller"
+import {
+  cancelTab,
+  closeTabSession,
+  loadMore,
+  reconnect,
+  runTab,
+} from "./run-controller"
 import { useSessionStore } from "./session-store"
 
 vi.mock("@/api", async (importOriginal) => ({
@@ -10,6 +16,7 @@ vi.mock("@/api", async (importOriginal) => ({
     closeSession: vi.fn(),
     run: vi.fn(),
     cancel: vi.fn(),
+    getPage: vi.fn(),
     newRunId: vi.fn(),
   },
 }))
@@ -245,5 +252,125 @@ describe("closeTabSession", () => {
 
     expect(query.closeSession).not.toHaveBeenCalled()
     expect(state()).toBeUndefined()
+  })
+})
+
+describe("lost connection", () => {
+  it("remembers whether a transaction was open, and reconnects once", async () => {
+    vi.mocked(query.run).mockResolvedValueOnce(
+      result({ txStatus: "in_transaction" }),
+    )
+    await runTab("t1", "conn-1", "begin")
+    vi.mocked(query.run).mockRejectedValueOnce(
+      new AppError("CONN_REFUSED", "gone"),
+    )
+    await runTab("t1", "conn-1", "select 1")
+
+    expect(state().lost).toEqual({ hadTx: true, connectionKey: "conn-1" })
+
+    vi.mocked(query.openSession).mockResolvedValue("session-2")
+    await reconnect("t1")
+
+    expect(state()).toMatchObject({
+      lost: null,
+      reconnecting: false,
+      sessionId: "session-2",
+    })
+    expect(query.run).toHaveBeenCalledTimes(2)
+  })
+
+  it("stays lost when the reconnect fails", async () => {
+    vi.mocked(query.run).mockRejectedValueOnce(
+      new AppError("CONN_REFUSED", "gone"),
+    )
+    await runTab("t1", "conn-1", "select 1")
+    vi.mocked(query.openSession).mockRejectedValue(
+      new AppError("CONN_REFUSED", "still down"),
+    )
+
+    await reconnect("t1")
+
+    expect(state()).toMatchObject({ reconnecting: false })
+    expect(state().lost).not.toBeNull()
+    expect(state().error?.message).toBe("still down")
+  })
+})
+
+describe("confirm", () => {
+  it("keeps what the tab showed before while the dialog asks", async () => {
+    vi.mocked(query.run).mockResolvedValueOnce(
+      result({ statements: [{ index: 0 }] }),
+    )
+    await runTab("t1", "conn-1", "select 1")
+    vi.mocked(query.run).mockRejectedValueOnce(
+      new AppError("CONFIRM_REQUIRED", "bulk", { detail: "Statement 1: x" }),
+    )
+
+    await runTab("t1", "conn-1", "delete from t")
+
+    expect(state()).toMatchObject({ phase: "done", sql: "select 1" })
+    expect(state().result).not.toBeNull()
+  })
+})
+
+describe("loadMore", () => {
+  async function ranWithSet() {
+    vi.mocked(query.run).mockResolvedValue(
+      result({
+        statements: [
+          { index: 0, set: { id: "set-1", rows: [[1]], rowCount: 5 } },
+        ],
+      }),
+    )
+    await runTab("t1", "conn-1", "select")
+  }
+
+  it("appends pages, and a second click while loading does nothing", async () => {
+    await ranWithSet()
+    let answer: (p: never) => void = () => undefined
+    vi.mocked(query.getPage).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    )
+
+    const first = loadMore("t1", "set-1", 1)
+    void loadMore("t1", "set-1", 1)
+    answer({ rows: [[2], [3]], offset: 1, total: 5 } as never)
+    await first
+
+    expect(query.getPage).toHaveBeenCalledTimes(1)
+    expect(query.getPage).toHaveBeenCalledWith("set-1", 1, 500)
+    expect(state().pages["set-1"]).toMatchObject({
+      rows: [[2], [3]],
+      loading: false,
+    })
+  })
+
+  it("marks the set as gone on NOT_FOUND", async () => {
+    await ranWithSet()
+    vi.mocked(query.getPage).mockRejectedValue(
+      new AppError("NOT_FOUND", "gone"),
+    )
+
+    await loadMore("t1", "set-1", 1)
+
+    expect(state().pages["set-1"]).toMatchObject({
+      evicted: true,
+      loading: false,
+    })
+  })
+
+  it("drops an answer that arrives after another run", async () => {
+    await ranWithSet()
+    let answer: (p: never) => void = () => undefined
+    vi.mocked(query.getPage).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    )
+    const pending = loadMore("t1", "set-1", 1)
+
+    await ranWithSet()
+    answer({ rows: [[9]], offset: 1, total: 5 } as never)
+    await pending
+
+    expect(state().pages).toEqual({})
   })
 })

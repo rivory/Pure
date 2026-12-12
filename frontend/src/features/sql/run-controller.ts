@@ -2,6 +2,7 @@ import { type AppError, query, toAppError } from "@/api"
 import {
   emptyRun,
   useSessionStore,
+  type PageState,
   type TabRun,
   type TxStatus,
 } from "./session-store"
@@ -54,10 +55,12 @@ export async function runTab(
   sql: string,
   confirmed = false,
 ): Promise<void> {
-  if (get(tabId).phase === "running" || sql.trim() === "") return
+  const before = get(tabId)
+  if (before.phase === "running" || sql.trim() === "") return
 
   const runId = query.newRunId()
   patch(tabId, {
+    lost: null,
     phase: "running",
     runId,
     startedAt: Date.now(),
@@ -75,15 +78,19 @@ export async function runTab(
     patch(tabId, {
       phase: cancelled ? "cancelled" : "done",
       result,
+      pages: {},
       txStatus: result.txStatus as TxStatus,
       runId: null,
     })
   } catch (e) {
     const error = toAppError(e)
     if (error.code === "CONFIRM_REQUIRED") {
+      // Back to what the tab showed before: the dialog asks, nothing ran.
       patch(tabId, {
-        phase: "idle",
+        phase: before.phase,
         runId: null,
+        error: before.error,
+        sql: before.sql,
         needsConfirm: { sql, detail: error.detail ?? "" },
       })
       return
@@ -93,9 +100,87 @@ export async function runTab(
       runId: null,
       error,
       ...(lostSession(error)
-        ? { sessionId: null, connectionKey: null, txStatus: "idle" as const }
+        ? {
+            sessionId: null,
+            connectionKey: null,
+            txStatus: "idle" as const,
+            lost: {
+              hadTx: before.txStatus !== "idle",
+              connectionKey: connectionUUID,
+            },
+          }
         : {}),
     })
+  }
+}
+
+// reconnect opens a new session for a tab whose connection was lost, once. It
+// runs nothing: the next run uses the session.
+export async function reconnect(tabId: string): Promise<void> {
+  const { lost, reconnecting } = get(tabId)
+  if (!lost || reconnecting) return
+
+  patch(tabId, { reconnecting: true })
+  try {
+    await ensureSession(tabId, lost.connectionKey)
+    patch(tabId, {
+      lost: null,
+      reconnecting: false,
+      error: null,
+      phase: "idle",
+    })
+  } catch (e) {
+    patch(tabId, { reconnecting: false, error: toAppError(e) })
+  }
+}
+
+const emptyPage: PageState = {
+  rows: [],
+  loading: false,
+  evicted: false,
+  error: null,
+}
+
+// How many rows one click on Load more brings.
+export const PAGE_ROWS = 500
+
+// loadMore brings the next rows of a result set of the tab's last run.
+export async function loadMore(
+  tabId: string,
+  setId: string,
+  loaded: number,
+): Promise<void> {
+  const run = get(tabId)
+  const current = run.pages[setId]
+  if (current?.loading || current?.evicted) return
+
+  const result = run.result
+  const setPage = (p: Partial<PageState>) => {
+    // The tab ran something else meanwhile: this answer is not for it.
+    if (get(tabId).result !== result) return
+    const pages = get(tabId).pages
+    patch(tabId, {
+      pages: {
+        ...pages,
+        [setId]: { ...emptyPage, ...pages[setId], ...p },
+      },
+    })
+  }
+
+  setPage({ loading: true, error: null })
+  try {
+    const page = await query.getPage(setId, loaded, PAGE_ROWS)
+    setPage({
+      loading: false,
+      rows: [...(get(tabId).pages[setId]?.rows ?? []), ...page.rows],
+    })
+  } catch (e) {
+    const error = toAppError(e)
+    setPage(
+      error.code === "NOT_FOUND"
+        ? { loading: false, evicted: true }
+        : { loading: false, error: error.message },
+    )
   }
 }
 

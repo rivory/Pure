@@ -8,7 +8,14 @@ const text = strings.sql
 // The rows of a result set that came with the run, in a plain table. The real
 // grid (sorting, copying, the row inspector, virtual scrolling) comes with
 // stage S4.
-export function RowsTable({ set }: { set: ResultSet }) {
+export function RowsTable({
+  set,
+  rows,
+}: {
+  set: ResultSet
+  // The rows to show: the ones that came with the run, then the loaded pages.
+  rows: unknown[][]
+}) {
   return (
     <div className="min-h-0 flex-1 overflow-auto border-t border-ps-line">
       <table className="w-full border-separate border-spacing-0 font-mono text-xs tabular-nums">
@@ -33,7 +40,7 @@ export function RowsTable({ set }: { set: ResultSet }) {
           </tr>
         </thead>
         <tbody>
-          {set.rows.map((row, r) => (
+          {rows.map((row, r) => (
             <tr key={r}>
               <td className="h-7 border-b border-ps-line px-3 text-right text-ps-muted">
                 {r + 1}

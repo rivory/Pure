@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react"
+import { cn } from "@/shared/lib/utils"
 import { isMac } from "@/shared/lib/platform"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Skeleton } from "@/shared/ui/skeleton"
+import { loadMore } from "../run-controller"
 import type { TabRun } from "../session-store"
+import type { ResultSet } from "@/api"
 import { ErrorCard } from "./error-card"
+import { collectNotices, NoticesTable } from "./notices-table"
+import { RowsFooter } from "./rows-footer"
 import { RowsTable } from "./rows-table"
 import { StatementList, statementSummary } from "./statement-list"
 
@@ -48,41 +53,16 @@ function useElapsed(startedAt: number | null, active: boolean): number {
 // first run, then the running line, the rows, the statements of a script, an
 // error, or what to do next.
 export function ResultView({
+  tabId,
   run,
-  onRunConfirmed,
-  onDismissConfirm,
   onRunAgain,
 }: {
+  tabId: string
   run: TabRun
-  onRunConfirmed: () => void
-  onDismissConfirm: () => void
   onRunAgain: () => void
 }) {
   const seconds = useElapsed(run.startedAt, run.phase === "running")
   const slow = useSlow(run.phase === "running")
-
-  if (run.needsConfirm) {
-    return (
-      <div
-        role="alert"
-        className="fr-in m-4 flex flex-col gap-2 rounded-xl border border-ps-warn p-4"
-      >
-        <span className="font-medium text-ps-warn">{text.confirmTitle}</span>
-        <pre className="whitespace-pre-wrap font-mono text-sm text-ps-text">
-          {run.needsConfirm.detail}
-        </pre>
-        <span className="text-ps-text2">{text.confirmBody}</span>
-        <span className="flex gap-2">
-          <Button type="button" variant="outline" onClick={onDismissConfirm}>
-            {text.confirmCancel}
-          </Button>
-          <Button type="button" onClick={onRunConfirmed}>
-            {text.confirmRun}
-          </Button>
-        </span>
-      </div>
-    )
-  }
 
   switch (run.phase) {
     case "idle":
@@ -98,7 +78,7 @@ export function ResultView({
         return wasCancelled ? (
           <Cancelled run={run} onRunAgain={onRunAgain} />
         ) : (
-          <Done run={run} />
+          <Done tabId={tabId} run={run} />
         )
       }
       return (
@@ -112,20 +92,15 @@ export function ResultView({
       )
 
     case "failed":
+      // A lost connection is shown by the banner at the top of the tab.
+      if (run.lost) return null
       return (
         <div
           role="alert"
           className="fr-in m-4 flex flex-col gap-2 rounded-xl border border-ps-err p-4"
         >
-          <span className="font-medium text-ps-err">
-            {run.sessionId === null && run.error?.code !== "VALIDATION"
-              ? text.lostTitle
-              : text.queryFailed}
-          </span>
+          <span className="font-medium text-ps-err">{text.queryFailed}</span>
           <span className="text-ps-text2">{run.error?.message}</span>
-          {run.sessionId === null && run.error?.code !== "VALIDATION" && (
-            <span className="text-ps-text2">{text.lostBody}</span>
-          )}
         </div>
       )
 
@@ -133,37 +108,116 @@ export function ResultView({
       return <Cancelled run={run} onRunAgain={onRunAgain} />
 
     case "done":
-      return <Done run={run} />
+      return <Done tabId={tabId} run={run} />
   }
 }
 
-function Done({ run }: { run: TabRun }) {
+function ResultHeader({
+  hint,
+  noticeCount,
+  view,
+  onView,
+}: {
+  hint: string
+  noticeCount: number
+  view: "rows" | "messages"
+  onView: (view: "rows" | "messages") => void
+}) {
+  return (
+    <div className="flex flex-none items-center gap-3 px-4 py-2">
+      {noticeCount > 0 && (
+        <div
+          role="group"
+          aria-label={text.messagesLabel}
+          className="inline-flex gap-0.5 rounded-lg border border-ps-line p-0.5 text-sm"
+        >
+          {(["rows", "messages"] as const).map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={view === name}
+              onClick={() => onView(name)}
+              className={cn(
+                "rounded-md px-3 leading-6 text-ps-text2",
+                view === name && "bg-ps-raise text-ps-text",
+              )}
+            >
+              {name === "rows" ? text.tabRows : text.tabMessages(noticeCount)}
+            </button>
+          ))}
+        </div>
+      )}
+      <span className="text-xs text-ps-muted">{hint}</span>
+    </div>
+  )
+}
+
+// A result set: its rows, then what is under them (Load more, banners).
+function SetView({
+  tabId,
+  run,
+  set,
+}: {
+  tabId: string
+  run: TabRun
+  set: ResultSet
+}) {
+  const page = run.pages[set.id]
+  const rows = page ? [...set.rows, ...page.rows] : set.rows
+  return (
+    <>
+      <RowsTable set={set} rows={rows} />
+      <RowsFooter
+        set={set}
+        page={page}
+        loaded={rows.length}
+        disabled={run.phase === "running"}
+        onLoadMore={() => void loadMore(tabId, set.id, rows.length)}
+      />
+    </>
+  )
+}
+
+function Done({ tabId, run }: { tabId: string; run: TabRun }) {
+  const [view, setView] = useState<"rows" | "messages">("rows")
   const result = run.result
   if (!result) return null
   const statements = result.statements
   const failed = statements.find((s) => s.error)
+  const notices = collectNotices(statements)
+  const showMessages = view === "messages" && notices.length > 0
 
   // One statement: its rows, its summary, or its error.
   if (statements.length === 1) {
     const [only] = statements
-    if (only.error) return <ErrorCard error={only.error} sql={run.sql} />
-    if (only.set) {
-      const set = only.set
-      return (
-        <>
-          <div className="flex-none px-4 py-2 text-xs text-ps-muted">
-            {text.rowCount(set.rowCount, only.durationMs)}
-            {set.rows.length < set.rowCount &&
-              `. ${text.rowsLoaded(set.rows.length, set.rowCount)}`}
-          </div>
-          <RowsTable set={set} />
-        </>
-      )
+    if (only.error && notices.length === 0) {
+      return <ErrorCard error={only.error} sql={run.sql} />
     }
+    const set = only.set
+    const loaded = set
+      ? set.rows.length + (run.pages[set.id]?.rows.length ?? 0)
+      : 0
+    const hint = set
+      ? loaded < set.rowCount
+        ? `${text.rowCount(set.rowCount, only.durationMs)}. ${text.rowsLoaded(loaded, set.rowCount)}`
+        : text.rowCount(set.rowCount, only.durationMs)
+      : `${statementSummary(only)} · ${Math.round(only.durationMs)} ms`
     return (
-      <div role="status" className="px-4 py-2 text-ps-text2">
-        {statementSummary(only)} · {Math.round(only.durationMs)} ms
-      </div>
+      <>
+        <ResultHeader
+          hint={hint}
+          noticeCount={notices.length}
+          view={view}
+          onView={setView}
+        />
+        {showMessages ? (
+          <NoticesTable notices={notices} />
+        ) : only.error ? (
+          <ErrorCard error={only.error} sql={run.sql} />
+        ) : set ? (
+          <SetView tabId={tabId} run={run} set={set} />
+        ) : null}
+      </>
     )
   }
 
@@ -171,37 +225,50 @@ function Done({ run }: { run: TabRun }) {
   const lastSet = [...statements].reverse().find((s) => s.set)?.set
   return (
     <>
-      <div className="flex-none px-4 py-2 text-xs text-ps-muted">
-        {failed
-          ? text.multiFailHint(
-              statements.length - 1,
-              statements.length + result.skipped,
-              result.durationMs,
-            )
-          : text.multiHint(statements.length, result.durationMs)}
-      </div>
-      <StatementList statements={statements} script={run.sql} />
-      {failed?.error && (
+      <ResultHeader
+        hint={
+          failed
+            ? text.multiFailHint(
+                statements.length - 1,
+                statements.length + result.skipped,
+                result.durationMs,
+              )
+            : text.multiHint(statements.length, result.durationMs)
+        }
+        noticeCount={notices.length}
+        view={view}
+        onView={setView}
+      />
+      {showMessages ? (
+        <NoticesTable notices={notices} />
+      ) : (
         <>
-          <div
-            role="alert"
-            className="fr-in m-4 flex flex-col gap-1 rounded-xl border border-ps-err px-4 py-3"
-          >
-            <span className="font-medium text-ps-err">
-              {text.stoppedAt(failed.index + 1)}
-            </span>
-            <span className="text-ps-text2">
-              {text.stoppedBody(
-                failed.index + 1,
-                result.skipped,
-                result.txStatus === "idle",
-              )}
-            </span>
-          </div>
-          <ErrorCard error={failed.error} sql={run.sql} />
+          <StatementList statements={statements} script={run.sql} />
+          {failed?.error && (
+            <>
+              <div
+                role="alert"
+                className="fr-in m-4 flex flex-col gap-1 rounded-xl border border-ps-err px-4 py-3"
+              >
+                <span className="font-medium text-ps-err">
+                  {text.stoppedAt(failed.index + 1)}
+                </span>
+                <span className="text-ps-text2">
+                  {text.stoppedBody(
+                    failed.index + 1,
+                    result.skipped,
+                    result.txStatus === "idle",
+                  )}
+                </span>
+              </div>
+              <ErrorCard error={failed.error} sql={run.sql} />
+            </>
+          )}
+          {!failed && lastSet && (
+            <SetView tabId={tabId} run={run} set={lastSet} />
+          )}
         </>
       )}
-      {!failed && lastSet && <RowsTable set={lastSet} />}
     </>
   )
 }
@@ -225,7 +292,7 @@ function Cancelled({
         {text.cancelledAfter(Math.round((failed?.durationMs ?? 0) / 1000))}
       </span>
       <span className="text-ps-text2">
-        {text.cancelledBody((failed?.index ?? 0) > 0, run.txStatus !== "idle")}
+        {text.cancelledBody(failed?.index ?? 0, run.txStatus !== "idle")}
       </span>
       <span className="flex gap-2">
         <Button type="button" onClick={onRunAgain}>
