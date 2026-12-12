@@ -41,6 +41,8 @@ const (
 	// or DELETE without WHERE, TRUNCATE, DROP). Nothing ran. Ask the user, and
 	// run again with Confirmed set. The detail says which statements.
 	CodeConfirmRequired = "CONFIRM_REQUIRED"
+	// CodePermissionDenied: the role may not read this (SQLSTATE 42501).
+	CodePermissionDenied = "PERMISSION_DENIED"
 )
 
 // WireJSON selects what the frontend receives for an error. Wails sends the
@@ -147,6 +149,8 @@ func fromSQLState(state string) (code string, retryable bool) {
 		return CodeConnRefused, true
 	case state == "3D000", state == "42P01":
 		return CodeNotFound, false
+	case state == "42501":
+		return CodePermissionDenied, false
 	case state == "57014":
 		return CodeCancelled, false
 	case strings.HasPrefix(state, "22"), state == "42601":

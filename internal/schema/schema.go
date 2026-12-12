@@ -4,6 +4,7 @@ package schema
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"pureSQL/internal/conn"
@@ -19,11 +20,18 @@ const queryTimeout = 30 * time.Second
 // Service reads schemas through the pools of a conn.Service.
 type Service struct {
 	conns *conn.Service
+
+	// Snapshots by connection and database, see cache.go.
+	cacheMu sync.Mutex
+	cache   map[snapshotKey]*cached
 }
 
 // New returns a service that works on the connections of conns.
 func New(conns *conn.Service) *Service {
-	return &Service{conns: conns}
+	s := &Service{conns: conns}
+	conns.OnRetire(s.forget)
+
+	return s
 }
 
 // TableInfo is a table with its column names, in order.

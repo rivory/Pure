@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"time"
 
 	"pureSQL/internal/model"
@@ -195,7 +196,12 @@ func (c *Service) retireConnection(id uuid.UUID) {
 			}
 		}
 	}
+	hooks := slices.Clone(c.retireHooks)
 	c.poolMu.Unlock()
+
+	for _, fn := range hooks {
+		fn(id)
+	}
 
 	if len(closing) > 0 {
 		go func() {
@@ -204,6 +210,16 @@ func (c *Service) retireConnection(id uuid.UUID) {
 			}
 		}()
 	}
+}
+
+// OnRetire registers fn to be called with the UUID of a connection whenever its
+// pools are retired: it was edited, deleted, or stopped being the active one.
+// Whatever was read through those pools (a schema snapshot) is then out of date.
+// fn must not call back into the service.
+func (c *Service) OnRetire(fn func(uuid.UUID)) {
+	c.poolMu.Lock()
+	defer c.poolMu.Unlock()
+	c.retireHooks = append(c.retireHooks, fn)
 }
 
 // closePools retires every pool, stops the janitor and refuses new requests.
