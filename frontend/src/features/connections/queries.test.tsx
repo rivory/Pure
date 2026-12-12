@@ -1,7 +1,7 @@
 import { act, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { connections } from "@/api"
+import { AppError, connections } from "@/api"
 import { toastError } from "@/shared/toast"
 import { queryKeys } from "@/shared/lib/query-keys"
 import { makeConnection } from "@/test/fixtures"
@@ -11,6 +11,7 @@ import {
   useActiveConnection,
   useAutoSelectFirst,
   useConnections,
+  useDeleteConnection,
   useUpdateConnection,
 } from "./queries"
 import { useConnectionStore } from "./store"
@@ -22,6 +23,7 @@ vi.mock("@/api", async (importOriginal) => ({
     add: vi.fn(),
     update: vi.fn(),
     setActive: vi.fn(),
+    remove: vi.fn(),
   },
 }))
 vi.mock("@/shared/toast", () => ({ toastError: vi.fn() }))
@@ -162,6 +164,30 @@ describe("useActivateConnection", () => {
     expect(result.current.connected).toBe(false)
   })
 
+  it("asks for the password instead of showing a toast when the backend does not know it", async () => {
+    vi.mocked(connections.setActive).mockRejectedValue(
+      new AppError("PASSWORD_REQUIRED", "password required"),
+    )
+    const { result } = renderHookWithProviders(useFlow)
+
+    await waitFor(() =>
+      expect(useConnectionStore.getState().passwordKey).toBe("uuid-1"),
+    )
+    expect(useConnectionStore.getState().passwordOpen).toBe(true)
+    expect(toastError).not.toHaveBeenCalled()
+    expect(result.current.connected).toBe(false)
+  })
+
+  it("still shows a toast for any other failure", async () => {
+    vi.mocked(connections.setActive).mockRejectedValue(
+      new AppError("AUTH_FAILED", "wrong password"),
+    )
+    renderHookWithProviders(useFlow)
+
+    await waitFor(() => expect(toastError).toHaveBeenCalled())
+    expect(useConnectionStore.getState().passwordKey).toBeNull()
+  })
+
   it("does not activate before there is a connection", async () => {
     vi.mocked(connections.list).mockResolvedValue([])
     const { result } = renderHookWithProviders(useFlow)
@@ -203,5 +229,59 @@ describe("useUpdateConnection", () => {
 
     expect(connections.update).toHaveBeenCalledWith(second, "")
     expect(connections.setActive).not.toHaveBeenCalled()
+  })
+})
+
+describe("useDeleteConnection", () => {
+  it("deletes by uuid, drops it from the list at once and forgets its schema", async () => {
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.connections, [first, second])
+    queryClient.setQueryData(queryKeys.databases("uuid-2"), ["x"])
+    vi.mocked(connections.remove).mockResolvedValue(undefined)
+    const { result } = renderHookWithProviders(() => useDeleteConnection(), {
+      queryClient,
+    })
+
+    await act(() => result.current.mutateAsync(second))
+
+    expect(connections.remove).toHaveBeenCalledWith("uuid-2")
+    expect(queryClient.getQueryData(queryKeys.connections)).toEqual([first])
+    expect(
+      queryClient.getQueryData(queryKeys.databases("uuid-2")),
+    ).toBeUndefined()
+  })
+
+  it("clears the selection when the selected connection is deleted, and keeps it otherwise", async () => {
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.connections, [first, second])
+    vi.mocked(connections.remove).mockResolvedValue(undefined)
+    useConnectionStore.getState().select("uuid-1")
+    const { result } = renderHookWithProviders(() => useDeleteConnection(), {
+      queryClient,
+    })
+
+    await act(() => result.current.mutateAsync(second))
+    expect(useConnectionStore.getState().activeKey).toBe("uuid-1")
+
+    await act(() => result.current.mutateAsync(first))
+    expect(useConnectionStore.getState().activeKey).toBeNull()
+  })
+
+  it("shows a toast and keeps the connection when the delete fails", async () => {
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.connections, [first])
+    const error = new AppError("INTERNAL", "disk full")
+    vi.mocked(connections.remove).mockRejectedValue(error)
+    const { result } = renderHookWithProviders(() => useDeleteConnection(), {
+      queryClient,
+    })
+
+    await act(() => result.current.mutateAsync(first).catch(() => undefined))
+
+    expect(toastError).toHaveBeenCalledWith(
+      error,
+      "Could not delete the connection",
+    )
+    expect(queryClient.getQueryData(queryKeys.connections)).toEqual([first])
   })
 })

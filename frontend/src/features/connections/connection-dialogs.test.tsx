@@ -19,6 +19,7 @@ vi.mock("@/api", async (importOriginal) => ({
     add: vi.fn(),
     update: vi.fn(),
     setActive: vi.fn(),
+    remove: vi.fn(),
   },
 }))
 vi.mock("@/shared/toast", () => ({
@@ -199,6 +200,65 @@ describe("ConnectionListDialog", () => {
         null,
       ),
     )
+  })
+})
+
+describe("deleting a connection from the list", () => {
+  async function openList() {
+    const user = userEvent.setup()
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.connections, [local, staging])
+    renderWithProviders(
+      <ConnectionListDialog dialogTrigger={<button>Connections</button>} />,
+      { queryClient },
+    )
+    await user.click(screen.getByRole("button", { name: "Connections" }))
+    await user.click(screen.getByRole("button", { name: "Delete Staging" }))
+    return user
+  }
+
+  it("asks first, with the focus on Cancel", async () => {
+    await openList()
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Delete connection",
+    })
+    expect(dialog).toHaveTextContent("Delete Staging?")
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus()
+    expect(connections.remove).not.toHaveBeenCalled()
+  })
+
+  it("Cancel keeps the connection", async () => {
+    const user = await openList()
+
+    await user.click(await screen.findByRole("button", { name: "Cancel" }))
+
+    expect(connections.remove).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Delete connection" }),
+      ).toBeNull(),
+    )
+  })
+
+  it("Delete removes it by uuid and closes the question", async () => {
+    // After the delete, the list is read again without it.
+    vi.mocked(connections.remove).mockImplementation(async () => {
+      vi.mocked(connections.list).mockResolvedValue([local])
+    })
+    const user = await openList()
+
+    await user.click(await screen.findByRole("button", { name: "Delete" }))
+
+    await waitFor(() =>
+      expect(connections.remove).toHaveBeenCalledWith("uuid-2"),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Delete connection" }),
+      ).toBeNull(),
+    )
+    expect(screen.queryByText("Staging")).toBeNull()
   })
 })
 

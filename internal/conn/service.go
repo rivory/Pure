@@ -463,14 +463,17 @@ func (c *Service) SetActive(ctx context.Context, conn model.Connection) error {
 	if err := c.ready(); err != nil {
 		return err
 	}
+
+	// The lock comes first, as in Connect: a Delete in between must not leave a
+	// deleted connection active.
+	c.switchMu.Lock()
+	defer c.switchMu.Unlock()
+
 	// Resolve returns ErrPasswordRequired before anything tries to connect.
 	conn, err := c.Resolve(ctx, id)
 	if err != nil {
 		return err
 	}
-
-	c.switchMu.Lock()
-	defer c.switchMu.Unlock()
 
 	e, err := c.acquire(ctx, conn, conn.EffectiveDatabase())
 	if err != nil {
@@ -498,6 +501,12 @@ func (c *Service) Connect(ctx context.Context, id, password string) error {
 	if err := c.ready(); err != nil {
 		return err
 	}
+
+	// The lock comes first: a Delete that ran between the lookup and the switch
+	// would leave a deleted connection active.
+	c.switchMu.Lock()
+	defer c.switchMu.Unlock()
+
 	sc, position, err := c.find(ctx, id)
 	if err != nil {
 		return err
@@ -507,9 +516,6 @@ func (c *Service) Connect(ctx context.Context, id, password string) error {
 		return err
 	}
 	conn.Password = password
-
-	c.switchMu.Lock()
-	defer c.switchMu.Unlock()
 
 	e, err := c.acquire(ctx, conn, conn.EffectiveDatabase())
 	if err != nil {
@@ -538,9 +544,40 @@ func (c *Service) KeychainAvailable() bool {
 	return c.ready() == nil && c.hasKeychain()
 }
 
+// Delete removes a saved connection: its row, its pools, its password (the
+// session copy and the keychain entry), and its place as the active connection.
+// It is ErrConnectionNotFound for an unknown id. It runs in order with SetActive
+// and Connect. The row goes first, as it is the source of truth: if the keychain
+// entry cannot be removed after that, the connection is gone all the same, so
+// that is logged and not returned.
+func (c *Service) Delete(ctx context.Context, id string) error {
+	if err := c.ready(); err != nil {
+		return err
+	}
+
+	c.switchMu.Lock()
+	defer c.switchMu.Unlock()
+
+	// The store does not mind a missing id, so this is where NOT_FOUND comes from.
+	if _, _, err := c.find(ctx, id); err != nil {
+		return err
+	}
+	if err := c.store.DeleteConnection(ctx, id); err != nil {
+		return err
+	}
+	if active, ok := c.activeID(); ok && active.String() == id {
+		c.swapActive(nil)
+	}
+	if err := c.forget(id); err != nil {
+		slog.Warn("could not remove the saved password of a deleted connection", "uuid", id, "err", err)
+	}
+
+	return nil
+}
+
 // forget removes everything kept of a connection's password: the keychain
 // entry, the session copy and the pools opened with it. For deleting a
-// connection.
+// connection (see Delete).
 func (c *Service) forget(id string) error {
 	c.sessionDelete(id)
 	if parsed, err := uuid.Parse(id); err == nil {

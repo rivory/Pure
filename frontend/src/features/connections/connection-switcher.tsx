@@ -19,7 +19,7 @@ import { ConnectionAddDialog } from "./connection-add-dialog"
 import { ConnectionEditDialog } from "./connection-edit-dialog"
 import { connectionKey } from "./connection-key"
 import { noConnections, useActiveConnection, useConnections } from "./queries"
-import { useConnectionStore } from "./store"
+import { useConnectionStore, useNeedsPassword } from "./store"
 import {
   Tooltip,
   TooltipContent,
@@ -34,6 +34,9 @@ export function ConnectionSwitcher() {
   const connections = data ?? noConnections
   const activeConnection = useActiveConnection()
   const select = useConnectionStore((s) => s.select)
+  const needsPassword = useNeedsPassword()
+  const passwordOpen = useConnectionStore((s) => s.passwordOpen)
+  const setPasswordOpen = useConnectionStore((s) => s.setPasswordOpen)
 
   if (connections.length === 0) {
     return (
@@ -142,6 +145,16 @@ export function ConnectionSwitcher() {
             <ConnectionAddDialog dialogTrigger={trigger} />
           </DropdownMenuContent>
         </DropdownMenu>
+        {needsPassword && !passwordOpen && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2 w-full group-data-[collapsible=icon]:hidden"
+            onClick={() => setPasswordOpen(true)}
+          >
+            {strings.connections.password.enter}
+          </Button>
+        )}
       </SidebarMenuItem>
     </SidebarMenu>
   )

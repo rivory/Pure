@@ -14,6 +14,10 @@ export function Connect(arg1, arg2) {
   return window['go']['app']['ConnectionsAPI']['Connect'](arg1, arg2);
 }
 
+export function DeleteConnection(arg1) {
+  return window['go']['app']['ConnectionsAPI']['DeleteConnection'](arg1);
+}
+
 export function KeychainAvailable() {
   return window['go']['app']['ConnectionsAPI']['KeychainAvailable']();
 }

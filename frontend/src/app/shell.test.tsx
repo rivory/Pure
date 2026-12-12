@@ -1,9 +1,14 @@
 import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { connections, schema } from "@/api"
+import { AppError, connections, schema } from "@/api"
+import {
+  useActivateConnection,
+  useAutoSelectFirst,
+} from "@/features/connections/queries"
 import { useConnectionStore } from "@/features/connections/store"
 import { useTabsStore } from "@/features/sql/tabs-store"
+import { makeConnection } from "@/test/fixtures"
 import { renderWithProviders } from "@/test/render"
 import { Shell } from "./shell"
 import { useUiStore } from "./ui-store"
@@ -19,6 +24,13 @@ vi.mock("@/api", async (importOriginal) => ({
   schema: { listDatabases: vi.fn() },
   appWindow: { titleBarDoubleClick: vi.fn() },
 }))
+
+// What App.tsx does around the shell: select a connection and activate it.
+function ConnectedShell() {
+  useAutoSelectFirst()
+  useActivateConnection()
+  return <Shell />
+}
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -97,5 +109,30 @@ describe("Shell", () => {
 
     await user.click(rail!)
     expect(useUiStore.getState().sidebarOpen).toBe(true)
+  })
+
+  it("asks for the password of a connection the backend does not know, and offers it again after Cancel", async () => {
+    vi.mocked(connections.list).mockResolvedValue([
+      makeConnection({ uuid: "uuid-1", name: "Local" }),
+    ])
+    vi.mocked(connections.setActive).mockRejectedValue(
+      new AppError("PASSWORD_REQUIRED", "password required"),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<ConnectedShell />)
+
+    expect(
+      await screen.findByRole("dialog", { name: "Enter the password" }),
+    ).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Enter password" })).toBeNull()
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+    await user.click(
+      await screen.findByRole("button", { name: "Enter password" }),
+    )
+
+    expect(
+      await screen.findByRole("dialog", { name: "Enter the password" }),
+    ).toBeVisible()
   })
 })

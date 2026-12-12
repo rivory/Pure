@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { connections, type model } from "@/api"
+import { connections, toAppError, type model } from "@/api"
 import { queryKeys } from "@/shared/lib/query-keys"
 import { strings } from "@/shared/strings"
 import { connectionKey } from "./connection-key"
@@ -59,13 +59,29 @@ export function useActivateConnection(): { connected: boolean } {
   // of the same connection after an edit) does not send it again.
   const requestedKey = useRef<string | null>(null)
 
+  const requestPassword = useConnectionStore((s) => s.requestPassword)
+
   const { mutate } = useMutation({
-    mutationFn: (c: model.Connection) => connections.setActive(c),
+    // A password the backend does not know is not a failure to report: it is
+    // answered with the password prompt, so it must not become a toast.
+    mutationFn: async (c: model.Connection) => {
+      try {
+        await connections.setActive(c)
+        return { needsPassword: false }
+      } catch (error) {
+        if (toAppError(error).code === "PASSWORD_REQUIRED") {
+          return { needsPassword: true }
+        }
+        throw error
+      }
+    },
     meta: { errorTitle: strings.connections.setActiveFailedTitle },
-    onSuccess: (_result, c) => {
+    onSuccess: ({ needsPassword }, c) => {
       // An answer for a connection the user has left since is stale.
       const key = connectionKey(c)
-      if (requestedKey.current === key) markActivated(key)
+      if (requestedKey.current !== key) return
+      if (needsPassword) requestPassword(key)
+      else markActivated(key)
     },
   })
 
@@ -120,5 +136,31 @@ export function useUpdateConnection() {
           queryKey: queryKeys.schema(connectionKey(connection)),
         }),
       ]),
+  })
+}
+
+export function useDeleteConnection() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (connection: model.Connection) =>
+      connections.remove(connectionKey(connection)),
+    meta: { errorTitle: strings.connections.deleteFailedTitle },
+    onSuccess: (_result, connection) => {
+      const key = connectionKey(connection)
+
+      // Out of the list at once: until the list is read again, the
+      // auto-selection would pick the deleted connection back.
+      queryClient.setQueryData<Array<model.Connection> | null>(
+        queryKeys.connections,
+        (list) => (list ?? []).filter((c) => connectionKey(c) !== key),
+      )
+      queryClient.removeQueries({ queryKey: queryKeys.schema(key) })
+      if (useConnectionStore.getState().activeKey === key) {
+        useConnectionStore.getState().clear()
+      }
+
+      return queryClient.invalidateQueries({ queryKey: queryKeys.connections })
+    },
   })
 }
