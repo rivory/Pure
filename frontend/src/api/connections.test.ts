@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { model } from "../../wailsjs/go/models"
 import {
   AddConnection,
+  Connect,
+  KeychainAvailable,
   ListConnections,
   SetActiveConnection,
   UpdateConnection,
@@ -11,6 +13,8 @@ import * as connections from "./connections"
 
 vi.mock("../../wailsjs/go/app/ConnectionsAPI", () => ({
   AddConnection: vi.fn(),
+  Connect: vi.fn(),
+  KeychainAvailable: vi.fn(),
   ListConnections: vi.fn(),
   SetActiveConnection: vi.fn(),
   UpdateConnection: vi.fn(),
@@ -25,6 +29,8 @@ const conn = new model.Connection({
   username: "postgres",
   database: "app",
   sslMode: "prefer",
+  sslRootCert: "",
+  savePassword: true,
 })
 
 const jsonError = (code: string) =>
@@ -42,13 +48,39 @@ describe("connections", () => {
     expect(ListConnections).toHaveBeenCalledWith()
   })
 
-  it("add forwards the connection and the password separately, in order", async () => {
-    vi.mocked(AddConnection).mockResolvedValue()
+  it("add forwards the connection and the password separately, in order, and returns the saved connection", async () => {
+    const saved = new model.Connection({ ...conn, uuid: "u-1" })
+    vi.mocked(AddConnection).mockResolvedValue(saved)
 
-    await connections.add(conn, "s3cret")
+    await expect(connections.add(conn, "s3cret")).resolves.toBe(saved)
 
     expect(AddConnection).toHaveBeenCalledTimes(1)
     expect(AddConnection).toHaveBeenCalledWith(conn, "s3cret")
+  })
+
+  it("connect forwards the uuid and the password, in order", async () => {
+    vi.mocked(Connect).mockResolvedValue()
+
+    await connections.connect("u-1", "typed")
+
+    expect(Connect).toHaveBeenCalledWith("u-1", "typed")
+  })
+
+  it("keychainAvailable returns the answer", async () => {
+    vi.mocked(KeychainAvailable).mockResolvedValue(false)
+
+    await expect(connections.keychainAvailable()).resolves.toBe(false)
+    expect(KeychainAvailable).toHaveBeenCalledWith()
+  })
+
+  it("keeps PASSWORD_REQUIRED apart from AUTH_FAILED", async () => {
+    vi.mocked(SetActiveConnection).mockRejectedValue(
+      jsonError("PASSWORD_REQUIRED"),
+    )
+
+    await expect(connections.setActive(conn)).rejects.toMatchObject({
+      code: "PASSWORD_REQUIRED",
+    })
   })
 
   it("update forwards the connection and the password separately, in order", async () => {
@@ -71,6 +103,12 @@ describe("connections", () => {
   it.each([
     ["list", () => connections.list(), ListConnections],
     ["add", () => connections.add(conn, "p"), AddConnection],
+    ["connect", () => connections.connect("u", "p"), Connect],
+    [
+      "keychainAvailable",
+      () => connections.keychainAvailable(),
+      KeychainAvailable,
+    ],
     ["update", () => connections.update(conn, "p"), UpdateConnection],
     ["setActive", () => connections.setActive(conn), SetActiveConnection],
   ] as const)("%s converts a rejection to an AppError", async (_, run, api) => {

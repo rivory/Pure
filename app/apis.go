@@ -20,9 +20,11 @@ import (
 // connectionService is what ConnectionsAPI needs of internal/conn.
 type connectionService interface {
 	List(ctx context.Context) ([]model.Connection, error)
-	Add(ctx context.Context, c model.Connection, password string) error
+	Add(ctx context.Context, c model.Connection, password string) (model.Connection, error)
 	Update(ctx context.Context, c model.Connection, password string) error
 	SetActive(ctx context.Context, c model.Connection) error
+	Connect(ctx context.Context, id, password string) error
+	KeychainAvailable() bool
 }
 
 // schemaService is what SchemaAPI needs of internal/schema.
@@ -125,12 +127,19 @@ func (a *ConnectionsAPI) ListConnections() ([]model.Connection, error) {
 	return conns, nil
 }
 
-// AddConnection tests and saves a new connection.
-func (a *ConnectionsAPI) AddConnection(conn model.Connection, password string) error {
+// AddConnection tests and saves a new connection and returns it, as
+// ListConnections would (no password; SavePassword is false on a computer
+// without a keychain, whatever was asked).
+func (a *ConnectionsAPI) AddConnection(conn model.Connection, password string) (model.Connection, error) {
 	ctx, cancel := withTimeout(a.base(), connectionsTimeout)
 	defer cancel()
 
-	return fail("AddConnection", a.svc().Add(ctx, conn, password))
+	saved, err := a.svc().Add(ctx, conn, password)
+	if err != nil {
+		return model.Connection{}, fail("AddConnection", err)
+	}
+
+	return saved, nil
 }
 
 // UpdateConnection tests and saves the new settings of a connection. An empty
@@ -149,6 +158,23 @@ func (a *ConnectionsAPI) SetActiveConnection(conn model.Connection) error {
 	defer cancel()
 
 	return fail("SetActiveConnection", a.svc().SetActive(ctx, conn))
+}
+
+// Connect makes a saved connection the active one with a password typed for
+// it. The frontend calls it after a PASSWORD_REQUIRED error, or to retry with a
+// new password. A wrong password is AUTH_FAILED. The calls must not overlap: two
+// at once run one after the other, and the last to finish wins.
+func (a *ConnectionsAPI) Connect(connUUID string, password string) error {
+	ctx, cancel := withTimeout(a.base(), connectionsTimeout)
+	defer cancel()
+
+	return fail("Connect", a.svc().Connect(ctx, connUUID, password))
+}
+
+// KeychainAvailable reports whether this computer can keep passwords across
+// runs. When it cannot, the form offers no "save password".
+func (a *ConnectionsAPI) KeychainAvailable() bool {
+	return a.svc().KeychainAvailable()
 }
 
 // SchemaAPI reads databases, tables and columns.

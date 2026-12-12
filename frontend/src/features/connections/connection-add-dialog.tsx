@@ -76,6 +76,9 @@ export function ConnectionAddDialog({
           port: validatedForm.port,
           database: validatedForm.database,
           sslMode: validatedForm.sslMode,
+          // The Go side turns it off on a computer without a keychain. The
+          // form gets its own choice with the stage 3a form.
+          savePassword: true,
         }),
         password: validatedForm.password,
       })

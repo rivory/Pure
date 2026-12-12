@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"pureSQL/internal/model"
 	"pureSQL/internal/secrets"
 	"pureSQL/internal/store"
@@ -50,6 +51,12 @@ type Service struct {
 	active *activeConnection
 	// switchMu makes concurrent switches apply in order.
 	switchMu sync.Mutex
+
+	// session holds the passwords of this run, by connection UUID: the ones
+	// typed by the user and, once read, the ones from the keychain (so that it
+	// is read once per run). It is never written to disk.
+	sessMu  sync.Mutex
+	session map[string]string
 
 	// One pool per connection and database, see pools.go.
 	poolMu      sync.Mutex // guards the fields below and the poolEntry fields
@@ -138,6 +145,8 @@ func toModel(sc store.Connection, position int) (model.Connection, error) {
 		SSLMode:  sc.SSLMode,
 
 		SSLRootCert: sc.SSLRootCert,
+
+		SavePassword: sc.SavePassword,
 	}, nil
 }
 
@@ -153,6 +162,8 @@ func toStore(conn model.Connection) store.Connection {
 		SSLMode:  conn.SSLMode,
 
 		SSLRootCert: conn.SSLRootCert,
+
+		SavePassword: conn.SavePassword,
 	}
 }
 
@@ -172,8 +183,47 @@ func (c *Service) find(ctx context.Context, id string) (store.Connection, int, e
 	return store.Connection{}, 0, fmt.Errorf("%w: %s", ErrConnectionNotFound, id)
 }
 
-// password returns the stored password, or ErrPasswordRequired.
-func (c *Service) password(id string) (string, error) {
+// hasKeychain reports whether passwords can be kept across runs.
+func (c *Service) hasKeychain() bool {
+	return c.secrets != nil && c.secrets.Persistent()
+}
+
+func (c *Service) sessionGet(id string) (string, bool) {
+	c.sessMu.Lock()
+	defer c.sessMu.Unlock()
+
+	pw, ok := c.session[id]
+	return pw, ok
+}
+
+func (c *Service) sessionSet(id, password string) {
+	c.sessMu.Lock()
+	defer c.sessMu.Unlock()
+
+	if c.session == nil {
+		c.session = make(map[string]string)
+	}
+	c.session[id] = password
+}
+
+func (c *Service) sessionDelete(id string) {
+	c.sessMu.Lock()
+	defer c.sessMu.Unlock()
+
+	delete(c.session, id)
+}
+
+// password returns the password of a connection: the one of this session if
+// there is one, else the keychain's when the connection saves its password.
+// Otherwise it returns ErrPasswordRequired.
+func (c *Service) password(id string, save bool) (string, error) {
+	if pw, ok := c.sessionGet(id); ok {
+		return pw, nil
+	}
+	if !save || !c.hasKeychain() {
+		return "", ErrPasswordRequired
+	}
+
 	pw, err := c.secrets.Get(id)
 	if errors.Is(err, secrets.ErrNotFound) {
 		return "", ErrPasswordRequired
@@ -181,6 +231,7 @@ func (c *Service) password(id string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read password: %w", err)
 	}
+	c.sessionSet(id, pw)
 
 	return pw, nil
 }
@@ -200,7 +251,7 @@ func (c *Service) Resolve(ctx context.Context, id string) (model.Connection, err
 	if err != nil {
 		return model.Connection{}, err
 	}
-	conn.Password, err = c.password(id)
+	conn.Password, err = c.password(id, sc.SavePassword)
 	if err != nil {
 		return model.Connection{}, err
 	}
@@ -226,6 +277,7 @@ func (c *Service) List(ctx context.Context) ([]model.Connection, error) {
 		if err != nil {
 			return nil, err
 		}
+		conn.SavePassword = conn.SavePassword && c.hasKeychain()
 		conns = append(conns, conn)
 	}
 
@@ -233,37 +285,54 @@ func (c *Service) List(ctx context.Context) ([]model.Connection, error) {
 }
 
 // Add checks the settings and that the server accepts the connection, then
-// saves it. The password goes to the secrets store only. The UUID is always
-// generated here, whatever the frontend sends.
-func (c *Service) Add(ctx context.Context, conn model.Connection, password string) error {
+// saves it, and returns it as the frontend sees it (no password). The UUID is
+// always generated here, whatever the frontend sends.
+//
+// The password is kept for this session. With SavePassword it also goes to the
+// keychain; on a computer without one, SavePassword is turned off, and the
+// returned connection says so.
+func (c *Service) Add(ctx context.Context, conn model.Connection, password string) (model.Connection, error) {
 	if err := c.ready(); err != nil {
-		return err
+		return model.Connection{}, err
 	}
 
 	conn.Uuid = uuid.New()
 	conn.Type = model.Postgres
 	conn.Password = password
+	conn.SavePassword = conn.SavePassword && c.hasKeychain()
 	if err := conn.Validate(); err != nil {
-		return err
+		return model.Connection{}, err
 	}
 	if err := c.testConn(ctx, conn); err != nil {
-		return err
+		return model.Connection{}, err
 	}
 
 	id := conn.Uuid.String()
-	if err := c.secrets.Set(id, password); err != nil {
-		return fmt.Errorf("store password: %w", err)
+	if conn.SavePassword {
+		if err := c.secrets.Set(id, password); err != nil {
+			return model.Connection{}, fmt.Errorf("store password: %w", err)
+		}
 	}
 	if err := c.store.SaveConnection(ctx, toStore(conn)); err != nil {
-		_ = c.secrets.Delete(id) // do not leave an orphaned secret
-		return err
+		if conn.SavePassword {
+			_ = c.secrets.Delete(id) // do not leave an orphaned secret
+		}
+		return model.Connection{}, err
+	}
+	c.sessionSet(id, password)
+
+	sc, position, err := c.find(ctx, id)
+	if err != nil {
+		return model.Connection{}, err
 	}
 
-	return nil
+	return toModel(sc, position)
 }
 
 // Update checks the new settings and that the server accepts them, then saves
-// them. An empty password keeps the stored one.
+// them. An empty password keeps the current one. Turning SavePassword on writes
+// the password to the keychain; turning it off removes it from there. It is
+// always kept for this session.
 func (c *Service) Update(ctx context.Context, conn model.Connection, password string) error {
 	if err := c.ready(); err != nil {
 		return err
@@ -275,21 +344,22 @@ func (c *Service) Update(ctx context.Context, conn model.Connection, password st
 		return err
 	}
 	conn.Type = model.ConnectionType(existing.Type)
+	conn.SavePassword = conn.SavePassword && c.hasKeychain()
 
-	// Without a stored secret (no keyring), an empty password is tried as is:
-	// a server that wants one rejects it and the user is asked to enter it.
-	missing := false
-	if password == "" {
-		pw, err := c.secrets.Get(id)
+	// Without a known password (not saved, and not typed in this session) an
+	// empty one is tried as is: a server that wants one rejects it and the user
+	// is asked to enter it.
+	typed := password != ""
+	unknown := false
+	if !typed {
+		pw, err := c.password(id, existing.SavePassword)
 		switch {
-		case errors.Is(err, secrets.ErrNotFound):
-			missing = true
+		case errors.Is(err, ErrPasswordRequired):
+			unknown = true
 		case err != nil:
-			return fmt.Errorf("read password: %w", err)
+			return err
 		}
 		password = pw
-	} else {
-		missing = true // write the new one below
 	}
 
 	conn.Password = password
@@ -300,18 +370,28 @@ func (c *Service) Update(ctx context.Context, conn model.Connection, password st
 		return err
 	}
 
-	if err := c.store.SaveConnection(ctx, toStore(conn)); err != nil {
-		return err
-	}
-	if missing {
+	// The keychain is written before the row, so that a failure changes nothing.
+	// An unknown password is not written: there is nothing to save, and an empty
+	// one would be tried instead of asking the user.
+	if conn.SavePassword && !unknown && (typed || !existing.SavePassword) {
 		if err := c.secrets.Set(id, password); err != nil {
 			return fmt.Errorf("store password: %w", err)
 		}
 	}
+	if err := c.store.SaveConnection(ctx, toStore(conn)); err != nil {
+		return err
+	}
+	c.sessionSet(id, password)
 
 	// The pools were opened with the old settings.
 	c.refreshActive(conn)
 	c.retireConnection(conn.Uuid)
+
+	if !conn.SavePassword && existing.SavePassword {
+		if err := c.secrets.Delete(id); err != nil {
+			return fmt.Errorf("remove the saved password: %w", err)
+		}
+	}
 
 	return nil
 }
@@ -376,16 +456,14 @@ func (c *Service) WithPool(ctx context.Context, conn model.Connection, database 
 // cannot be reached, the previous connection stays active. Only the UUID of
 // conn is used: the saved settings and the password come from the local
 // storage, so a stored password cannot be sent to a server the user did not
-// save. It returns ErrPasswordRequired when no password is stored. The pools of
+// save. It returns ErrPasswordRequired when the password is not known, see Connect. The pools of
 // the previous connection are closed once nothing uses them.
 func (c *Service) SetActive(ctx context.Context, conn model.Connection) error {
 	id := conn.Uuid.String()
 	if err := c.ready(); err != nil {
 		return err
 	}
-	if _, err := c.password(id); err != nil {
-		return err // before looking further, so nothing tries to connect
-	}
+	// Resolve returns ErrPasswordRequired before anything tries to connect.
 	conn, err := c.Resolve(ctx, id)
 	if err != nil {
 		return err
@@ -408,10 +486,82 @@ func (c *Service) SetActive(ctx context.Context, conn model.Connection) error {
 	return nil
 }
 
-// Close closes every pool, waiting briefly for pending requests.
+// Connect makes a saved connection the active one with a password the user
+// typed, for a connection whose password is not known (ErrPasswordRequired) or
+// has changed. Like SetActive it uses the saved settings, and the previous
+// connection stays active if the server refuses. Only a password that worked is
+// kept: for this session, and in the keychain if the connection saves its
+// password (this also restores an entry that went missing). An empty password
+// is tried as is. A wrong one is an authentication error, never
+// ErrPasswordRequired.
+func (c *Service) Connect(ctx context.Context, id, password string) error {
+	if err := c.ready(); err != nil {
+		return err
+	}
+	sc, position, err := c.find(ctx, id)
+	if err != nil {
+		return err
+	}
+	conn, err := toModel(sc, position)
+	if err != nil {
+		return err
+	}
+	conn.Password = password
+
+	c.switchMu.Lock()
+	defer c.switchMu.Unlock()
+
+	e, err := c.acquire(ctx, conn, conn.EffectiveDatabase())
+	if err != nil {
+		return err
+	}
+	c.sessionSet(id, password)
+	if sc.SavePassword && c.hasKeychain() {
+		if err := c.secrets.Set(id, password); err != nil {
+			// The connection works, so this is not worth failing for.
+			slog.Warn("could not save the password", "uuid", id, "err", err)
+		}
+	}
+	previous := c.swapActive(&activeConnection{conn: conn})
+	c.release(e) // after the swap, so the new pool is never idle and inactive
+
+	if previous != nil && previous.conn.Uuid != conn.Uuid {
+		c.retireConnection(previous.conn.Uuid)
+	}
+
+	return nil
+}
+
+// KeychainAvailable reports whether this computer keeps passwords across runs.
+// It does not probe the keychain again: the answer is known from startup.
+func (c *Service) KeychainAvailable() bool {
+	return c.ready() == nil && c.hasKeychain()
+}
+
+// forget removes everything kept of a connection's password: the keychain
+// entry, the session copy and the pools opened with it. For deleting a
+// connection.
+func (c *Service) forget(id string) error {
+	c.sessionDelete(id)
+	if parsed, err := uuid.Parse(id); err == nil {
+		c.retireConnection(parsed)
+	}
+	if !c.hasKeychain() {
+		return nil
+	}
+
+	return c.secrets.Delete(id)
+}
+
+// Close closes every pool, waiting briefly for pending requests, and forgets
+// the passwords of this session.
 func (c *Service) Close() {
 	c.switchMu.Lock()
 	defer c.switchMu.Unlock()
+
+	c.sessMu.Lock()
+	c.session = nil
+	c.sessMu.Unlock()
 
 	c.swapActive(nil)
 	c.closePools(closeTimeout)

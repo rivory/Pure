@@ -42,7 +42,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   useConnectionStore.setState(initialStore, true)
   vi.mocked(connections.list).mockResolvedValue([local, staging])
-  vi.mocked(connections.add).mockResolvedValue(undefined)
+  vi.mocked(connections.add).mockResolvedValue(makeConnection())
   vi.mocked(connections.update).mockResolvedValue(undefined)
   vi.mocked(connections.setActive).mockResolvedValue(undefined)
 })
@@ -152,6 +152,7 @@ describe("ConnectionAddDialog", () => {
         host: "db.example.com",
         port: 5432,
         sslMode: "",
+        savePassword: true,
       }),
       "pw",
     )

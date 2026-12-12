@@ -9,9 +9,9 @@ import (
 // rest of the application, so that internal/apperr can recognise them without
 // importing the services that return them.
 var (
-	// ErrPasswordRequired is returned when a connection has no stored password,
-	// for example after a restart on a system without a keyring.
-	ErrPasswordRequired = errors.New("password required: edit the connection and enter it again")
+	// ErrPasswordRequired is returned when the password of a connection is not
+	// known: it was not saved, and the session it was typed in has ended.
+	ErrPasswordRequired = errors.New("password required: enter it to connect")
 	// ErrConnectionNotFound is returned for an unknown connection UUID.
 	ErrConnectionNotFound = errors.New("connection not found")
 	// ErrUnavailable is returned by every storage backed method when the

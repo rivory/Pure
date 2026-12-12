@@ -15,7 +15,7 @@ func TestAddKeepsDatabaseAndSSLMode(t *testing.T) {
 	in := newConn("c", "")
 	in.Database, in.SSLMode = "shopping_db", "require"
 
-	if err := svc.Add(bg, in, "pw"); err != nil {
+	if _, err := svc.Add(bg, in, "pw"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -35,7 +35,7 @@ func TestAddKeepsDatabaseAndSSLMode(t *testing.T) {
 	}
 
 	// Left empty, they stay empty: the defaults are applied when connecting.
-	if err := svc.Add(bg, newConn("d", ""), "pw"); err != nil {
+	if _, err := svc.Add(bg, newConn("d", ""), "pw"); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = svc.List(bg)
@@ -50,7 +50,7 @@ func TestAddAndUpdateRejectUnsupportedSSLModes(t *testing.T) {
 		in := newConn("c", "")
 		in.SSLMode = mode
 
-		if err := svc.Add(bg, in, "pw"); err == nil {
+		if _, err := svc.Add(bg, in, "pw"); err == nil {
 			t.Errorf("%q: AddConnection accepted it", mode)
 		}
 		if got, _ := svc.List(bg); len(got) != 0 {
@@ -60,7 +60,7 @@ func TestAddAndUpdateRejectUnsupportedSSLModes(t *testing.T) {
 			t.Errorf("%q: the server was tried with an invalid mode", mode)
 		}
 
-		if err := svc.Add(bg, newConn("ok", ""), "pw"); err != nil {
+		if _, err := svc.Add(bg, newConn("ok", ""), "pw"); err != nil {
 			t.Fatal(err)
 		}
 		conns, _ := svc.List(bg)
@@ -82,7 +82,7 @@ func TestAddAndUpdateRejectUnsupportedSSLModes(t *testing.T) {
 
 func TestUpdateChangesDatabaseAndSSLMode(t *testing.T) {
 	svc, _, tested := offlineService(t, t.TempDir())
-	if err := svc.Add(bg, newConn("c", ""), "pw"); err != nil {
+	if _, err := svc.Add(bg, newConn("c", ""), "pw"); err != nil {
 		t.Fatal(err)
 	}
 	conns, _ := svc.List(bg)
@@ -107,7 +107,7 @@ func TestAddKeepsTheRootCertificateAndRejectsABadOne(t *testing.T) {
 
 	in := newConn("c", "")
 	in.SSLMode, in.SSLRootCert = "verify-full", pem
-	if err := svc.Add(bg, in, "pw"); err != nil {
+	if _, err := svc.Add(bg, in, "pw"); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := svc.List(bg)

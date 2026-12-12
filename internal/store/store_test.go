@@ -370,3 +370,46 @@ func TestMigration0002AddsColumnsWithEmptyDefaults(t *testing.T) {
 		t.Errorf("defaults = %q, %q, want empty", database, mode)
 	}
 }
+
+// A connection saved before the column existed has its password in the
+// keychain, so it migrates to "saved". A new one keeps what it is given.
+func TestMigration0004SavePassword(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	ctx := context.Background()
+
+	old, err := sql.Open("sqlite", dsn(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, old, migrations[:3]); err != nil {
+		t.Fatal(err)
+	}
+	_, err = old.Exec(`INSERT INTO connections (id, seq, name, type, host, port, username, created_at, updated_at)
+		VALUES ('a', 1, 'first', 'postgres', 'localhost', 5432, 'alice', '2025-01-01T00:00:00Z', '2025-01-02T00:00:00Z')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got, want := version(t, s.db), len(migrations); got != want || want < 4 {
+		t.Fatalf("user_version = %d, want %d (at least 4)", got, want)
+	}
+
+	conns, _ := s.ListConnections(ctx)
+	if len(conns) != 1 || !conns[0].SavePassword {
+		t.Fatalf("migrated row = %+v, want SavePassword", conns)
+	}
+
+	conns[0].SavePassword = false
+	if err := s.SaveConnection(ctx, conns[0]); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := s.ListConnections(ctx); after[0].SavePassword {
+		t.Error("SavePassword was not saved as false")
+	}
+}

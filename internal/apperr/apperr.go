@@ -26,11 +26,15 @@ import (
 const (
 	CodeConnRefused = "CONN_REFUSED"
 	CodeAuthFailed  = "AUTH_FAILED"
-	CodeTLS         = "TLS"
-	CodeNotFound    = "NOT_FOUND"
-	CodeCancelled   = "CANCELLED"
-	CodeValidation  = "VALIDATION"
-	CodeInternal    = "INTERNAL"
+	// CodePasswordRequired: the password is not known (not saved, or the session
+	// it was typed in has ended). Ask for it and call Connect; this is not a
+	// wrong password, which is AUTH_FAILED.
+	CodePasswordRequired = "PASSWORD_REQUIRED"
+	CodeTLS              = "TLS"
+	CodeNotFound         = "NOT_FOUND"
+	CodeCancelled        = "CANCELLED"
+	CodeValidation       = "VALIDATION"
+	CodeInternal         = "INTERNAL"
 )
 
 // WireJSON selects what the frontend receives for an error. Wails sends the
@@ -104,7 +108,7 @@ func classify(err error, e *Error) {
 
 	switch {
 	case errors.Is(err, secrets.ErrNotFound), errors.Is(err, model.ErrPasswordRequired):
-		e.Code = CodeAuthFailed
+		e.Code = CodePasswordRequired
 	case isTLS(err):
 		e.Code = CodeTLS
 	case errors.Is(err, model.ErrConnectionNotFound), errors.Is(err, sql.ErrNoRows):

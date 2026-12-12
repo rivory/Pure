@@ -38,9 +38,9 @@ func (f *fakeConns) List(ctx context.Context) ([]model.Connection, error) {
 	f.ctx = ctx
 	return []model.Connection{{Name: "a"}}, f.err
 }
-func (f *fakeConns) Add(ctx context.Context, _ model.Connection, _ string) error {
+func (f *fakeConns) Add(ctx context.Context, c model.Connection, _ string) (model.Connection, error) {
 	f.ctx = ctx
-	return f.err
+	return c, f.err
 }
 func (f *fakeConns) Update(ctx context.Context, _ model.Connection, _ string) error {
 	f.ctx = ctx
@@ -50,6 +50,11 @@ func (f *fakeConns) SetActive(ctx context.Context, _ model.Connection) error {
 	f.ctx = ctx
 	return f.err
 }
+func (f *fakeConns) Connect(ctx context.Context, _, _ string) error {
+	f.ctx = ctx
+	return f.err
+}
+func (f *fakeConns) KeychainAvailable() bool { return f.err == nil }
 
 type fakeSchema struct{ err error }
 
@@ -83,7 +88,7 @@ var failures = []struct {
 	code string
 }{
 	{"wrong password", pgErr("28P01"), apperr.CodeAuthFailed},
-	{"no stored password", model.ErrPasswordRequired, apperr.CodeAuthFailed},
+	{"no stored password", model.ErrPasswordRequired, apperr.CodePasswordRequired},
 	{"refused", pgErr("08006"), apperr.CodeConnRefused},
 	{"unknown database", pgErr("3D000"), apperr.CodeNotFound},
 	{"unknown connection", model.ErrConnectionNotFound, apperr.CodeNotFound},
@@ -102,7 +107,7 @@ func calls(err error) map[string]error {
 
 	out := map[string]error{}
 	_, out["ListConnections"] = conns.ListConnections()
-	out["AddConnection"] = conns.AddConnection(model.Connection{}, "")
+	_, out["AddConnection"] = conns.AddConnection(model.Connection{}, "")
 	out["UpdateConnection"] = conns.UpdateConnection(model.Connection{}, "")
 	out["SetActiveConnection"] = conns.SetActiveConnection(model.Connection{})
 	_, out["ListDatabase"] = sch.ListDatabase()
@@ -194,7 +199,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		api  any
 		want []string
 	}{
-		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
+		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetTableInfo", "ListDatabase", "ListTableForDatabase", "ListTables"}},
 		{&QueryAPI{}, []string{"Cancel", "Query"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
@@ -228,7 +233,9 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 	}{
 		{&ConnectionsAPI{}, "ListConnections", " -> []model.Connection,error"},
 		{&ConnectionsAPI{}, "ChooseCertificate", " -> string,error"},
-		{&ConnectionsAPI{}, "AddConnection", "model.Connection,string -> error"},
+		{&ConnectionsAPI{}, "AddConnection", "model.Connection,string -> model.Connection,error"},
+		{&ConnectionsAPI{}, "Connect", "string,string -> error"},
+		{&ConnectionsAPI{}, "KeychainAvailable", " -> bool"},
 		{&ConnectionsAPI{}, "UpdateConnection", "model.Connection,string -> error"},
 		{&ConnectionsAPI{}, "SetActiveConnection", "model.Connection -> error"},
 		{&SchemaAPI{}, "ListDatabase", " -> []model.Database,error"},
@@ -396,13 +403,13 @@ func TestStartupOpensStorageAndLog(t *testing.T) {
 	}
 
 	// Input checks come before any connection attempt, so no server is needed.
-	err = a.Connections.AddConnection(model.Connection{Name: "c", Host: "h", Port: 1, Username: "u", SSLMode: "bogus"}, "hunter2")
+	_, err = a.Connections.AddConnection(model.Connection{Name: "c", Host: "h", Port: 1, Username: "u", SSLMode: "bogus"}, "hunter2")
 	if codeOf(t, err) != apperr.CodeValidation {
 		t.Errorf("AddConnection with a bad ssl mode: %v", err)
 	}
-	// An unknown UUID has no stored password.
+	// An unknown UUID is not found.
 	err = a.Connections.SetActiveConnection(model.Connection{})
-	if codeOf(t, err) != apperr.CodeAuthFailed {
+	if codeOf(t, err) != apperr.CodeNotFound {
 		t.Errorf("SetActiveConnection: %v", err)
 	}
 	if _, err := a.Schema.ListDatabase(); err == nil || err.Error() != "no active connection" {
@@ -448,7 +455,7 @@ func TestStartupFailureLeavesTheWindowUsable(t *testing.T) {
 
 	for method, err := range map[string]error{
 		"ListConnections": func() error { _, err := a.Connections.ListConnections(); return err }(),
-		"AddConnection":   a.Connections.AddConnection(model.Connection{}, ""),
+		"AddConnection":   func() error { _, err := a.Connections.AddConnection(model.Connection{}, ""); return err }(),
 		"ListTables":      func() error { _, err := a.Schema.ListTables("x"); return err }(),
 		"Query":           func() error { _, err := a.Query.Query("x", "SELECT 1"); return err }(),
 	} {
