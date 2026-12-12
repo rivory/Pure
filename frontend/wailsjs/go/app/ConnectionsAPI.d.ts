@@ -8,6 +8,8 @@ export function ChooseCertificate():Promise<string>;
 
 export function Connect(arg1:string,arg2:string):Promise<void>;
 
+export function DeleteConnection(arg1:string):Promise<void>;
+
 export function KeychainAvailable():Promise<boolean>;
 
 export function ListConnections():Promise<Array<model.Connection>>;

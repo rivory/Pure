@@ -24,6 +24,7 @@ type connectionService interface {
 	Update(ctx context.Context, c model.Connection, password string) error
 	SetActive(ctx context.Context, c model.Connection) error
 	Connect(ctx context.Context, id, password string) error
+	Delete(ctx context.Context, id string) error
 	KeychainAvailable() bool
 }
 
@@ -169,6 +170,16 @@ func (a *ConnectionsAPI) Connect(connUUID string, password string) error {
 	defer cancel()
 
 	return fail("Connect", a.svc().Connect(ctx, connUUID, password))
+}
+
+// DeleteConnection removes a saved connection, its saved password and its open
+// pools. If it was the active connection, there is none afterwards. An unknown
+// UUID is a NOT_FOUND error.
+func (a *ConnectionsAPI) DeleteConnection(connUUID string) error {
+	ctx, cancel := withTimeout(a.base(), connectionsTimeout)
+	defer cancel()
+
+	return fail("DeleteConnection", a.svc().Delete(ctx, connUUID))
 }
 
 // KeychainAvailable reports whether this computer can keep passwords across

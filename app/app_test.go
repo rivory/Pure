@@ -54,6 +54,10 @@ func (f *fakeConns) Connect(ctx context.Context, _, _ string) error {
 	f.ctx = ctx
 	return f.err
 }
+func (f *fakeConns) Delete(ctx context.Context, _ string) error {
+	f.ctx = ctx
+	return f.err
+}
 func (f *fakeConns) KeychainAvailable() bool { return f.err == nil }
 
 type fakeSchema struct{ err error }
@@ -110,6 +114,8 @@ func calls(err error) map[string]error {
 	_, out["AddConnection"] = conns.AddConnection(model.Connection{}, "")
 	out["UpdateConnection"] = conns.UpdateConnection(model.Connection{}, "")
 	out["SetActiveConnection"] = conns.SetActiveConnection(model.Connection{})
+	out["Connect"] = conns.Connect("x", "pw")
+	out["DeleteConnection"] = conns.DeleteConnection("x")
 	_, out["ListDatabase"] = sch.ListDatabase()
 	_, out["ListTableForDatabase"] = sch.ListTableForDatabase("")
 	_, out["ListTables"] = sch.ListTables("x")
@@ -199,7 +205,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		api  any
 		want []string
 	}{
-		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
+		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetTableInfo", "ListDatabase", "ListTableForDatabase", "ListTables"}},
 		{&QueryAPI{}, []string{"Cancel", "Query"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
@@ -235,6 +241,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&ConnectionsAPI{}, "ChooseCertificate", " -> string,error"},
 		{&ConnectionsAPI{}, "AddConnection", "model.Connection,string -> model.Connection,error"},
 		{&ConnectionsAPI{}, "Connect", "string,string -> error"},
+		{&ConnectionsAPI{}, "DeleteConnection", "string -> error"},
 		{&ConnectionsAPI{}, "KeychainAvailable", " -> bool"},
 		{&ConnectionsAPI{}, "UpdateConnection", "model.Connection,string -> error"},
 		{&ConnectionsAPI{}, "SetActiveConnection", "model.Connection -> error"},
