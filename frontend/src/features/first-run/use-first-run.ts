@@ -12,6 +12,15 @@ import { connectionKey } from "@/features/connections/connection-key"
 import { useConnectionStore } from "@/features/connections/store"
 import { queryKeys } from "@/shared/lib/query-keys"
 
+// What the first run connects to, for the text of its steps.
+export interface Target {
+  host: string
+  username: string
+  database: string
+}
+
+// The three calls of the first run, in order: add (find the server, sign in and
+// save), activate (open the connection) and read (the databases and tables).
 export type Phase = "saving" | "activating" | "reading"
 
 // Where the first run is. "failed" at the stage "add" has saved nothing, so the
@@ -20,15 +29,25 @@ export type Phase = "saving" | "activating" | "reading"
 // and fixes the connection there.
 export type Step =
   | { kind: "form" }
-  | { kind: "connecting"; phase: Phase; host: string }
-  | { kind: "failed"; stage: "add"; error: AppError }
+  | { kind: "connecting"; phase: Phase; target: Target }
+  | { kind: "failed"; stage: "add"; error: AppError; target: Target }
   | {
       kind: "failed"
       stage: "after-save"
+      phase: "activating" | "reading"
       error: AppError
       saved: model.Connection
+      target: Target
     }
   | { kind: "ready"; saved: model.Connection; databases: Array<model.Database> }
+
+function targetOf(c: model.Connection): Target {
+  return {
+    host: c.host,
+    username: c.username,
+    database: c.database || "postgres",
+  }
+}
 
 // The first run: add the connection (Go tests it first), activate it, read its
 // databases, and show the result. It shows no toasts: the steps and their errors
@@ -50,12 +69,15 @@ export function useFirstRun() {
 
   const finish = useCallback(
     async (saved: model.Connection, id: number) => {
+      const target = targetOf(saved)
+      let phase: "activating" | "reading" = "activating"
       try {
-        setStep({ kind: "connecting", phase: "activating", host: saved.host })
+        setStep({ kind: "connecting", phase, target })
         await connections.setActive(saved)
         if (run.current !== id) return
 
-        setStep({ kind: "connecting", phase: "reading", host: saved.host })
+        phase = "reading"
+        setStep({ kind: "connecting", phase, target })
         const databases = (await schema.listDatabases()) ?? []
         if (run.current !== id) return
 
@@ -69,8 +91,10 @@ export function useFirstRun() {
         setStep({
           kind: "failed",
           stage: "after-save",
+          phase,
           error: toAppError(e),
           saved,
+          target,
         })
       }
     },
@@ -80,14 +104,15 @@ export function useFirstRun() {
   const submit = useCallback(
     async (connection: model.Connection, password: string) => {
       const id = ++run.current
-      setStep({ kind: "connecting", phase: "saving", host: connection.host })
+      const target = targetOf(connection)
+      setStep({ kind: "connecting", phase: "saving", target })
 
       let saved: model.Connection
       try {
         saved = await connections.add(connection, password)
       } catch (e) {
         if (run.current !== id) return
-        setStep({ kind: "failed", stage: "add", error: toAppError(e) })
+        setStep({ kind: "failed", stage: "add", error: toAppError(e), target })
         return
       }
       if (run.current !== id) return

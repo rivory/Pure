@@ -10,7 +10,7 @@ import {
 import { strings } from "@/shared/strings"
 
 const themes: readonly Theme[] = ["dark", "light"]
-const motions: readonly Motion[] = ["system", "full", "reduced"]
+const motions: readonly Motion[] = ["system", "full", "calm", "off"]
 
 // The settings of the app. It has no trigger: the caller says when it is open.
 export function SettingsDialog({

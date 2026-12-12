@@ -37,26 +37,46 @@ describe("motion store", () => {
     system.reduced = true
     listeners.forEach((listener) => listener())
 
-    expect(page()).toBe("reduced")
+    // The system setting gets Calm: fades, no movement.
+    expect(page()).toBe("calm")
+    expect(useMotionStore.getState().level).toBe("calm")
   })
 
-  it("lets On and Reduced override the system, and saves the choice", async () => {
+  it("lets Full, Calm and Off override the system, and saves the choice", async () => {
     system.reduced = true
     const { useMotionStore } = await load()
-    expect(page()).toBe("reduced")
+    expect(page()).toBe("calm")
 
     useMotionStore.getState().setMotion("full")
     expect(page()).toBe("full")
     expect(localStorage.getItem("motion")).toBe("full")
 
     system.reduced = false
-    useMotionStore.getState().setMotion("reduced")
-    expect(page()).toBe("reduced")
+    useMotionStore.getState().setMotion("off")
+    expect(page()).toBe("off")
+    expect(useMotionStore.getState().level).toBe("off")
+
+    useMotionStore.getState().setMotion("calm")
+    expect(page()).toBe("calm")
+    expect(localStorage.getItem("motion")).toBe("calm")
   })
 
-  it("reads the saved choice, and ignores an unknown one", async () => {
+  it("keeps an explicit choice when the system setting changes", async () => {
+    const { useMotionStore } = await load()
+    useMotionStore.getState().setMotion("full")
+
+    system.reduced = true
+    listeners.forEach((listener) => listener())
+
+    expect(page()).toBe("full")
+  })
+
+  it("reads the saved choice, ignores an unknown one, and turns the old Reduced into Calm", async () => {
+    localStorage.setItem("motion", "off")
+    expect((await load()).readStoredMotion()).toBe("off")
+
     localStorage.setItem("motion", "reduced")
-    expect((await load()).readStoredMotion()).toBe("reduced")
+    expect((await load()).readStoredMotion()).toBe("calm")
 
     localStorage.setItem("motion", "sometimes")
     expect((await load()).readStoredMotion()).toBe("system")

@@ -128,7 +128,7 @@ describe("App views", () => {
 
     renderWithProviders(<App />)
 
-    expect(screen.queryByText("Welcome to pureSQL")).toBeNull()
+    expect(screen.queryByText("Connect your first database")).toBeNull()
     expect(screen.queryByRole("button", { name: "Run Query" })).toBeNull()
   })
 
@@ -137,7 +137,9 @@ describe("App views", () => {
 
     renderWithProviders(<App />)
 
-    expect(await screen.findByText("Welcome to pureSQL")).toBeInTheDocument()
+    expect(
+      await screen.findByText("Connect your first database"),
+    ).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Run Query" })).toBeNull()
     expect(connections.setActive).not.toHaveBeenCalled()
   })
@@ -151,6 +153,6 @@ describe("App views", () => {
     expect(
       await screen.findByRole("button", { name: "Run Query" }),
     ).toBeInTheDocument()
-    expect(screen.queryByText("Welcome to pureSQL")).toBeNull()
+    expect(screen.queryByText("Connect your first database")).toBeNull()
   })
 })

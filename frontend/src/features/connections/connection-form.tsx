@@ -1,4 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react"
+import {
+  useEffect,
+  useImperativeHandle,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ChevronRight } from "lucide-react"
 import { Controller, useForm } from "react-hook-form"
@@ -65,33 +71,67 @@ function defaultValues(
   }
 }
 
-// A label, the field and its error, in the grid the dialogs use.
+// The dialogs put the label beside the field, in a four-column grid. The
+// stacked layout (the first run) puts it above, so that two fields fit a row.
+export type FormLayout = "dialog" | "stacked"
+
+// A label, the field and its error.
 function Field({
   id,
   label,
   error,
+  layout,
+  className,
   children,
 }: {
   id: string
   label: string
   error?: string
+  layout: FormLayout
+  className?: string
   children: ReactNode
 }) {
+  const message = error && (
+    <p id={`${id}-error`} role="alert" className="text-sm text-ps-err">
+      {error}
+    </p>
+  )
+  if (layout === "stacked") {
+    return (
+      <div className={cn("grid content-start gap-1", className)}>
+        <Label htmlFor={id}>{label}</Label>
+        {children}
+        {message}
+      </div>
+    )
+  }
   return (
-    <div className="grid grid-cols-4 items-start gap-4">
+    <div className={cn("grid grid-cols-4 items-start gap-4", className)}>
       <Label htmlFor={id} className="pt-2.5 text-right">
         {label}
       </Label>
       <div className="col-span-3 grid gap-1">
         {children}
-        {error && (
-          <p id={`${id}-error`} role="alert" className="text-sm text-ps-err">
-            {error}
-          </p>
-        )}
+        {message}
       </div>
     </div>
   )
+}
+
+// What a parent can ask of the form.
+export interface ConnectionFormHandle {
+  // Fills the fields with the sample connection of the design.
+  fillExample: () => void
+  focusPassword: () => void
+}
+
+const EXAMPLE = {
+  host: "localhost",
+  port: "5432",
+  username: "postgres",
+  password: "password",
+  database: "shop",
+  name: "local-dev",
 }
 
 // The form of a connection, for both the add and the edit dialog. It checks its
@@ -103,6 +143,11 @@ export function ConnectionForm({
   submitLabel,
   pending,
   onSubmit,
+  layout = "dialog",
+  onBack,
+  onFilledChange,
+  passwordError,
+  ref,
 }: {
   mode: "add" | "edit"
   // The connection being edited.
@@ -110,21 +155,61 @@ export function ConnectionForm({
   submitLabel: string
   pending: boolean
   onSubmit: (connection: model.Connection, password: string) => void
+  layout?: FormLayout
+  // The stacked layout has a Back button when this is given.
+  onBack?: () => void
+  // Called with how many of host, user name, password and database are filled
+  // (0 to 4): the first run's figure follows it.
+  onFilledChange?: (filled: number) => void
+  // Shown under the password, for a server that refused it.
+  passwordError?: string
+  ref?: Ref<ConnectionFormHandle>
 }) {
   const keychain = useKeychainAvailable()
   const form = useForm<ConnectionFormInput, unknown, ConnectionFormValues>({
     resolver: zodResolver(connectionFormSchema),
     defaultValues: defaultValues(mode, connection),
   })
-  const { register, control, setValue, watch, handleSubmit, formState } = form
+  const {
+    register,
+    control,
+    setValue,
+    setFocus,
+    watch,
+    handleSubmit,
+    formState,
+  } = form
   const { errors } = formState
+  const stacked = layout === "stacked"
+
+  function fillExample() {
+    const options = { shouldDirty: true, shouldValidate: true }
+    for (const [key, value] of Object.entries(EXAMPLE)) {
+      setValue(key as keyof typeof EXAMPLE, value, options)
+    }
+  }
+
+  useImperativeHandle(ref, () => ({
+    fillExample,
+    focusPassword: () => setFocus("password"),
+  }))
+
+  const [host, username, password, database] = watch([
+    "host",
+    "username",
+    "password",
+    "database",
+  ])
+  const filled = [host, username, password, database].filter(
+    (v) => v.trim() !== "",
+  ).length
+  useEffect(() => onFilledChange?.(filled), [filled, onFilledChange])
 
   const [url, setUrl] = useState("")
   const [urlError, setUrlError] = useState<string | null>(null)
   const [urlNotes, setUrlNotes] = useState<UrlNote[]>([])
 
   const sslMode = watch("sslMode")
-  const host = watch("host")
   const sslRootCert = watch("sslRootCert")
   const verify = isVerifyMode(sslMode)
   const remote = host.trim() !== "" && !isLocalHost(host.trim())
@@ -198,103 +283,250 @@ export function ConnectionForm({
     onSubmit(saved, values.password)
   })
 
+  const urlField = (
+    <Field
+      id="url"
+      label={text.url}
+      error={urlError ?? undefined}
+      layout={layout}
+    >
+      <Input
+        id="url"
+        value={url}
+        onChange={(e) => onUrlChange(e.target.value)}
+        placeholder={text.urlPlaceholder}
+        autoComplete="off"
+        spellCheck={false}
+        aria-invalid={urlError !== null}
+        aria-describedby={urlError ? "url-error" : "url-hint"}
+      />
+      {!urlError && (
+        <p id="url-hint" className="text-sm text-ps-text2">
+          {text.urlHint}
+        </p>
+      )}
+      {urlNotes.length > 0 && (
+        <ul className="grid gap-1 text-sm text-ps-text2">
+          {urlNotes.map((note, i) => (
+            <li key={i}>{noteText(note)}</li>
+          ))}
+        </ul>
+      )}
+    </Field>
+  )
+
+  // Host, port, user name, password and database; the name comes last in the
+  // stacked layout, where it is optional and rarely used.
+  const fields = (
+    <>
+      <Field
+        id="name"
+        label={strings.connections.fields.name}
+        layout={layout}
+        className={stacked ? "order-last col-span-2" : undefined}
+      >
+        <Input
+          id="name"
+          placeholder={text.namePlaceholder}
+          {...register("name")}
+        />
+      </Field>
+      <Field
+        id="host"
+        label={strings.connections.fields.host}
+        error={errors.host?.message}
+        layout={layout}
+      >
+        <Input
+          id="host"
+          autoComplete="off"
+          aria-invalid={errors.host !== undefined}
+          {...register("host", {
+            // A URL pasted into the host field is read like one pasted above.
+            onChange: (e) => {
+              const value: string = e.target.value
+              if (looksLikeConnectionUrl(value)) applyUrl(value)
+            },
+          })}
+        />
+      </Field>
+      <Field
+        id="port"
+        label={strings.connections.fields.port}
+        error={errors.port?.message}
+        layout={layout}
+      >
+        <Input
+          id="port"
+          inputMode="numeric"
+          aria-invalid={errors.port !== undefined}
+          {...register("port")}
+        />
+      </Field>
+      <Field
+        id="username"
+        label={strings.connections.fields.username}
+        error={errors.username?.message}
+        layout={layout}
+      >
+        <Input
+          id="username"
+          autoComplete="off"
+          aria-invalid={errors.username !== undefined}
+          {...register("username")}
+        />
+      </Field>
+      <Field
+        id="password"
+        label={strings.connections.fields.password}
+        error={passwordError}
+        layout={layout}
+      >
+        <Input
+          id="password"
+          type="password"
+          autoComplete="new-password"
+          aria-invalid={passwordError !== undefined}
+          placeholder={
+            mode === "edit"
+              ? strings.connections.placeholders.passwordUnchanged
+              : undefined
+          }
+          {...register("password")}
+        />
+      </Field>
+      <Field
+        id="database"
+        label={strings.connections.fields.database}
+        layout={layout}
+      >
+        <Input
+          id="database"
+          placeholder={strings.connections.placeholders.database}
+          {...register("database")}
+        />
+      </Field>
+    </>
+  )
+
+  const advanced = (
+    <div className="grid gap-4">
+      <Controller
+        control={control}
+        name="sslMode"
+        render={({ field }) => (
+          <SSLModeSelect value={field.value} onChange={field.onChange} />
+        )}
+      />
+      {remote && (sslMode === "disable" || sslMode === "require") && (
+        <p
+          role="status"
+          className="col-span-3 rounded-md border border-ps-line bg-ps-raise px-3 py-2 text-sm text-ps-warn"
+        >
+          {text.remoteWarning}
+        </p>
+      )}
+      {remote && sslMode === "" && (
+        <p role="status" className="text-sm text-ps-text2">
+          {text.autoHint}
+        </p>
+      )}
+      {verify && (
+        <Controller
+          control={control}
+          name="useSystemRoots"
+          render={({ field: systemRoots }) => (
+            <CertificateField
+              value={sslRootCert}
+              onChange={(pem) =>
+                setValue("sslRootCert", pem, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+              useSystemRoots={systemRoots.value}
+              onUseSystemRootsChange={(use) => {
+                systemRoots.onChange(use)
+                setValue("sslRootCert", sslRootCert, {
+                  shouldValidate: true,
+                })
+              }}
+              error={errors.sslRootCert?.message}
+            />
+          )}
+        />
+      )}
+      {keychain && (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-ps-accent"
+            {...register("savePassword")}
+          />
+          <span>
+            {text.savePassword}
+            <span className="block text-ps-text2">{text.savePasswordHint}</span>
+          </span>
+        </label>
+      )}
+    </div>
+  )
+
+  if (stacked) {
+    // The first run: two columns of fields, the Advanced group above the row of
+    // buttons, and the toggle for it in that row.
+    return (
+      <form onSubmit={submit} noValidate className="grid gap-3">
+        {urlField}
+        <div className="grid grid-cols-2 gap-3">{fields}</div>
+        <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+          <CollapsibleContent>
+            <div
+              id="advanced"
+              role="group"
+              aria-label={text.advanced}
+              className="mb-3 rounded-xl border border-ps-line p-3"
+            >
+              {advanced}
+            </div>
+          </CollapsibleContent>
+          <p className="mb-3 text-xs text-ps-muted">{text.stackedHint}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {onBack && (
+              <Button type="button" variant="ghost" onClick={onBack}>
+                {text.back}
+              </Button>
+            )}
+            <CollapsibleTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                aria-controls="advanced"
+                aria-expanded={advancedOpen}
+              >
+                {advancedOpen ? text.hideAdvanced : text.advanced}
+              </Button>
+            </CollapsibleTrigger>
+            <Button type="button" variant="ghost" onClick={fillExample}>
+              {text.fillExample}
+            </Button>
+            <Button type="submit" disabled={pending} className="ml-auto">
+              {submitLabel}
+              <kbd className="rounded border border-current px-1 font-mono text-xs">
+                ↵
+              </kbd>
+            </Button>
+          </div>
+        </Collapsible>
+      </form>
+    )
+  }
+
   return (
     <form onSubmit={submit} noValidate>
       <div className="grid gap-4 py-4">
-        <Field id="url" label={text.url} error={urlError ?? undefined}>
-          <Input
-            id="url"
-            value={url}
-            onChange={(e) => onUrlChange(e.target.value)}
-            placeholder={text.urlPlaceholder}
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={urlError !== null}
-            aria-describedby={urlError ? "url-error" : "url-hint"}
-          />
-          {!urlError && (
-            <p id="url-hint" className="text-sm text-ps-text2">
-              {text.urlHint}
-            </p>
-          )}
-          {urlNotes.length > 0 && (
-            <ul className="grid gap-1 text-sm text-ps-text2">
-              {urlNotes.map((note, i) => (
-                <li key={i}>{noteText(note)}</li>
-              ))}
-            </ul>
-          )}
-        </Field>
-
-        <Field id="name" label={strings.connections.fields.name}>
-          <Input
-            id="name"
-            placeholder={text.namePlaceholder}
-            {...register("name")}
-          />
-        </Field>
-        <Field
-          id="host"
-          label={strings.connections.fields.host}
-          error={errors.host?.message}
-        >
-          <Input
-            id="host"
-            autoComplete="off"
-            aria-invalid={errors.host !== undefined}
-            {...register("host", {
-              // A URL pasted into the host field is read like one pasted above.
-              onChange: (e) => {
-                const value: string = e.target.value
-                if (looksLikeConnectionUrl(value)) applyUrl(value)
-              },
-            })}
-          />
-        </Field>
-        <Field
-          id="port"
-          label={strings.connections.fields.port}
-          error={errors.port?.message}
-        >
-          <Input
-            id="port"
-            inputMode="numeric"
-            aria-invalid={errors.port !== undefined}
-            {...register("port")}
-          />
-        </Field>
-        <Field
-          id="username"
-          label={strings.connections.fields.username}
-          error={errors.username?.message}
-        >
-          <Input
-            id="username"
-            autoComplete="off"
-            aria-invalid={errors.username !== undefined}
-            {...register("username")}
-          />
-        </Field>
-        <Field id="password" label={strings.connections.fields.password}>
-          <Input
-            id="password"
-            type="password"
-            autoComplete="new-password"
-            placeholder={
-              mode === "edit"
-                ? strings.connections.placeholders.passwordUnchanged
-                : undefined
-            }
-            {...register("password")}
-          />
-        </Field>
-        <Field id="database" label={strings.connections.fields.database}>
-          <Input
-            id="database"
-            placeholder={strings.connections.placeholders.database}
-            {...register("database")}
-          />
-        </Field>
+        {urlField}
+        {fields}
 
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
           <CollapsibleTrigger asChild>
@@ -314,71 +546,7 @@ export function ConnectionForm({
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <div className="grid gap-4 pt-3">
-              <Controller
-                control={control}
-                name="sslMode"
-                render={({ field }) => (
-                  <SSLModeSelect
-                    value={field.value}
-                    onChange={field.onChange}
-                  />
-                )}
-              />
-              {remote && (sslMode === "disable" || sslMode === "require") && (
-                <p
-                  role="status"
-                  className="col-span-3 rounded-md border border-ps-line bg-ps-raise px-3 py-2 text-sm text-ps-warn"
-                >
-                  {text.remoteWarning}
-                </p>
-              )}
-              {remote && sslMode === "" && (
-                <p role="status" className="text-sm text-ps-text2">
-                  {text.autoHint}
-                </p>
-              )}
-              {verify && (
-                <Controller
-                  control={control}
-                  name="useSystemRoots"
-                  render={({ field: systemRoots }) => (
-                    <CertificateField
-                      value={sslRootCert}
-                      onChange={(pem) =>
-                        setValue("sslRootCert", pem, {
-                          shouldDirty: true,
-                          shouldValidate: true,
-                        })
-                      }
-                      useSystemRoots={systemRoots.value}
-                      onUseSystemRootsChange={(use) => {
-                        systemRoots.onChange(use)
-                        setValue("sslRootCert", sslRootCert, {
-                          shouldValidate: true,
-                        })
-                      }}
-                      error={errors.sslRootCert?.message}
-                    />
-                  )}
-                />
-              )}
-              {keychain && (
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 accent-ps-accent"
-                    {...register("savePassword")}
-                  />
-                  <span>
-                    {text.savePassword}
-                    <span className="block text-ps-text2">
-                      {text.savePasswordHint}
-                    </span>
-                  </span>
-                </label>
-              )}
-            </div>
+            <div className="pt-3">{advanced}</div>
           </CollapsibleContent>
         </Collapsible>
       </div>

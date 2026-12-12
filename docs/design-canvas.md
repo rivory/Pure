@@ -52,11 +52,11 @@ Update this table in every PR that touches a screen.
 
 | Canvas screen | State in the repo |
 | --- | --- |
-| First run: Welcome, details, connecting, failed, ready, skipped | Built plainly in PR 4 (`features/first-run`): a static drawing of my own, one column, no Skip, no named steps. **Being reworked to match the canvas** |
+| First run: Welcome, details, connecting, failed, ready, skipped | Built (PR 4, reworked): the isometric figure (`features/first-run/figure`, MIT Hairline helpers, see `frontend/THIRD_PARTY_NOTICES.md`), Skip, the stacked form, three real connecting rows, Esc to cancel, 10 s limit enforced in Go, the table list on ready. Not built: the AI steps and the SSH tunnel |
 | First run: Advanced | Built in PR 3b (SSL mode with verify modes, root certificate, keychain choice). The SSH tunnel is not built (no backend) |
 | First run: AI choice, key, download | Not built, waits for the AI phase |
 | Connection manager, new connection, delete, failed test | Built (PRs 3a and 3b) in simpler form |
-| Settings and motion | Built (stage 2): one motion setting (system, on, reduced) |
+| Settings and motion | Built (stage 2): one motion setting (System, Full, Calm, Off; Calm is fades only) |
 | Everything else | Not built (see `build-plan.md`) |
 
 ## Rule

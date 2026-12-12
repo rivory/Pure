@@ -24,28 +24,46 @@ export const strings = {
   },
 
   firstRun: {
-    title: "Welcome to pureSQL",
-    intro: "Connect to a PostgreSQL database to begin.",
-    submit: "Connect",
-    connecting: {
-      saving: (host: string) => `Testing the connection to ${host}`,
-      activating: "Opening the connection",
-      reading: "Reading the databases",
+    windowTitle: "pureSQL",
+    welcome: {
+      title: "Connect your first database",
+      intro: "Then write SQL, or ask it questions in plain words.",
+      add: "Add a connection",
+      skip: "Skip for now",
     },
-    ready: {
-      title: "Connected",
-      summary: (name: string, count: number) =>
-        count === 0
-          ? `${name} answered, and it has no databases you can see.`
-          : `${name} has ${count} ${count === 1 ? "database" : "databases"}.`,
-      open: "Open pureSQL",
+    skipped: {
+      sidebar: "No connection yet",
+      title: "Nothing to query yet",
+      intro: "Add a connection when you are ready.",
+      sql: "SQL",
+      askAi: "Ask AI",
+    },
+    details: {
+      title: "Where is your database?",
+      submit: "Connect",
+      passwordRefused:
+        "The server refused this password. Check it and connect again.",
+    },
+    connecting: {
+      title: "Connecting",
+      cancel: "Cancel",
+      giveUp: "Gives up after 10 seconds",
+      rows: {
+        add: (host: string, user: string) =>
+          `Find ${host} and sign in as ${user}`,
+        open: (database: string) => `Open the database ${database}`,
+        read: "Read the tables",
+      },
     },
     failed: {
-      addTitle: "Could not connect",
+      signInTitle: "Could not sign in",
+      connectTitle: "Could not connect",
       afterSaveTitle: "Connected, but the next step failed",
       afterSaveNote:
         "The connection is saved. Try again, or open the app and change it there.",
-      back: "Back to the form",
+      checkPassword: "Check the password",
+      backToForm: "Back to the form",
+      startOver: "Start over",
       openApp: "Open the app",
       hints: {
         authFailed: "Check the user name and the password.",
@@ -54,6 +72,16 @@ export const strings = {
         tls: "Check the SSL mode and the root certificate in Advanced.",
       },
     },
+    ready: {
+      title: (name: string) => `${name} is ready`,
+      intro: "pureSQL found these tables.",
+      noTables: "There are no tables yet in the public schema.",
+      more: (count: number) => `and ${count} more`,
+      start: "Start now",
+    },
+    addShortcutMac: "⌘N",
+    addShortcutOther: "Ctrl N",
+    addCommand: { title: "Add a connection", keywords: ["new", "database"] },
   },
 
   palette: {
@@ -102,7 +130,7 @@ export const strings = {
     theme: "Theme",
     themes: { dark: "Dark", light: "Light" },
     motion: "Motion",
-    motions: { system: "System", full: "On", reduced: "Reduced" },
+    motions: { system: "System", full: "Full", calm: "Calm", off: "Off" },
   },
 
   connections: {
@@ -161,6 +189,10 @@ export const strings = {
         ignored: (names: string[]) => `Not used: ${names.join(", ")}.`,
       },
       advanced: "Advanced",
+      hideAdvanced: "Hide advanced",
+      back: "Back",
+      fillExample: "Fill an example",
+      stackedHint: "PostgreSQL only for now. Encryption is under Advanced.",
       namePlaceholder: "Defaults to database@host",
       required: {
         host: "Enter the host.",
