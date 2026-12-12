@@ -73,6 +73,13 @@ func (f fakeSchema) TableInfo(context.Context, string) ([]schema.TableInfo, erro
 	return []schema.TableInfo{{Name: "t"}}, f.err
 }
 
+func (f fakeSchema) DatabaseNames(context.Context, string) ([]string, error) {
+	return []string{"d"}, f.err
+}
+func (f fakeSchema) Snapshot(_ context.Context, _, database string, _ bool) (*schema.Snapshot, error) {
+	return &schema.Snapshot{Database: database}, f.err
+}
+
 // fakeQuery answers every call with err. It has no sessions: Open returns none,
 // and Session finds none.
 type fakeQuery struct{ err error }
@@ -124,6 +131,8 @@ func calls(err error) map[string]error {
 	out["Connect"] = conns.Connect("x", "pw")
 	out["DeleteConnection"] = conns.DeleteConnection("x")
 	_, out["ListDatabase"] = sch.ListDatabase()
+	_, out["ListDatabaseNames"] = sch.ListDatabaseNames("x")
+	_, out["GetSnapshot"] = sch.GetSnapshot("x", "", false)
 	_, out["ListTableForDatabase"] = sch.ListTableForDatabase("")
 	_, out["ListTables"] = sch.ListTables("x")
 	_, out["GetTableInfo"] = sch.GetTableInfo("x")
@@ -216,7 +225,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		want []string
 	}{
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
-		{&SchemaAPI{}, []string{"GetTableInfo", "ListDatabase", "ListTableForDatabase", "ListTables"}},
+		{&SchemaAPI{}, []string{"GetSnapshot", "GetTableInfo", "ListDatabase", "ListDatabaseNames", "ListTableForDatabase", "ListTables"}},
 		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "GetPage", "OpenSession", "Run"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
 		{&SettingsAPI{}, nil},
@@ -257,6 +266,8 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&ConnectionsAPI{}, "UpdateConnection", "model.Connection,string -> error"},
 		{&ConnectionsAPI{}, "SetActiveConnection", "model.Connection -> error"},
 		{&SchemaAPI{}, "ListDatabase", " -> []model.Database,error"},
+		{&SchemaAPI{}, "ListDatabaseNames", "string -> []string,error"},
+		{&SchemaAPI{}, "GetSnapshot", "string,string,bool -> *schema.Snapshot,error"},
 		{&SchemaAPI{}, "ListTableForDatabase", "string -> []string,error"},
 		{&SchemaAPI{}, "ListTables", "string -> []string,error"},
 		{&SchemaAPI{}, "GetTableInfo", "string -> []schema.TableInfo,error"},
