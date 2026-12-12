@@ -64,6 +64,27 @@ docker run -d -P -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD="1234" --name pg po
 docker exec -i pg psql -U postgres < dump.sql
 ```
 
+#### Start from a fresh install (see the Welcome screen)
+
+The Welcome screen (the first-run flow) only shows when there is no saved connection. To see it again, move the app's data folder aside, which holds the SQLite database of saved connections (`pureSQL.db`) and the log. Quit the app first.
+
+| System  | Data folder                                  |
+| ------- | -------------------------------------------- |
+| macOS   | `~/Library/Application Support/pureSQL`      |
+| Linux   | `~/.config/pureSQL`                          |
+| Windows | `%AppData%\pureSQL`                          |
+
+```bash
+# macOS: move it aside, run, and put it back afterwards
+mv ~/Library/Application\ Support/pureSQL ~/Library/Application\ Support/pureSQL.bak
+wails dev
+# when you are done: quit the app, then
+rm -rf ~/Library/Application\ Support/pureSQL
+mv ~/Library/Application\ Support/pureSQL.bak ~/Library/Application\ Support/pureSQL
+```
+
+Passwords saved in the system keychain stay (the service is called `pureSQL`). A new connection gets a new id, so the old entries are not used by it. Remove them in Keychain Access (macOS) if you want a fully clean start. Connections whose password is not saved never leave an entry.
+
 #### Step 3: Build the Application (Optional)
 
 To build a redistributable, production mode package:
