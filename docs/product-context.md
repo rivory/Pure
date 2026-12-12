@@ -149,4 +149,4 @@ The app does not look for a local database on its own, and there is no bundled s
 
 ## Where the design lives
 
-The design canvas "pureSQL redesign" holds every screen with a clickable prototype. Open decisions are in `docs/ideas.md`.
+The design canvas "pureSQL redesign" holds every screen with a clickable prototype (link, file map and how to read it: `docs/design-canvas.md`). Open decisions are in `docs/ideas.md`.
