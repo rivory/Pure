@@ -561,11 +561,11 @@ func TestAddConnectionGivesUpAfterTenSeconds(t *testing.T) {
 		t.Fatal(err)
 	}
 	deadline, ok := fake.ctx.Deadline()
-	if !ok || time.Until(deadline) > addTimeout || time.Until(deadline) < addTimeout-2*time.Second {
-		t.Errorf("deadline = %v, %v, want about %v from now", deadline, ok, addTimeout)
+	if !ok || time.Until(deadline) > addConnectionTestTimeout || time.Until(deadline) < addConnectionTestTimeout-2*time.Second {
+		t.Errorf("deadline = %v, %v, want about %v from now", deadline, ok, addConnectionTestTimeout)
 	}
-	if addTimeout != 10*time.Second {
-		t.Errorf("addTimeout = %v: the first-run screen says 10 seconds", addTimeout)
+	if addConnectionTestTimeout != 10*time.Second {
+		t.Errorf("addConnectionTestTimeout = %v: the first-run screen says 10 seconds", addConnectionTestTimeout)
 	}
 
 	// A server that does not answer: the user reads a sentence, not the
