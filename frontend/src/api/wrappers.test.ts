@@ -8,8 +8,10 @@ import {
   Run,
 } from "../../wailsjs/go/app/QueryAPI"
 import {
+  GetSnapshot,
   GetTableInfo,
   ListDatabase,
+  ListDatabaseNames,
   ListTableForDatabase,
   ListTables,
 } from "../../wailsjs/go/app/SchemaAPI"
@@ -28,8 +30,10 @@ vi.mock("../../wailsjs/go/app/QueryAPI", () => ({
   Run: vi.fn(),
 }))
 vi.mock("../../wailsjs/go/app/SchemaAPI", () => ({
+  GetSnapshot: vi.fn(),
   GetTableInfo: vi.fn(),
   ListDatabase: vi.fn(),
+  ListDatabaseNames: vi.fn(),
   ListTableForDatabase: vi.fn(),
   ListTables: vi.fn(),
 }))
@@ -42,6 +46,24 @@ beforeEach(() => {
 })
 
 describe("schema", () => {
+  it("reads database names and the snapshot", async () => {
+    vi.mocked(ListDatabaseNames).mockResolvedValue(["app", "postgres"])
+    vi.mocked(GetSnapshot).mockResolvedValue({ database: "app" } as never)
+
+    await expect(schema.listDatabaseNames("uuid-1")).resolves.toEqual([
+      "app",
+      "postgres",
+    ])
+    await expect(schema.getSnapshot("uuid-1", "app")).resolves.toMatchObject({
+      database: "app",
+    })
+    await schema.getSnapshot("uuid-1", "", true)
+
+    expect(ListDatabaseNames).toHaveBeenCalledWith("uuid-1")
+    expect(GetSnapshot).toHaveBeenNthCalledWith(1, "uuid-1", "app", false)
+    expect(GetSnapshot).toHaveBeenNthCalledWith(2, "uuid-1", "", true)
+  })
+
   it("forwards arguments and returns the result", async () => {
     vi.mocked(ListDatabase).mockResolvedValue([])
     vi.mocked(ListTables).mockResolvedValue(["users"])

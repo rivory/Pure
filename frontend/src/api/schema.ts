@@ -1,6 +1,8 @@
 import {
+  GetSnapshot,
   GetTableInfo,
   ListDatabase,
+  ListDatabaseNames,
   ListTableForDatabase,
   ListTables,
 } from "../../wailsjs/go/app/SchemaAPI"
@@ -23,4 +25,20 @@ export function getTableInfo(
 
 export function listTableForDatabase(db: string): Promise<Array<string>> {
   return call(() => ListTableForDatabase(db))
+}
+
+// listDatabaseNames returns the names of the databases a saved connection's
+// server accepts connections to.
+export function listDatabaseNames(connUUID: string): Promise<Array<string>> {
+  return call(() => ListDatabaseNames(connUUID))
+}
+
+// getSnapshot returns the structure of a database of a saved connection (its
+// own database when database is ""). The backend keeps it until refresh is true.
+export function getSnapshot(
+  connUUID: string,
+  database: string,
+  refresh = false,
+): Promise<schema.Snapshot> {
+  return call(() => GetSnapshot(connUUID, database, refresh))
 }

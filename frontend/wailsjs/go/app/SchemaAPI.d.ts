@@ -3,9 +3,13 @@
 import {schema} from '../models';
 import {model} from '../models';
 
+export function GetSnapshot(arg1:string,arg2:string,arg3:boolean):Promise<schema.Snapshot>;
+
 export function GetTableInfo(arg1:string):Promise<Array<schema.TableInfo>>;
 
 export function ListDatabase():Promise<Array<model.Database>>;
+
+export function ListDatabaseNames(arg1:string):Promise<Array<string>>;
 
 export function ListTableForDatabase(arg1:string):Promise<Array<string>>;
 

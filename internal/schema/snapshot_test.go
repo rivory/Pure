@@ -294,3 +294,29 @@ func TestSnapshotRespectsPrivileges(t *testing.T) {
 		t.Error("locked: CanSelect = true")
 	}
 }
+
+func TestDatabaseNamesSkipsTemplatesAndClosedDatabases(t *testing.T) {
+	server := pgtest.Server(t)
+	open := pgtest.CreateDatabase(t, server, "names")
+	closed := pgtest.CreateDatabase(t, server, "namesclosed")
+	pgtest.Admin(t, server, `ALTER DATABASE `+closed+` ALLOW_CONNECTIONS false`)
+	conns := newService(t)
+	saved := add(t, conns, server)
+
+	names, err := New(conns).DatabaseNames(bg, saved.Uuid.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !slices.Contains(names, open) || !slices.Contains(names, "postgres") {
+		t.Errorf("%v: want %q and postgres", names, open)
+	}
+	for _, unwanted := range []string{"template0", "template1", closed} {
+		if slices.Contains(names, unwanted) {
+			t.Errorf("%q listed: %v", unwanted, names)
+		}
+	}
+	if !slices.IsSorted(names) {
+		t.Errorf("names are not ordered: %v", names)
+	}
+}

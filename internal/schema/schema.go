@@ -56,10 +56,7 @@ func (s *Service) Databases(ctx context.Context) ([]model.Database, error) {
 		ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 		defer cancel()
 
-		rows, err := pool.Query(ctx, `
-			SELECT datname FROM pg_database
-			WHERE datallowconn AND NOT datistemplate AND has_database_privilege(datname, 'CONNECT')
-			ORDER BY datname`)
+		rows, err := pool.Query(ctx, databaseNamesSQL)
 		if err != nil {
 			return err
 		}
@@ -84,6 +81,37 @@ func (s *Service) Databases(ctx context.Context) ([]model.Database, error) {
 
 	return dbs, nil
 }
+
+// DatabaseNames returns the names of the databases of a saved connection's
+// server that accept connections, in order. Templates and databases that do not
+// allow connections are left out.
+func (s *Service) DatabaseNames(ctx context.Context, connUUID string) ([]string, error) {
+	c, err := s.conns.Resolve(ctx, connUUID)
+	if err != nil {
+		return nil, err
+	}
+
+	names := []string{}
+	err = s.conns.WithPool(ctx, c, c.EffectiveDatabase(), func(pool *pgxpool.Pool) error {
+		ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+		defer cancel()
+
+		rows, err := pool.Query(ctx, databaseNamesSQL)
+		if err != nil {
+			return err
+		}
+		names, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
+
+	return names, err
+}
+
+// databaseNamesSQL lists the databases the role may connect to.
+const databaseNamesSQL = `
+	SELECT datname FROM pg_database
+	WHERE datallowconn AND NOT datistemplate AND has_database_privilege(datname, 'CONNECT')
+	ORDER BY datname`
 
 // TablesFor lists the tables of a database of the active connection's server.
 // An empty name means the connection's own database.

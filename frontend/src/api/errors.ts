@@ -11,6 +11,7 @@ export const APP_ERROR_CODES = [
   "VALIDATION",
   "BUSY",
   "CONFIRM_REQUIRED",
+  "PERMISSION_DENIED",
   "INTERNAL",
 ] as const
 

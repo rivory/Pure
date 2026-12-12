@@ -288,6 +288,209 @@ export namespace query {
 
 export namespace schema {
 	
+	export class Column {
+	    name: string;
+	    type: string;
+	    notNull: boolean;
+	    default?: string;
+	    identity?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Column(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.type = source["type"];
+	        this.notNull = source["notNull"];
+	        this.default = source["default"];
+	        this.identity = source["identity"];
+	    }
+	}
+	export class Constraint {
+	    name: string;
+	    kind: string;
+	    columns: string[];
+	    definition: string;
+	    refSchema?: string;
+	    refTable?: string;
+	    refColumns?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Constraint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.columns = source["columns"];
+	        this.definition = source["definition"];
+	        this.refSchema = source["refSchema"];
+	        this.refTable = source["refTable"];
+	        this.refColumns = source["refColumns"];
+	    }
+	}
+	export class ForeignKey {
+	    name: string;
+	    fromSchema: string;
+	    fromTable: string;
+	    fromColumns: string[];
+	    toSchema: string;
+	    toTable: string;
+	    toColumns: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ForeignKey(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.fromSchema = source["fromSchema"];
+	        this.fromTable = source["fromTable"];
+	        this.fromColumns = source["fromColumns"];
+	        this.toSchema = source["toSchema"];
+	        this.toTable = source["toTable"];
+	        this.toColumns = source["toColumns"];
+	    }
+	}
+	export class Index {
+	    name: string;
+	    unique: boolean;
+	    primary: boolean;
+	    definition: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Index(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.unique = source["unique"];
+	        this.primary = source["primary"];
+	        this.definition = source["definition"];
+	    }
+	}
+	export class Relation {
+	    name: string;
+	    kind: string;
+	    parentSchema?: string;
+	    parent?: string;
+	    rows?: number;
+	    canSelect: boolean;
+	    columns: Column[];
+	    constraints: Constraint[];
+	    indexes: Index[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Relation(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.parentSchema = source["parentSchema"];
+	        this.parent = source["parent"];
+	        this.rows = source["rows"];
+	        this.canSelect = source["canSelect"];
+	        this.columns = this.convertValues(source["columns"], Column);
+	        this.constraints = this.convertValues(source["constraints"], Constraint);
+	        this.indexes = this.convertValues(source["indexes"], Index);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Schema {
+	    name: string;
+	    system: boolean;
+	    relations: Relation[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Schema(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.system = source["system"];
+	        this.relations = this.convertValues(source["relations"], Relation);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Snapshot {
+	    database: string;
+	    // Go type: time
+	    readAt: any;
+	    schemas: Schema[];
+	    foreignKeys: ForeignKey[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Snapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.database = source["database"];
+	        this.readAt = this.convertValues(source["readAt"], null);
+	        this.schemas = this.convertValues(source["schemas"], Schema);
+	        this.foreignKeys = this.convertValues(source["foreignKeys"], ForeignKey);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class TableInfo {
 	    name: string;
 	    columns: string[];

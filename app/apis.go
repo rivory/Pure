@@ -36,6 +36,8 @@ type schemaService interface {
 	TablesFor(ctx context.Context, db string) ([]string, error)
 	Tables(ctx context.Context, connUUID string) ([]string, error)
 	TableInfo(ctx context.Context, connUUID string) ([]schema.TableInfo, error)
+	DatabaseNames(ctx context.Context, connUUID string) ([]string, error)
+	Snapshot(ctx context.Context, connUUID, database string, refresh bool) (*schema.Snapshot, error)
 }
 
 // queryService is what QueryAPI needs of internal/query.
@@ -218,6 +220,29 @@ func (a *ConnectionsAPI) KeychainAvailable() bool {
 type SchemaAPI struct {
 	base func() context.Context
 	svc  func() schemaService
+}
+
+// ListDatabaseNames returns the names of the databases a saved connection's
+// server accepts connections to, in order.
+func (a *SchemaAPI) ListDatabaseNames(connUUID string) ([]string, error) {
+	names, err := a.svc().DatabaseNames(a.base(), connUUID)
+	if err != nil {
+		return nil, fail("ListDatabaseNames", err)
+	}
+
+	return names, nil
+}
+
+// GetSnapshot returns the structure of a database of a saved connection (its
+// own database when database is empty): schemas, tables, views, columns, keys,
+// indexes and foreign keys. It is read once and kept; refresh reads it again.
+func (a *SchemaAPI) GetSnapshot(connUUID, database string, refresh bool) (*schema.Snapshot, error) {
+	snap, err := a.svc().Snapshot(a.base(), connUUID, database, refresh)
+	if err != nil {
+		return nil, fail("GetSnapshot", err)
+	}
+
+	return snap, nil
 }
 
 // ListDatabase returns the databases of the active connection's server, each
