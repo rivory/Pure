@@ -199,6 +199,8 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
 - No SQL is ever built by string concatenation in the frontend. The `UPDATE` that `query-interface.tsx` builds by interpolating the value is deleted (checked: it is there today, behind a commented-out call).
 - Done when: integration tests against PostgreSQL cover the session, transaction state, statement splitting, cancel, the cap and paging, every type in the conversion list, and notices. The lexer is fuzz-tested.
 
+- **Built (PR 1):** `internal/query/split.go` (`Split` cuts a script at the semicolons that end a statement, with byte offsets; it understands strings, E strings, quoted names, dollar quotes and nested comments; `FuzzSplit` checks the offsets) and `convert.go` (`Convert(oid, value)` makes a pgx value safe for JSON: numeric and integers beyond 2^53 as text, uuid, dates, timestamptz in UTC, interval, ranges, bytea cut at 1024 bytes, json as compact text). Not wired in yet. Decided for the next PRs: one connection per tab outside the pool, confirm then roll back when a tab with an open transaction closes, the row cap per result set with 64 MB in total, and danger confirms checked in Go (`CONFIRM_REQUIRED`, then run again with `confirmed`).
+
 ### Stage S2: schema introspection and tree (M)
 - Schemas, tables, columns, types, keys, indexes, constraints and foreign keys, cached per connection as a serializable snapshot with the foreign-key graph (relations uses it now, the AI phase later uses it to trim schemas in prompts). Refresh on demand.
 - The sidebar tree from the canvas.
