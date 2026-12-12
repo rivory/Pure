@@ -1,0 +1,249 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { AppError, query } from "@/api"
+import { cancelTab, closeTabSession, runTab } from "./run-controller"
+import { useSessionStore } from "./session-store"
+
+vi.mock("@/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api")>()),
+  query: {
+    openSession: vi.fn(),
+    closeSession: vi.fn(),
+    run: vi.fn(),
+    cancel: vi.fn(),
+    newRunId: vi.fn(),
+  },
+}))
+
+const emptyResult = {
+  statements: [],
+  skipped: 0,
+  txStatus: "idle",
+  durationMs: 1,
+}
+
+function result(over: Record<string, unknown> = {}) {
+  return { ...emptyResult, ...over } as never
+}
+
+const state = (tab = "t1") => useSessionStore.getState().runs[tab]
+
+let runCount = 0
+beforeEach(() => {
+  vi.resetAllMocks()
+  useSessionStore.setState({ runs: {} })
+  runCount = 0
+  vi.mocked(query.newRunId).mockImplementation(() => `run-${++runCount}`)
+  vi.mocked(query.openSession).mockResolvedValue("session-1")
+  vi.mocked(query.run).mockResolvedValue(result())
+  vi.mocked(query.closeSession).mockResolvedValue()
+  vi.mocked(query.cancel).mockResolvedValue()
+})
+
+describe("runTab", () => {
+  it("opens the session on the first run and reuses it on the second", async () => {
+    await runTab("t1", "conn-1", "select 1")
+    await runTab("t1", "conn-1", "select 2")
+
+    expect(query.openSession).toHaveBeenCalledTimes(1)
+    expect(query.openSession).toHaveBeenCalledWith("conn-1")
+    expect(query.run).toHaveBeenCalledTimes(2)
+    expect(query.run).toHaveBeenLastCalledWith(
+      "session-1",
+      "run-2",
+      "select 2",
+      false,
+    )
+    expect(state()).toMatchObject({
+      sessionId: "session-1",
+      connectionKey: "conn-1",
+      phase: "done",
+      runId: null,
+    })
+  })
+
+  it("keeps the connection of the session when another one is selected", async () => {
+    await runTab("t1", "conn-1", "select 1")
+    await runTab("t1", "conn-2", "select 1")
+
+    expect(query.openSession).toHaveBeenCalledTimes(1)
+    expect(state().connectionKey).toBe("conn-1")
+  })
+
+  it("does not start a second run while one is going", async () => {
+    let finish: (r: never) => void = () => undefined
+    vi.mocked(query.run).mockReturnValue(
+      new Promise((resolve) => (finish = resolve)),
+    )
+
+    const first = runTab("t1", "conn-1", "select pg_sleep(5)")
+    await vi.waitFor(() => expect(query.run).toHaveBeenCalled())
+    expect(state().phase).toBe("running")
+    await runTab("t1", "conn-1", "select 2")
+    finish(result())
+    await first
+
+    expect(query.run).toHaveBeenCalledTimes(1)
+  })
+
+  it("shares one session between two runs started at once", async () => {
+    let open: (id: string) => void = () => undefined
+    vi.mocked(query.openSession).mockReturnValue(
+      new Promise((resolve) => (open = resolve)),
+    )
+
+    const a = runTab("t1", "conn-1", "select 1")
+    const b = runTab("t2", "conn-1", "select 1")
+    const c = runTab("t1", "conn-1", "select 1") // the same tab: ignored, running
+    open("session-1")
+    await Promise.all([a, b, c])
+
+    // One session per tab, not per run.
+    expect(query.openSession).toHaveBeenCalledTimes(2)
+  })
+
+  it("ignores an empty script", async () => {
+    await runTab("t1", "conn-1", "  \n ")
+
+    expect(query.run).not.toHaveBeenCalled()
+  })
+
+  it("keeps the transaction state of the result", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      result({ txStatus: "in_transaction" }),
+    )
+
+    await runTab("t1", "conn-1", "begin")
+
+    expect(state().txStatus).toBe("in_transaction")
+  })
+
+  it("asks for a confirmation, and runs the same script again when confirmed", async () => {
+    vi.mocked(query.run).mockRejectedValueOnce(
+      new AppError("CONFIRM_REQUIRED", "bulk", {
+        detail: "Statement 1: DELETE without WHERE affects every row",
+      }),
+    )
+
+    await runTab("t1", "conn-1", "delete from t")
+
+    expect(state()).toMatchObject({
+      phase: "idle",
+      needsConfirm: {
+        sql: "delete from t",
+        detail: "Statement 1: DELETE without WHERE affects every row",
+      },
+    })
+
+    await runTab("t1", "conn-1", "delete from t", true)
+    expect(query.run).toHaveBeenLastCalledWith(
+      "session-1",
+      "run-2",
+      "delete from t",
+      true,
+    )
+    expect(state()).toMatchObject({ phase: "done", needsConfirm: null })
+  })
+
+  it("shows a cancelled run as cancelled", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      result({
+        statements: [
+          { index: 0, error: { code: "CANCELLED" }, durationMs: 6000 },
+        ],
+      }),
+    )
+
+    await runTab("t1", "conn-1", "select pg_sleep(30)")
+
+    expect(state().phase).toBe("cancelled")
+  })
+
+  it("keeps the session after a refusal of the script", async () => {
+    vi.mocked(query.run).mockRejectedValue(
+      new AppError("VALIDATION", "no COPY"),
+    )
+
+    await runTab("t1", "conn-1", "copy x from stdin")
+
+    expect(state()).toMatchObject({ phase: "failed", sessionId: "session-1" })
+    expect(state().error?.code).toBe("VALIDATION")
+  })
+
+  it("drops the session when the connection is lost, and opens a new one next time", async () => {
+    vi.mocked(query.run).mockRejectedValueOnce(
+      new AppError("CONN_REFUSED", "gone"),
+    )
+    await runTab("t1", "conn-1", "begin")
+
+    expect(state()).toMatchObject({
+      phase: "failed",
+      sessionId: null,
+      connectionKey: null,
+      txStatus: "idle",
+    })
+
+    vi.mocked(query.openSession).mockResolvedValue("session-2")
+    await runTab("t1", "conn-1", "select 1")
+    expect(query.run).toHaveBeenLastCalledWith(
+      "session-2",
+      "run-2",
+      "select 1",
+      false,
+    )
+  })
+
+  it("fails a run when the session cannot be opened", async () => {
+    vi.mocked(query.openSession).mockRejectedValue(
+      new AppError("AUTH_FAILED", "password"),
+    )
+
+    await runTab("t1", "conn-1", "select 1")
+
+    expect(state()).toMatchObject({ phase: "failed", sessionId: null })
+    expect(query.run).not.toHaveBeenCalled()
+  })
+})
+
+describe("cancelTab", () => {
+  it("cancels the run by its id", async () => {
+    useSessionStore.getState().patch("t1", { runId: "run-9", phase: "running" })
+
+    await cancelTab("t1")
+
+    expect(query.cancel).toHaveBeenCalledWith("run-9")
+  })
+
+  it("does nothing when nothing runs, and ignores a run that just ended", async () => {
+    await cancelTab("t1")
+    expect(query.cancel).not.toHaveBeenCalled()
+
+    useSessionStore.getState().patch("t1", { runId: "run-9" })
+    vi.mocked(query.cancel).mockRejectedValue(
+      new AppError("NOT_FOUND", "job not found"),
+    )
+    await expect(cancelTab("t1")).resolves.toBeUndefined()
+  })
+})
+
+describe("closeTabSession", () => {
+  it("cancels the run, closes the session and forgets the tab", async () => {
+    useSessionStore
+      .getState()
+      .patch("t1", { sessionId: "session-1", runId: "run-3", phase: "running" })
+
+    await closeTabSession("t1")
+
+    expect(query.cancel).toHaveBeenCalledWith("run-3")
+    expect(query.closeSession).toHaveBeenCalledWith("session-1")
+    expect(state()).toBeUndefined()
+  })
+
+  it("forgets a tab that never opened a session", async () => {
+    useSessionStore.getState().patch("t1", { phase: "done" })
+
+    await closeTabSession("t1")
+
+    expect(query.closeSession).not.toHaveBeenCalled()
+    expect(state()).toBeUndefined()
+  })
+})

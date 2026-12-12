@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   Cancel,
+  CloseAllSessions,
   CloseSession,
   GetPage,
   OpenSession,
@@ -20,6 +21,7 @@ import * as windowApi from "./window"
 
 vi.mock("../../wailsjs/go/app/QueryAPI", () => ({
   Cancel: vi.fn(),
+  CloseAllSessions: vi.fn(),
   CloseSession: vi.fn(),
   GetPage: vi.fn(),
   OpenSession: vi.fn(),
@@ -56,6 +58,14 @@ describe("schema", () => {
     expect(ListTables).toHaveBeenCalledWith("uuid-1")
     expect(GetTableInfo).toHaveBeenCalledWith("uuid-2")
     expect(ListTableForDatabase).toHaveBeenCalledWith("app")
+  })
+
+  it("closeAllSessions calls the bound method", async () => {
+    vi.mocked(CloseAllSessions).mockResolvedValue()
+
+    await query.closeAllSessions()
+
+    expect(CloseAllSessions).toHaveBeenCalledTimes(1)
   })
 
   it("converts a rejection to an AppError", async () => {

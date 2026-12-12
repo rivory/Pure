@@ -1,12 +1,11 @@
 import { create } from "zustand"
 import { strings } from "@/shared/strings"
-import type { QueryResults } from "./types"
 
 // A tab of the content area. `kind` tells which view it shows. Only query tabs
 // are opened today; the table kind is here so that a table view can be added
 // later without reshaping the store.
 export type Tab = { id: string; title: string } & (
-  | { kind: "query"; queryText: string; results: QueryResults | null }
+  | { kind: "query"; queryText: string }
   | { kind: "table"; database: string; table: string }
 )
 
@@ -23,10 +22,7 @@ interface TabsState {
   // The last tab stays open. Closing the active one activates the last that remains.
   closeTab: (id: string) => void
   setActive: (id: string) => void
-  updateQueryTab: (
-    id: string,
-    state: { queryText: string; results: QueryResults | null },
-  ) => void
+  updateQueryTab: (id: string, state: { queryText: string }) => void
 }
 
 function newQueryTab(id: string): QueryTab {
@@ -35,7 +31,6 @@ function newQueryTab(id: string): QueryTab {
     id,
     title: strings.sql.queryTabTitle(id),
     queryText: "",
-    results: null,
   }
 }
 
@@ -76,22 +71,17 @@ export const useTabsStore = create<TabsState>((set) => ({
 
   setActive: (id) => set({ activeTabId: id }),
 
-  updateQueryTab: (id, { queryText, results }) =>
+  updateQueryTab: (id, { queryText }) =>
     set(({ tabs }) => {
       const current = tabs.find((tab) => tab.id === id)
       // Nothing to write: the editor reports its state again on every mount.
-      if (
-        current?.kind !== "query" ||
-        (current.queryText === queryText && current.results === results)
-      ) {
+      if (current?.kind !== "query" || current.queryText === queryText) {
         return {}
       }
 
       return {
         tabs: tabs.map((tab) =>
-          tab.id === id && tab.kind === "query"
-            ? { ...tab, queryText, results }
-            : tab,
+          tab.id === id && tab.kind === "query" ? { ...tab, queryText } : tab,
         ),
       }
     }),

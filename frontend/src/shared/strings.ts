@@ -1,5 +1,10 @@
 // Every user-visible text of the app, in English, grouped by area. There is no
 // i18n library yet: components import this object instead of writing literals.
+// 14 ms, or 3.2 s from 1000 ms up.
+function formatMs(ms: number): string {
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`
+}
+
 export const strings = {
   common: {
     defaultErrorTitle: "Something went wrong",
@@ -276,14 +281,87 @@ export const strings = {
     queryTabTitle: (id: string) => `Query ${id}`,
     selectQuery: "Select a query",
     closeTab: (title: string) => `Close ${title}`,
-    runQuery: "Run Query",
     nullCell: "NULL",
-    selectConnectionFirst: "Please select a connection first",
-    queryErrorTitle: "Query Error",
-    unknownTarget: "Unable to determine table or column name",
-    updateNeedsWhere: "Cannot update without WHERE conditions",
-    updateSuccessTitle: "Update successful",
-    updateSuccessDescription: "The value has been updated in the database",
-    updateErrorTitle: "Update Error",
+    run: "Run",
+    cancel: "Cancel",
+    runKeyMac: "⌘↵",
+    runKeyOther: "Ctrl ↵",
+    cancelKeyMac: "⌘.",
+    cancelKeyOther: "Ctrl .",
+    editorLabel: "SQL",
+    editorPlaceholder: "Write SQL, then press Run",
+    noConnection: "Select a connection to run SQL.",
+    autoCommit: "Auto-commit",
+    txOpen: "Transaction open",
+    txFailed: "Failed. Roll back to continue.",
+    txHint: "Type ROLLBACK and run it to continue.",
+    running: (seconds: number, cancelKey: string) =>
+      `Running for ${seconds} s. You can keep editing, or cancel with ${cancelKey}.`,
+    rowCount: (n: number, ms: number) =>
+      `${n.toLocaleString()} ${n === 1 ? "row" : "rows"} in ${formatMs(ms)}`,
+    rowsLoaded: (loaded: number, total: number) =>
+      `${loaded.toLocaleString()} of ${total.toLocaleString()} rows loaded`,
+    done: "Done",
+    inserted: (n: number) => `${n} ${n === 1 ? "row" : "rows"} inserted`,
+    updated: (n: number) => `${n} ${n === 1 ? "row" : "rows"} updated`,
+    deleted: (n: number) => `${n} ${n === 1 ? "row" : "rows"} deleted`,
+    selected: (n: number) => `${n} ${n === 1 ? "row" : "rows"}`,
+    failedStatement: (message: string) => `Failed: ${message}`,
+    statementColumn: "Statement",
+    statementSub: "in the order they ran",
+    resultColumn: "Result",
+    resultSub: "per statement",
+    timeColumn: "Time",
+    timeSub: "ms",
+    multiHint: (n: number, ms: number) =>
+      `${n} statements in ${formatMs(ms)}. Each one has its own result.`,
+    multiFailHint: (ran: number, total: number, ms: number) =>
+      `${ran} of ${total} statements ran in ${formatMs(ms)}`,
+    stoppedAt: (n: number) => `Stopped at statement ${n}`,
+    stoppedBody: (n: number, skipped: number, committed: boolean) =>
+      `${
+        n > 1
+          ? committed
+            ? "The statements before it ran and were committed. "
+            : "The statements before it ran inside the open transaction. "
+          : ""
+      }${
+        skipped > 0
+          ? `${skipped} ${skipped === 1 ? "statement" : "statements"} did not run. `
+          : ""
+      }Fix statement ${n} and run the rest again.`,
+    queryFailed: "Query failed",
+    queryFailedAt: (line: number, column: number) =>
+      `Query failed on line ${line}, column ${column}`,
+    copyError: "Copy error",
+    copiedError: "Copied",
+    cancelledAfter: (seconds: number) => `Cancelled after ${seconds} s`,
+    cancelledBody: (before: boolean, txOpen: boolean) =>
+      `The server stopped the query. ${
+        before
+          ? "The statements before it ran."
+          : txOpen
+            ? ""
+            : "Nothing was changed."
+      }${txOpen ? " Your transaction is still open." : ""}`.replace(
+        /\s+/g,
+        " ",
+      ),
+    runAgain: "Run again",
+    confirmTitle: "This script changes data in bulk",
+    confirmBody: "Nothing ran. Run it only if you mean it.",
+    confirmRun: "Run anyway",
+    confirmCancel: "Cancel",
+    lostTitle: "Lost the connection",
+    lostBody:
+      "Your editor text is kept. The next run opens a new connection, and anything left open on the old one is gone.",
+    connectionLabel: (name: string) => `on ${name}`,
+    txClose: {
+      title: "Close with a transaction open?",
+      description: (tab: string) =>
+        `${tab} has a transaction that is not finished. Closing it rolls the transaction back.`,
+      keep: "Keep open",
+      rollback: "Roll back and close",
+    },
   },
 } as const

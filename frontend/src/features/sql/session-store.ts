@@ -1,0 +1,69 @@
+import { create } from "zustand"
+import type { AppError, QueryResult } from "@/api"
+
+// What a query tab is doing, apart from its text. It lives here and not in the
+// tabs store: it is not saved with the tab, and it changes while a run goes on.
+export type RunPhase = "idle" | "running" | "done" | "cancelled" | "failed"
+
+export type TxStatus = "idle" | "in_transaction" | "failed"
+
+export interface TabRun {
+  // The session of the tab (its own connection to the database), or null before
+  // the first run and after it was lost.
+  sessionId: string | null
+  // The connection the session was opened on. The tab keeps it, even if the
+  // user selects another connection later.
+  connectionKey: string | null
+  phase: RunPhase
+  runId: string | null
+  // When the run started, in milliseconds, for the "Running for 4 s" line.
+  startedAt: number | null
+  txStatus: TxStatus
+  result: QueryResult | null
+  // The script that produced result, so a position can be turned into a line.
+  sql: string
+  // A rejection that is not about a statement (the connection was lost, the
+  // script was refused).
+  error: AppError | null
+  // The script that needs the user's yes (an UPDATE without WHERE, for
+  // example), with the lines that say why.
+  needsConfirm: { sql: string; detail: string } | null
+}
+
+export const emptyRun: TabRun = {
+  sessionId: null,
+  connectionKey: null,
+  phase: "idle",
+  runId: null,
+  startedAt: null,
+  txStatus: "idle",
+  result: null,
+  sql: "",
+  error: null,
+  needsConfirm: null,
+}
+
+interface SessionState {
+  runs: Record<string, TabRun>
+  patch: (tabId: string, patch: Partial<TabRun>) => void
+  remove: (tabId: string) => void
+}
+
+export const useSessionStore = create<SessionState>((set) => ({
+  runs: {},
+  patch: (tabId, patch) =>
+    set(({ runs }) => ({
+      runs: { ...runs, [tabId]: { ...(runs[tabId] ?? emptyRun), ...patch } },
+    })),
+  remove: (tabId) =>
+    set(({ runs }) => {
+      const rest = { ...runs }
+      delete rest[tabId]
+      return { runs: rest }
+    }),
+}))
+
+// The run state of a tab; an empty one for a tab that never ran.
+export function useTabRun(tabId: string): TabRun {
+  return useSessionStore((s) => s.runs[tabId] ?? emptyRun)
+}

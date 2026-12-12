@@ -1,0 +1,369 @@
+import { screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { AppError, query } from "@/api"
+import { makeConnection } from "@/test/fixtures"
+import { renderWithProviders } from "@/test/render"
+import { QueryPane } from "./query-pane"
+import { useSessionStore } from "./session-store"
+import { useTabsStore } from "./tabs-store"
+
+vi.mock("@/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api")>()),
+  query: {
+    openSession: vi.fn(),
+    closeSession: vi.fn(),
+    run: vi.fn(),
+    cancel: vi.fn(),
+    newRunId: vi.fn(),
+  },
+}))
+
+const connection = makeConnection({ uuid: "conn-1" as never })
+
+function column(name: string, typeName: string) {
+  return { name, typeOid: 0, typeName }
+}
+
+function set(rows: unknown[][], over: Record<string, unknown> = {}) {
+  return {
+    id: "set-1",
+    columns: [column("id", "int4"), column("name", "text")],
+    rows,
+    rowCount: rows.length,
+    truncated: false,
+    ...over,
+  }
+}
+
+function statement(over: Record<string, unknown> = {}) {
+  return {
+    index: 0,
+    start: 0,
+    end: 8,
+    command: "SELECT",
+    rowsAffected: 0,
+    durationMs: 14,
+    ...over,
+  }
+}
+
+function ran(statements: unknown[], over: Record<string, unknown> = {}) {
+  return {
+    statements,
+    skipped: 0,
+    txStatus: "idle",
+    durationMs: 14,
+    ...over,
+  } as never
+}
+
+function renderPane(text: string, selected = connection) {
+  useTabsStore.setState({
+    tabs: [{ kind: "query", id: "t1", title: "Query 1", queryText: text }],
+    activeTabId: "t1",
+  })
+  const user = userEvent.setup()
+  renderWithProviders(<QueryPane tabId="t1" selectedConnection={selected} />)
+  return user
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  useSessionStore.setState({ runs: {} })
+  useTabsStore.setState(useTabsStore.getInitialState(), true)
+  let n = 0
+  vi.mocked(query.newRunId).mockImplementation(() => `run-${++n}`)
+  vi.mocked(query.openSession).mockResolvedValue("session-1")
+  vi.mocked(query.cancel).mockResolvedValue()
+})
+
+describe("QueryPane", () => {
+  it("runs the script on a session and shows the rows", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({
+          set: set([
+            [1, "Hana"],
+            [2, null],
+          ]),
+        }),
+      ]),
+    )
+    const user = renderPane("select id, name from t")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    expect(await screen.findByText("2 rows in 14 ms")).toBeInTheDocument()
+    expect(query.run).toHaveBeenCalledWith(
+      "session-1",
+      "run-1",
+      "select id, name from t",
+      false,
+    )
+    expect(screen.getByText("Hana")).toBeInTheDocument()
+    expect(screen.getByText("NULL")).toBeInTheDocument()
+    expect(screen.getByRole("columnheader", { name: /id/ })).toBeInTheDocument()
+    expect(screen.getByText("Auto-commit")).toBeInTheDocument()
+  })
+
+  it("cannot run without a connection", () => {
+    useTabsStore.setState({
+      tabs: [
+        { kind: "query", id: "t1", title: "Query 1", queryText: "select 1" },
+      ],
+      activeTabId: "t1",
+    })
+    renderWithProviders(<QueryPane tabId="t1" />)
+
+    expect(screen.getByRole("button", { name: /^Run/ })).toBeDisabled()
+    expect(
+      screen.getByText("Select a connection to run SQL."),
+    ).toBeInTheDocument()
+  })
+
+  it("shows Cancel while running, and cancels the run", async () => {
+    let finish: (r: never) => void = () => undefined
+    vi.mocked(query.run).mockReturnValue(
+      new Promise((resolve) => (finish = resolve)),
+    )
+    const user = renderPane("select pg_sleep(30)")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    const cancel = await screen.findByRole("button", { name: /^Cancel/ })
+    expect(screen.getByRole("status")).toHaveTextContent(/Running for \d+ s/)
+    await user.click(cancel)
+
+    expect(query.cancel).toHaveBeenCalledWith("run-1")
+    finish(
+      ran([
+        statement({
+          error: {
+            code: "CANCELLED",
+            sqlState: "57014",
+            message: "canceling",
+            position: -1,
+          },
+          durationMs: 6000,
+        }),
+      ]),
+    )
+    expect(await screen.findByText("Cancelled after 6 s")).toBeInTheDocument()
+    expect(screen.getByText(/Nothing was changed/)).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Run again" }),
+    ).toBeInTheDocument()
+  })
+
+  it("shows nothing of the running state when the query answers fast", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([statement({ set: set([[1, "Hana"]]) })]),
+    )
+    const user = renderPane("select 1")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    expect(await screen.findByText("Hana")).toBeInTheDocument()
+    expect(screen.queryByText(/Running for/)).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Cancel/ })).toBeNull()
+  })
+
+  it("keeps the cancelled card, not an error, while the next run is still fast", async () => {
+    const cancelled = ran([
+      statement({
+        error: {
+          code: "CANCELLED",
+          sqlState: "57014",
+          message: "canceling",
+          position: -1,
+        },
+        durationMs: 6000,
+      }),
+    ])
+    vi.mocked(query.run)
+      .mockResolvedValueOnce(cancelled)
+      .mockReturnValueOnce(new Promise(() => undefined))
+    const user = renderPane("select pg_sleep(30)")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    await screen.findByText("Cancelled after 6 s")
+    await user.click(screen.getByRole("button", { name: /^Run\s?(⌘|Ctrl)/ }))
+
+    expect(screen.getByText("Cancelled after 6 s")).toBeInTheDocument()
+    expect(screen.queryByText(/Query failed/)).toBeNull()
+  })
+
+  it("cancels with the keyboard when the focus is not in the editor", async () => {
+    vi.mocked(query.run).mockReturnValue(new Promise(() => undefined))
+    const user = renderPane("select pg_sleep(30)")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    await screen.findByRole("button", { name: /^Cancel/ })
+    await user.keyboard("{Meta>}.{/Meta}")
+
+    expect(query.cancel).toHaveBeenCalledWith("run-1")
+  })
+
+  it("shows where a statement failed, in lines and columns, and what the server said", async () => {
+    // "select 'é';\nselect oops": oops starts at byte 20, line 2, column 8.
+    const script = "select 'é';\nselect oops"
+    const byte = new TextEncoder().encode("select 'é';\nselect ").length
+    vi.mocked(query.run).mockResolvedValue(
+      ran(
+        [
+          statement({ index: 0, start: 0, end: 11, set: set([[1, "x"]]) }),
+          statement({
+            index: 1,
+            start: 12,
+            end: 23,
+            error: {
+              code: "INTERNAL",
+              sqlState: "42703",
+              message: 'column "oops" does not exist',
+              hint: 'Perhaps you meant "orders.total".',
+              position: byte,
+            },
+          }),
+        ],
+        { skipped: 0 },
+      ),
+    )
+    const user = renderPane(script)
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    expect(
+      await screen.findByText("Query failed on line 2, column 8"),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/column "oops" does not exist \(42703\)/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/HINT:/)).toBeInTheDocument()
+    expect(screen.getByText("Stopped at statement 2")).toBeInTheDocument()
+    expect(screen.getByText(/1 of 2 statements ran/)).toBeInTheDocument()
+  })
+
+  it("lists the statements of a script that all ran", async () => {
+    const script = "insert into s values (1); update s set a = 1"
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({
+          index: 0,
+          start: 0,
+          end: 24,
+          command: "INSERT",
+          rowsAffected: 1,
+          durationMs: 4,
+        }),
+        statement({
+          index: 1,
+          start: 26,
+          end: 44,
+          command: "UPDATE",
+          rowsAffected: 3,
+          durationMs: 9,
+        }),
+      ]),
+    )
+    const user = renderPane(script)
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    expect(await screen.findByText("1 row inserted")).toBeInTheDocument()
+    expect(screen.getByText("3 rows updated")).toBeInTheDocument()
+    expect(screen.getByText("insert into s values (1)")).toBeInTheDocument()
+    expect(screen.getByText(/2 statements in/)).toBeInTheDocument()
+  })
+
+  it("shows the transaction pill, and the failed one", async () => {
+    vi.mocked(query.run).mockResolvedValueOnce(
+      ran([statement({ command: "BEGIN" })], { txStatus: "in_transaction" }),
+    )
+    const user = renderPane("begin")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    expect(await screen.findByText("Transaction open")).toBeInTheDocument()
+
+    vi.mocked(query.run).mockResolvedValueOnce(
+      ran(
+        [
+          statement({
+            error: {
+              code: "INTERNAL",
+              sqlState: "22012",
+              message: "division by zero",
+              position: 7,
+            },
+          }),
+        ],
+        { txStatus: "failed" },
+      ),
+    )
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    expect(
+      await screen.findByText("Failed. Roll back to continue."),
+    ).toBeInTheDocument()
+  })
+
+  it("asks before a bulk change, and runs it when the user confirms", async () => {
+    vi.mocked(query.run)
+      .mockRejectedValueOnce(
+        new AppError("CONFIRM_REQUIRED", "bulk", {
+          detail: "Statement 1: DELETE without WHERE affects every row",
+        }),
+      )
+      .mockResolvedValueOnce(
+        ran([statement({ command: "DELETE", rowsAffected: 9 })]),
+      )
+    const user = renderPane("delete from t")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent("This script changes data in bulk")
+    expect(alert).toHaveTextContent(
+      "Statement 1: DELETE without WHERE affects every row",
+    )
+    await user.click(within(alert).getByRole("button", { name: "Run anyway" }))
+
+    await waitFor(() =>
+      expect(query.run).toHaveBeenLastCalledWith(
+        "session-1",
+        "run-2",
+        "delete from t",
+        true,
+      ),
+    )
+    expect(await screen.findByText(/9 rows deleted/)).toBeInTheDocument()
+  })
+
+  it("lets the user back out of a bulk change", async () => {
+    vi.mocked(query.run).mockRejectedValue(
+      new AppError("CONFIRM_REQUIRED", "bulk", {
+        detail: "Statement 1: DROP removes the object for good",
+      }),
+    )
+    const user = renderPane("drop table t")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    await user.click(await screen.findByRole("button", { name: "Cancel" }))
+
+    expect(screen.queryByText("This script changes data in bulk")).toBeNull()
+    expect(query.run).toHaveBeenCalledTimes(1)
+  })
+
+  it("says so when the connection is lost, and keeps the text", async () => {
+    vi.mocked(query.run).mockRejectedValue(
+      new AppError("CONN_REFUSED", "terminating connection"),
+    )
+    const user = renderPane("select 1")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    expect(await screen.findByText("Lost the connection")).toBeInTheDocument()
+    expect(screen.getByText(/Your editor text is kept/)).toBeInTheDocument()
+    expect(useTabsStore.getState().tabs[0]).toMatchObject({
+      queryText: "select 1",
+    })
+  })
+})

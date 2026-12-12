@@ -46,7 +46,7 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "SQL" })).toBeInTheDocument()
     expect(screen.getByText("Queries")).toBeInTheDocument()
     expect(screen.getByRole("tab", { name: "Query 1" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Run Query" })).toBeVisible()
+    expect(screen.getByRole("button", { name: /^Run/ })).toBeVisible()
     expect(screen.getByText("Connections")).toBeInTheDocument()
     await waitFor(() => expect(connections.list).toHaveBeenCalled())
     expect(connections.setActive).not.toHaveBeenCalled()
@@ -129,7 +129,7 @@ describe("App views", () => {
     renderWithProviders(<App />)
 
     expect(screen.queryByText("Connect your first database")).toBeNull()
-    expect(screen.queryByRole("button", { name: "Run Query" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Run/ })).toBeNull()
   })
 
   it("shows Welcome, not the shell, when there is no saved connection", async () => {
@@ -140,7 +140,7 @@ describe("App views", () => {
     expect(
       await screen.findByText("Connect your first database"),
     ).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Run Query" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Run/ })).toBeNull()
     expect(connections.setActive).not.toHaveBeenCalled()
   })
 
@@ -151,7 +151,7 @@ describe("App views", () => {
     renderWithProviders(<App />)
 
     expect(
-      await screen.findByRole("button", { name: "Run Query" }),
+      await screen.findByRole("button", { name: /^Run/ }),
     ).toBeInTheDocument()
     expect(screen.queryByText("Connect your first database")).toBeNull()
   })
