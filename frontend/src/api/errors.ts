@@ -9,6 +9,8 @@ export const APP_ERROR_CODES = [
   "NOT_FOUND",
   "CANCELLED",
   "VALIDATION",
+  "BUSY",
+  "CONFIRM_REQUIRED",
   "INTERNAL",
 ] as const
 

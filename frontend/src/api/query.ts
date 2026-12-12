@@ -1,14 +1,63 @@
-import { Cancel, Query } from "../../wailsjs/go/app/QueryAPI"
+import {
+  Cancel,
+  CloseSession,
+  GetPage,
+  OpenSession,
+  Run,
+} from "../../wailsjs/go/app/QueryAPI"
 import type { query } from "../../wailsjs/go/models"
 import { call } from "./call"
 
-// Query calls stay off in the UI until the query engine (stage S1). These
-// wrappers exist so that the API layer is complete; nothing calls them yet.
+// The SQL of a tab runs on a session: its own connection, so a transaction and
+// settings such as search_path last between runs. The query screen comes with
+// the last PR of stage S1; nothing calls these yet.
 
-export function run(connUUID: string, sql: string): Promise<query.QueryResult> {
-  return call(() => Query(connUUID, sql))
+// openSession opens a session on a database of the saved connection (its own
+// database when database is empty) and returns the session ID.
+export function openSession(
+  connUUID: string,
+  database: string = "",
+): Promise<string> {
+  return call(() => OpenSession(connUUID, database))
 }
 
-export function cancel(id: string): Promise<void> {
-  return call(() => Cancel(id))
+// closeSession rolls back what the session left open and closes it. Closing a
+// session that is gone is not an error.
+export function closeSession(sessionId: string): Promise<void> {
+  return call(() => CloseSession(sessionId))
+}
+
+// newRunId makes the ID of a run. It is chosen here, before the call, so that
+// cancel can stop the run while it is still going.
+export function newRunId(): string {
+  return crypto.randomUUID()
+}
+
+// run runs a script and resolves when it is over. A statement that fails or is
+// cancelled is in the result (statements[i].error). A script that changes data
+// in bulk rejects with CONFIRM_REQUIRED, whose detail says which statements;
+// run it again with confirmed set once the user agrees.
+export function run(
+  sessionId: string,
+  runId: string,
+  sql: string,
+  confirmed: boolean = false,
+): Promise<query.Result> {
+  return call(() => Run(sessionId, runId, { sql, policy: "user", confirmed }))
+}
+
+// getPage returns limit rows (1 to 1000) of a result set from offset. A result
+// dropped to free memory rejects with NOT_FOUND: run the query again.
+export function getPage(
+  resultId: string,
+  offset: number,
+  limit: number,
+): Promise<query.Page> {
+  return call(() => GetPage(resultId, offset, limit))
+}
+
+// cancel stops the run with this ID. Once the run has ended it rejects with
+// NOT_FOUND, which the caller can ignore.
+export function cancel(runId: string): Promise<void> {
+  return call(() => Cancel(runId))
 }

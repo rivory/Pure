@@ -54,6 +54,35 @@ func (r *Registry) Start(parent context.Context, fn Func) string {
 	return id
 }
 
+// Track registers a run that the caller does the work of itself (it is not a
+// background job: no goroutine, no events). The caller chooses id, so the
+// frontend knows it before the call starts and can cancel it. It returns a
+// context that Cancel(id) cancels, and a release function to call when the work
+// is over. An id that is not a UUID, or that is in use, is a VALIDATION error.
+func (r *Registry) Track(parent context.Context, id string) (context.Context, func(), error) {
+	if _, err := uuid.Parse(id); err != nil {
+		return nil, nil, apperr.New(apperr.CodeValidation, "the run id must be a UUID")
+	}
+	ctx, cancel := context.WithCancel(parent)
+
+	r.mu.Lock()
+	if _, used := r.jobs[id]; used {
+		r.mu.Unlock()
+		cancel()
+		return nil, nil, apperr.New(apperr.CodeValidation, "the run id is already in use")
+	}
+	r.jobs[id] = cancel
+	r.mu.Unlock()
+
+	release := func() {
+		r.mu.Lock()
+		delete(r.jobs, id)
+		r.mu.Unlock()
+		cancel()
+	}
+	return ctx, release, nil
+}
+
 func (r *Registry) run(parent, ctx context.Context, id string, cancel context.CancelFunc, fn Func) {
 	report := func(data any) {
 		r.emit(parent, event(id, "progress"), data)

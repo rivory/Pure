@@ -15,6 +15,8 @@ import (
 	"pureSQL/internal/store"
 )
 
+var bg = context.Background()
+
 // fixture is an engine on a fresh database of the test server. The tests that
 // use it are skipped without PURESQL_TEST_PORT (see package pgtest).
 type fixture struct {
@@ -415,4 +417,35 @@ func waitFor(t *testing.T, ok func() bool) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("timed out")
+}
+
+func TestRunRefusesDangerUntilConfirmed(t *testing.T) {
+	s := newFixture(t, DefaultBudget).open()
+	run(t, s, "create table t (n int); insert into t values (1), (2)")
+
+	_, err := s.Run(bg, Request{SQL: "select 1; delete from t", Policy: PolicyUser})
+
+	e := apperr.From(err)
+	if e.Code != apperr.CodeConfirmRequired || e.Retryable || !strings.Contains(e.Detail, "Statement 2: DELETE without WHERE") {
+		t.Fatalf("error = %+v, want CONFIRM_REQUIRED naming statement 2", e)
+	}
+	// Nothing ran, not even the harmless first statement's effects on the rows.
+	if got := run(t, s, "select count(*) from t").Statements[0].Set.Rows[0][0]; got != int64(2) {
+		t.Fatalf("rows after the refusal = %v, want 2", got)
+	}
+
+	res, err := s.Run(bg, Request{SQL: "delete from t", Policy: PolicyUser, Confirmed: true})
+	if err != nil || res.Statements[0].RowsAffected != 2 {
+		t.Errorf("confirmed run = %+v, %v", res, err)
+	}
+}
+
+func TestRunRefusesAnUnknownPolicy(t *testing.T) {
+	s := newFixture(t, DefaultBudget).open()
+
+	_, err := s.Run(bg, Request{SQL: "select 1", Policy: "ai"})
+
+	if apperr.From(err).Code != apperr.CodeValidation {
+		t.Errorf("error = %v, want VALIDATION", err)
+	}
 }

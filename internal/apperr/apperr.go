@@ -37,6 +37,10 @@ const (
 	CodeInternal         = "INTERNAL"
 	// CodeBusy: the SQL tab is running something already. Retry when it ends.
 	CodeBusy = "BUSY"
+	// CodeConfirmRequired: the script changes or removes data in bulk (an UPDATE
+	// or DELETE without WHERE, TRUNCATE, DROP). Nothing ran. Ask the user, and
+	// run again with Confirmed set. The detail says which statements.
+	CodeConfirmRequired = "CONFIRM_REQUIRED"
 )
 
 // WireJSON selects what the frontend receives for an error. Wails sends the

@@ -73,10 +73,16 @@ func (f fakeSchema) TableInfo(context.Context, string) ([]schema.TableInfo, erro
 	return []schema.TableInfo{{Name: "t"}}, f.err
 }
 
+// fakeQuery answers every call with err. It has no sessions: Open returns none,
+// and Session finds none.
 type fakeQuery struct{ err error }
 
-func (f fakeQuery) Query(context.Context, string, string) (*query.QueryResult, error) {
-	return &query.QueryResult{Columns: []string{"c"}}, f.err
+func (f fakeQuery) Open(context.Context, string, string) (*query.Session, error) {
+	return nil, f.err
+}
+func (fakeQuery) Session(string) (*query.Session, bool) { return nil, false }
+func (f fakeQuery) GetPage(string, int, int) (query.Page, error) {
+	return query.Page{Total: 3}, f.err
 }
 
 func base() context.Context { return context.Background() }
@@ -107,7 +113,7 @@ var failures = []struct {
 func calls(err error) map[string]error {
 	conns := &ConnectionsAPI{base: base, svc: func() connectionService { return &fakeConns{err: err} }}
 	sch := &SchemaAPI{base: base, svc: func() schemaService { return fakeSchema{err} }}
-	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{err} }, jobs: jobs.New(nil)}
+	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{err} }, runs: jobs.New(nil)}
 
 	out := map[string]error{}
 	_, out["ListConnections"] = conns.ListConnections()
@@ -120,7 +126,10 @@ func calls(err error) map[string]error {
 	_, out["ListTableForDatabase"] = sch.ListTableForDatabase("")
 	_, out["ListTables"] = sch.ListTables("x")
 	_, out["GetTableInfo"] = sch.GetTableInfo("x")
-	_, out["Query"] = q.Query("x", "SELECT 1")
+	if err != nil { // a fake cannot build a session for the success case
+		_, out["OpenSession"] = q.OpenSession("x", "")
+	}
+	_, out["GetPage"] = q.GetPage("x", 0, 10)
 
 	return out
 }
@@ -163,9 +172,9 @@ func TestSuccessReturnsNoError(t *testing.T) {
 	if dbs, err := sch.ListDatabase(); err != nil || len(dbs) != 1 {
 		t.Errorf("ListDatabase = %v, %v", dbs, err)
 	}
-	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, jobs: jobs.New(nil)}
-	if res, err := q.Query("x", "SELECT 1"); err != nil || res.Columns[0] != "c" {
-		t.Errorf("Query = %v, %v", res, err)
+	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, runs: jobs.New(nil)}
+	if page, err := q.GetPage("x", 0, 10); err != nil || page.Total != 3 {
+		t.Errorf("GetPage = %v, %v", page, err)
 	}
 }
 
@@ -207,7 +216,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 	}{
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetTableInfo", "ListDatabase", "ListTableForDatabase", "ListTables"}},
-		{&QueryAPI{}, []string{"Cancel", "Query"}},
+		{&QueryAPI{}, []string{"Cancel", "CloseSession", "GetPage", "OpenSession", "Run"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
 		{&SettingsAPI{}, nil},
 	}
@@ -250,7 +259,10 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&SchemaAPI{}, "ListTableForDatabase", "string -> []string,error"},
 		{&SchemaAPI{}, "ListTables", "string -> []string,error"},
 		{&SchemaAPI{}, "GetTableInfo", "string -> []schema.TableInfo,error"},
-		{&QueryAPI{}, "Query", "string,string -> *query.QueryResult,error"},
+		{&QueryAPI{}, "OpenSession", "string,string -> string,error"},
+		{&QueryAPI{}, "CloseSession", "string -> error"},
+		{&QueryAPI{}, "Run", "string,string,query.Request -> *query.Result,error"},
+		{&QueryAPI{}, "GetPage", "string,int,int -> query.Page,error"},
 		{&QueryAPI{}, "Cancel", "string -> error"},
 		{&WindowAPI{}, "TitleBarPressedDouble", " -> "},
 	} {
@@ -285,7 +297,7 @@ func TestCallsGetAContextFromTheApplication(t *testing.T) {
 }
 
 func TestCancelUnknownJobIsNotFound(t *testing.T) {
-	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, jobs: jobs.New(nil)}
+	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, runs: jobs.New(nil)}
 
 	err := q.Cancel("no-such-job")
 	var ae *apperr.Error
@@ -304,7 +316,7 @@ func TestCancelStopsARunningJob(t *testing.T) {
 		events = append(events, name)
 		mu.Unlock()
 	})
-	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, jobs: registry}
+	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, runs: registry}
 
 	started := make(chan struct{})
 	id := registry.Start(context.Background(), func(ctx context.Context, _ func(any)) error {
@@ -465,7 +477,7 @@ func TestStartupFailureLeavesTheWindowUsable(t *testing.T) {
 		"ListConnections": func() error { _, err := a.Connections.ListConnections(); return err }(),
 		"AddConnection":   func() error { _, err := a.Connections.AddConnection(model.Connection{}, ""); return err }(),
 		"ListTables":      func() error { _, err := a.Schema.ListTables("x"); return err }(),
-		"Query":           func() error { _, err := a.Query.Query("x", "SELECT 1"); return err }(),
+		"OpenSession":     func() error { _, err := a.Query.OpenSession("x", ""); return err }(),
 	} {
 		if codeOf(t, err) != apperr.CodeInternal || !strings.Contains(err.Error(), model.ErrUnavailable.Error()) {
 			t.Errorf("%s: err = %v, want the storage failure", method, err)
@@ -578,5 +590,36 @@ func TestAddConnectionGivesUpAfterTenSeconds(t *testing.T) {
 	}
 	if !strings.Contains(got.Message, "did not answer within 10 seconds") {
 		t.Errorf("Message = %q", got.Message)
+	}
+}
+
+func TestGetPageRejectsBadLimitsAndOffsets(t *testing.T) {
+	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, runs: jobs.New(nil)}
+
+	for _, c := range []struct{ offset, limit int }{{0, 0}, {0, -1}, {0, 1001}, {-1, 10}} {
+		if _, err := q.GetPage("x", c.offset, c.limit); codeOf(t, err) != apperr.CodeValidation {
+			t.Errorf("GetPage(%d, %d) = %v, want VALIDATION", c.offset, c.limit, err)
+		}
+	}
+	if _, err := q.GetPage("x", 0, 1000); err != nil {
+		t.Errorf("GetPage with the largest limit = %v", err)
+	}
+}
+
+func TestRunNeedsAUUIDAndAnOpenSession(t *testing.T) {
+	registry := jobs.New(nil)
+	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, runs: registry}
+
+	if _, err := q.Run("s", "not-a-uuid", query.Request{}); codeOf(t, err) != apperr.CodeValidation {
+		t.Errorf("a run id that is not a UUID = %v, want VALIDATION", err)
+	}
+	if _, err := q.Run("s", "6f1c1c28-4a52-4f0b-9d2e-2d9f5a3b7c11", query.Request{}); codeOf(t, err) != apperr.CodeNotFound {
+		t.Errorf("an unknown session = %v, want NOT_FOUND", err)
+	}
+	if registry.Len() != 0 {
+		t.Error("a failed run stayed registered")
+	}
+	if err := q.CloseSession("never-opened"); err != nil {
+		t.Errorf("CloseSession of an unknown session = %v, want nil", err)
 	}
 }

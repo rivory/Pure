@@ -364,3 +364,48 @@ func TestCancellingTheParentCancelsEveryJob(t *testing.T) {
 		t.Errorf("Len = %d, want 0", got)
 	}
 }
+
+func TestTrackRefusesDuplicateAndNonUUID(t *testing.T) {
+	r := New(nil)
+	id := "6f1c1c28-4a52-4f0b-9d2e-2d9f5a3b7c11"
+
+	if _, _, err := r.Track(context.Background(), "nope"); apperr.From(err).Code != apperr.CodeValidation {
+		t.Errorf("non-UUID = %v, want VALIDATION", err)
+	}
+	_, release, err := r.Track(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.Track(context.Background(), id); apperr.From(err).Code != apperr.CodeValidation {
+		t.Errorf("duplicate = %v, want VALIDATION", err)
+	}
+	release()
+	if _, release, err := r.Track(context.Background(), id); err != nil {
+		t.Errorf("after release = %v", err)
+	} else {
+		release()
+	}
+}
+
+func TestTrackCancelAndRelease(t *testing.T) {
+	r := New(nil)
+	id := "6f1c1c28-4a52-4f0b-9d2e-2d9f5a3b7c12"
+	ctx, release, err := r.Track(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := r.Cancel(id); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Err() == nil {
+		t.Error("Cancel did not cancel the context")
+	}
+	release()
+	if r.Len() != 0 {
+		t.Error("the run stayed registered")
+	}
+	if apperr.From(r.Cancel(id)).Code != apperr.CodeNotFound {
+		t.Error("Cancel after release is not NOT_FOUND")
+	}
+}

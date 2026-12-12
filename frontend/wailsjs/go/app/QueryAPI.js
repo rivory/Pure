@@ -6,6 +6,18 @@ export function Cancel(arg1) {
   return window['go']['app']['QueryAPI']['Cancel'](arg1);
 }
 
-export function Query(arg1, arg2) {
-  return window['go']['app']['QueryAPI']['Query'](arg1, arg2);
+export function CloseSession(arg1) {
+  return window['go']['app']['QueryAPI']['CloseSession'](arg1);
+}
+
+export function GetPage(arg1, arg2, arg3) {
+  return window['go']['app']['QueryAPI']['GetPage'](arg1, arg2, arg3);
+}
+
+export function OpenSession(arg1, arg2) {
+  return window['go']['app']['QueryAPI']['OpenSession'](arg1, arg2);
+}
+
+export function Run(arg1, arg2, arg3) {
+  return window['go']['app']['QueryAPI']['Run'](arg1, arg2, arg3);
 }

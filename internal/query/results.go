@@ -127,7 +127,7 @@ func (s *resultStore) page(id string, offset, limit int) (Page, error) {
 		offset = total
 	}
 	end := total
-	if limit >= 0 && offset+limit < total {
+	if limit >= 0 && limit < total-offset {
 		end = offset + limit
 	}
 	return Page{Rows: e.rows[offset:end], Offset: offset, Total: total}, nil

@@ -40,11 +40,15 @@ type schemaService interface {
 
 // queryService is what QueryAPI needs of internal/query.
 type queryService interface {
-	Query(ctx context.Context, connUUID, sql string) (*query.QueryResult, error)
+	Open(ctx context.Context, connUUID, database string) (*query.Session, error)
+	Session(id string) (*query.Session, bool)
+	GetPage(resultID string, offset, limit int) (query.Page, error)
 }
 
-// canceller is what QueryAPI needs of the job registry.
-type canceller interface {
+// runTracker is what QueryAPI needs of the job registry: to stop a run by its
+// ID (see Run).
+type runTracker interface {
+	Track(parent context.Context, id string) (context.Context, func(), error)
 	Cancel(id string) error
 }
 
@@ -257,27 +261,87 @@ func (a *SchemaAPI) GetTableInfo(connUUID string) ([]schema.TableInfo, error) {
 	return info, nil
 }
 
-// QueryAPI runs statements and cancels the jobs that run them. The frontend
-// does not call Query yet: the query engine comes with stage S1.
+// maxPageRows is the most rows GetPage returns: a page crosses to the window as
+// one message.
+const maxPageRows = 1000
+
+// QueryAPI runs the SQL of the tabs. A tab opens a session (its own connection,
+// with its transaction and settings), runs scripts on it and closes it when the
+// tab closes. The frontend does not call it yet: the query screen comes with the
+// last PR of stage S1.
 type QueryAPI struct {
 	base func() context.Context
 	svc  func() queryService
-	jobs canceller
+	runs runTracker
 }
 
-// Query runs a statement on a saved connection.
-func (a *QueryAPI) Query(connUUID string, sql string) (*query.QueryResult, error) {
-	res, err := a.svc().Query(a.base(), connUUID, sql)
+// OpenSession opens a connection for a tab on a database of the saved
+// connection (its own database when database is empty) and returns the session
+// ID.
+func (a *QueryAPI) OpenSession(connUUID string, database string) (string, error) {
+	s, err := a.svc().Open(a.base(), connUUID, database)
 	if err != nil {
-		return nil, fail("Query", err)
+		return "", fail("OpenSession", err)
+	}
+
+	return s.ID(), nil
+}
+
+// CloseSession rolls back what the session left open and closes it. A session
+// that is not there (closed already) is not an error.
+func (a *QueryAPI) CloseSession(sessionID string) error {
+	s, ok := a.svc().Session(sessionID)
+	if !ok {
+		return nil
+	}
+
+	return fail("CloseSession", s.Close(a.base()))
+}
+
+// Run runs a script on a session. runID is chosen by the caller (a UUID) so that
+// Cancel(runID) can stop the run: the call returns when the run is over. A
+// statement that fails or is cancelled is in the result, not an error. A script
+// that changes data in bulk answers CONFIRM_REQUIRED until request.Confirmed is
+// set.
+func (a *QueryAPI) Run(sessionID string, runID string, request query.Request) (*query.Result, error) {
+	ctx, release, err := a.runs.Track(a.base(), runID)
+	if err != nil {
+		return nil, fail("Run", err)
+	}
+	defer release()
+
+	s, ok := a.svc().Session(sessionID)
+	if !ok {
+		return nil, fail("Run", apperr.New(apperr.CodeNotFound, "This tab has no connection open. Open it again."))
+	}
+
+	res, err := s.Run(ctx, request)
+	if err != nil {
+		return nil, fail("Run", err)
 	}
 
 	return res, nil
 }
 
-// Cancel stops the job with the given ID. An unknown ID is a NOT_FOUND error.
+// GetPage returns rows of a result set a run produced: limit rows (1 to 1000)
+// from offset. A result that was dropped to free memory is NOT_FOUND.
+func (a *QueryAPI) GetPage(resultID string, offset int, limit int) (query.Page, error) {
+	if limit < 1 || limit > maxPageRows || offset < 0 {
+		return query.Page{}, fail("GetPage", apperr.New(apperr.CodeValidation,
+			fmt.Sprintf("limit must be 1 to %d and offset 0 or more", maxPageRows)))
+	}
+	page, err := a.svc().GetPage(resultID, offset, limit)
+	if err != nil {
+		return query.Page{}, fail("GetPage", err)
+	}
+
+	return page, nil
+}
+
+// Cancel stops the run with the given ID. A run that ended already is a
+// NOT_FOUND error, which the caller can ignore.
 func (a *QueryAPI) Cancel(id string) error {
-	return fail("Cancel", a.jobs.Cancel(id))
+	return fail("Cancel", a.runs.Cancel(id))
 }
 
 // windowRuntime is the window of the application.

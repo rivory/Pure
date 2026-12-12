@@ -185,7 +185,8 @@ func TestConcurrentUseWhileSwitchingActiveConnection(t *testing.T) {
 	second.Database = other
 	b := add(t, svc, second)
 	activate(t, svc, a)
-	s, q := New(svc), query.New(svc)
+	s, eng := New(svc), query.NewEngine(svc, query.DefaultBudget)
+	defer eng.Close()
 
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
@@ -212,8 +213,7 @@ func TestConcurrentUseWhileSwitchingActiveConnection(t *testing.T) {
 					_, err := s.TablesFor(bg, other)
 					report("TablesFor", err)
 				case 2:
-					_, err := q.Query(bg, b.Uuid.String(), "SELECT count(*) FROM items")
-					report("Query", err)
+					report("Run", runOnASession(eng, b.Uuid.String()))
 				default:
 					_, err := s.TableInfo(bg, b.Uuid.String())
 					report("TableInfo", err)
@@ -230,6 +230,17 @@ func TestConcurrentUseWhileSwitchingActiveConnection(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
+}
+
+// runOnASession opens a session, runs a query on it and closes it.
+func runOnASession(eng *query.Engine, connUUID string) error {
+	sess, err := eng.Open(bg, connUUID, "")
+	if err != nil {
+		return err
+	}
+	defer sess.Close(bg)
+	_, err = sess.Run(bg, query.Request{SQL: "SELECT count(*) FROM items"})
+	return err
 }
 
 func TestUnavailableService(t *testing.T) {
