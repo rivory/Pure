@@ -44,6 +44,27 @@ Things we want to remember but are not building yet.
 - Whether the saved tabs of the "restored" canvas state keep their groups.
 - What Arc does well that we can borrow: pinned tabs at the top (a saved query kept open), and a compact list that shows the first line of the SQL under the title.
 
+## Keep the tabs when the app closes
+
+**Status:** parked (December 2026). Decided in a chat during S1 PR 4a. Today the tabs and their text live in memory only, so quitting the app loses every unsaved query.
+
+**The idea:** when the app starts again, the tabs come back. If that proves too hard, ask before quitting ("You have queries that are not saved. Quit anyway?") instead of losing them silently.
+
+**Preferred: restore.** Save the tabs as they change (debounced), in the local database or a file next to it: for each tab its title, its text, its connection (by uuid) and which tab was active. On start, reopen them. The canvas already has a "restored tabs" state (`Sql.dc.html`, screen `restored`) with "Start fresh" and a dismiss, so the design exists.
+
+**What does not come back:** sessions and open transactions. A server connection cannot outlive the app, so a restored tab starts with no session (the first run opens a new one), and the result of the last run is gone. If a tab had a transaction open when the app closed, say so on restore ("The transaction was rolled back when the app closed").
+
+**Fallback: confirm on quit.** Wails has an `OnBeforeClose` hook that can ask the user. It could ask only when some tab has text or an open transaction. It does not help after a crash or a force quit, which is why restoring is better.
+
+**To work out when we come back to it:**
+
+- Where to save: a table in the app database (versioned like the other migrations) or a JSON file.
+- Save often enough to survive a crash (a few seconds after the last keystroke), without writing on every key.
+- A connection that was deleted in the meantime: restore the text on a tab with no connection, and ask which one to use.
+- Passwords: nothing secret is saved, only the connection uuid and the SQL text. The SQL text can contain secrets the user typed, so it stays on this computer like the rest of the app data.
+- Size limits for very large scripts, and a "Start fresh" that clears the saved tabs.
+- How it fits with grouping tabs by connection (see "Tabs that follow their connection"): the groups and the colours are restored as well.
+
 ## Open design decisions from the canvas redesign
 
 **Status:** deferred (December 2026). The redesign on the "pureSQL redesign" canvas is complete. These are the points where Claude made a proposal and the decision was left open. Nothing here is built, and none of it blocks the rest of the design.
