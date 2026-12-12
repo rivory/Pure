@@ -80,7 +80,8 @@ func Wrap(code string, err error) *Error {
 
 // From returns err as an *Error. An *Error anywhere in the chain is returned
 // unchanged, nil gives nil, and anything else is classified here. The message
-// is the original text of the error.
+// is the original text of the error, except for a server that refused TLS,
+// whose message says what to change (the original stays reachable as the cause).
 func From(err error) *Error {
 	if err == nil {
 		return nil
@@ -111,6 +112,11 @@ func classify(err error, e *Error) {
 		e.Code = CodePasswordRequired
 	case isTLS(err):
 		e.Code = CodeTLS
+		if strings.Contains(err.Error(), serverRefusedTLS) {
+			// The raw text ("tls error: server refused TLS connection") does
+			// not say what to change, and the user can. The cause keeps it.
+			e.Message = "The server does not accept encrypted connections. In Advanced, set the SSL mode to Prefer encryption (or No encryption) and try again."
+		}
 	case errors.Is(err, model.ErrConnectionNotFound), errors.Is(err, sql.ErrNoRows):
 		e.Code = CodeNotFound
 	case errors.Is(err, context.Canceled):
@@ -144,6 +150,10 @@ func fromSQLState(state string) (code string, retryable bool) {
 	}
 }
 
+// serverRefusedTLS is what the driver says when the server answers its request
+// for TLS with "no": the server has no TLS, and the connection asked for it.
+const serverRefusedTLS = "server refused TLS"
+
 func isTLS(err error) bool {
 	var (
 		unknownAuthority x509.UnknownAuthorityError
@@ -164,7 +174,7 @@ func isTLS(err error) bool {
 		errors.As(err, &verification) ||
 		errors.As(err, &recordHeader) ||
 		errors.As(err, &alert) ||
-		strings.Contains(err.Error(), "server refused TLS") ||
+		strings.Contains(err.Error(), serverRefusedTLS) ||
 		// The system verifier of macOS and Windows returns errors of its own
 		// that are not one of the types above, but all start with "x509:".
 		strings.Contains(err.Error(), "x509:")

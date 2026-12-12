@@ -98,7 +98,8 @@ func TestFromMapsEveryRow(t *testing.T) {
 			if got.Code != tc.code || got.Retryable != tc.retryable {
 				t.Errorf("From = {%s, retryable %v}, want {%s, retryable %v}", got.Code, got.Retryable, tc.code, tc.retryable)
 			}
-			if got.Message != tc.err.Error() {
+			// The one message that is rewritten, see TestFromServerRefusedTLSSaysWhatToChange.
+			if got.Message != tc.err.Error() && !strings.Contains(tc.err.Error(), serverRefusedTLS) {
 				t.Errorf("Message = %q, want the original %q", got.Message, tc.err.Error())
 			}
 			if got.Error() != got.Message {
@@ -136,7 +137,8 @@ func TestFromFollowsWrapping(t *testing.T) {
 			if got.Code != tc.code {
 				t.Errorf("code = %s, want %s (message %q)", got.Code, tc.code, got.Message)
 			}
-			if got.Message != tc.err.Error() {
+			// The one message that is rewritten, see TestFromServerRefusedTLSSaysWhatToChange.
+			if got.Message != tc.err.Error() && !strings.Contains(tc.err.Error(), serverRefusedTLS) {
 				t.Errorf("Message = %q, want the original %q", got.Message, tc.err.Error())
 			}
 		})
@@ -440,5 +442,32 @@ func TestRealRefusedConnection(t *testing.T) {
 	got := From(err)
 	if got.Code != CodeConnRefused || !got.Retryable {
 		t.Errorf("From = %+v for %v", got, err)
+	}
+}
+
+func TestFromServerRefusedTLSSaysWhatToChange(t *testing.T) {
+	raw := errors.New("failed to connect to `host=localhost user=app database=db`: tls error: server refused TLS connection")
+
+	got := From(raw)
+
+	if got.Code != CodeTLS {
+		t.Fatalf("Code = %q, want %q", got.Code, CodeTLS)
+	}
+	for _, want := range []string{"does not accept encrypted connections", "SSL mode", "Prefer encryption"} {
+		if !strings.Contains(got.Message, want) {
+			t.Errorf("Message = %q, want it to contain %q", got.Message, want)
+		}
+	}
+	if strings.Contains(got.Message, "host=") {
+		t.Errorf("Message = %q, must not repeat the connection string", got.Message)
+	}
+	if !errors.Is(got, raw) {
+		t.Error("the original error is lost: errors.Is(got, raw) = false")
+	}
+
+	// Other TLS errors keep their own text.
+	other := From(x509.UnknownAuthorityError{})
+	if other.Code != CodeTLS || strings.Contains(other.Message, "Prefer encryption") {
+		t.Errorf("unknown authority = %q (%s), want its own text", other.Message, other.Code)
 	}
 }
