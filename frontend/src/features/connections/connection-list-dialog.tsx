@@ -5,6 +5,7 @@ import { strings } from "@/shared/strings"
 import { cn } from "@/shared/lib/utils"
 
 import { ConnectionAddDialog } from "./connection-add-dialog"
+import { ConnectionDeleteDialog } from "./connection-delete-dialog"
 import { ConnectionEditDialog } from "./connection-edit-dialog"
 import { connectionKey } from "./connection-key"
 import { noConnections, useConnections } from "./queries"
@@ -36,6 +37,7 @@ export function ConnectionListDialog({
 }) {
   const [open, setOpen] = useControllableOpen(openProp, onOpenChange)
   const [activeItem, setActiveItem] = useState<number | null>(null)
+  const [deleting, setDeleting] = useState<model.Connection | null>(null)
   const { data } = useConnections()
   const connections = data ?? noConnections
   const select = useConnectionStore((s) => s.select)
@@ -58,11 +60,6 @@ export function ConnectionListDialog({
   const onItemClick = (item: model.Connection) => {
     select(connectionKey(item))
     setOpen(false)
-  }
-
-  // TODO: delete item
-  const onDeleteItem = (item: model.Connection) => {
-    console.log(`Delete: ${item.name}`)
   }
 
   return (
@@ -120,7 +117,7 @@ export function ConnectionListDialog({
                       className="aspect-square rounded-lg p-2 text-ps-text2 transition-colors hover:bg-ps-danger hover:text-ps-onerr"
                       onClick={(e) => {
                         e.stopPropagation()
-                        onDeleteItem(item)
+                        setDeleting(item)
                       }}
                       aria-label={strings.connections.deleteConnection(
                         item.name,
@@ -137,6 +134,10 @@ export function ConnectionListDialog({
         <DialogFooter>
           <ConnectionAddDialog dialogTrigger={connectionAddTrigger} />
         </DialogFooter>
+        <ConnectionDeleteDialog
+          connection={deleting}
+          onClose={() => setDeleting(null)}
+        />
       </DialogContent>
     </Dialog>
   )

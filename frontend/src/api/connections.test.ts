@@ -3,6 +3,7 @@ import { model } from "../../wailsjs/go/models"
 import {
   AddConnection,
   Connect,
+  DeleteConnection,
   KeychainAvailable,
   ListConnections,
   SetActiveConnection,
@@ -14,6 +15,7 @@ import * as connections from "./connections"
 vi.mock("../../wailsjs/go/app/ConnectionsAPI", () => ({
   AddConnection: vi.fn(),
   Connect: vi.fn(),
+  DeleteConnection: vi.fn(),
   KeychainAvailable: vi.fn(),
   ListConnections: vi.fn(),
   SetActiveConnection: vi.fn(),
@@ -66,6 +68,14 @@ describe("connections", () => {
     expect(Connect).toHaveBeenCalledWith("u-1", "typed")
   })
 
+  it("remove forwards the uuid", async () => {
+    vi.mocked(DeleteConnection).mockResolvedValue()
+
+    await connections.remove("u-1")
+
+    expect(DeleteConnection).toHaveBeenCalledWith("u-1")
+  })
+
   it("keychainAvailable returns the answer", async () => {
     vi.mocked(KeychainAvailable).mockResolvedValue(false)
 
@@ -104,6 +114,7 @@ describe("connections", () => {
     ["list", () => connections.list(), ListConnections],
     ["add", () => connections.add(conn, "p"), AddConnection],
     ["connect", () => connections.connect("u", "p"), Connect],
+    ["remove", () => connections.remove("u"), DeleteConnection],
     [
       "keychainAvailable",
       () => connections.keychainAvailable(),

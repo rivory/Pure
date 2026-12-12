@@ -82,6 +82,7 @@ export const strings = {
     databaseOn: (database: string, host: string) => `${database} on ${host}`,
     loadFailedTitle: "Error loading connections",
     setActiveFailedTitle: "Error setting active connections",
+    deleteFailedTitle: "Could not delete the connection",
     validationErrorTitle: "Validation error",
     connectionErrorTitle: "Connection error",
 
@@ -107,6 +108,23 @@ export const strings = {
 
     list: {
       description: "Establish or create a new connection.",
+    },
+    delete: {
+      title: "Delete connection",
+      description: (name: string) =>
+        `Delete ${name}? Its saved password is removed too. The databases are not touched.`,
+      confirm: "Delete",
+      cancel: "Cancel",
+    },
+    password: {
+      title: "Enter the password",
+      description: (name: string, user: string) =>
+        `${name} needs the password of ${user}.`,
+      label: "Password",
+      submit: "Connect",
+      cancel: "Cancel",
+      enter: "Enter password",
+      wrong: "Wrong password. Try again.",
     },
     add: {
       title: "New connection",

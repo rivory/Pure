@@ -1,6 +1,7 @@
 import {
   AddConnection,
   Connect,
+  DeleteConnection,
   KeychainAvailable,
   ListConnections,
   SetActiveConnection,
@@ -44,4 +45,11 @@ export function connect(uuid: string, password: string): Promise<void> {
 // "save password".
 export function keychainAvailable(): Promise<boolean> {
   return call(() => KeychainAvailable())
+}
+
+// Removes a saved connection with its saved password and its open pools. If it
+// was the active one, the backend has none afterwards. An unknown uuid is a
+// NOT_FOUND error.
+export function remove(uuid: string): Promise<void> {
+  return call(() => DeleteConnection(uuid))
 }

@@ -7,6 +7,7 @@ import { TopBar } from "@/app/top-bar"
 import { useUiStore } from "@/app/ui-store"
 import { useActiveConnection } from "@/features/connections/queries"
 import { SettingsDialog } from "@/features/settings/settings-dialog"
+import { PasswordPromptDialog } from "@/features/connections/password-prompt-dialog"
 import { QueryTabs } from "@/features/sql/query-tabs"
 import { TabSelect } from "@/features/sql/tab-select"
 import {
@@ -91,6 +92,7 @@ export function Shell() {
       </SidebarProvider>
       <CommandPalette />
       <PaletteConnectionDialogs />
+      <PasswordPromptDialog />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <Toaster />
     </div>

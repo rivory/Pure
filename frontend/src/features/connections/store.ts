@@ -7,15 +7,50 @@ interface ConnectionState {
   activeKey: string | null
   // The key the backend last confirmed as its active connection.
   activatedKey: string | null
+  // The selected connection whose password the backend does not know. It stays
+  // set until the connection is activated or another one is selected, so the
+  // user can come back to it after closing the prompt.
+  passwordKey: string | null
+  // Whether the password prompt is showing.
+  passwordOpen: boolean
   select: (key: string) => void
   markActivated: (key: string) => void
+  // Asks for the password of the connection, and opens the prompt.
+  requestPassword: (key: string) => void
+  setPasswordOpen: (open: boolean) => void
+  // Forgets the selection, for when the selected connection is deleted.
+  clear: () => void
 }
 
 export const useConnectionStore = create<ConnectionState>((set) => ({
   activeKey: null,
   activatedKey: null,
-  select: (key) => set({ activeKey: key }),
-  markActivated: (key) => set({ activatedKey: key }),
+  passwordKey: null,
+  passwordOpen: false,
+  // Selecting another connection ends a password request for this one.
+  select: (key) =>
+    set((s) => ({
+      activeKey: key,
+      ...(s.passwordKey === key
+        ? {}
+        : { passwordKey: null, passwordOpen: false }),
+    })),
+  markActivated: (key) =>
+    set((s) => ({
+      activatedKey: key,
+      ...(s.passwordKey === key
+        ? { passwordKey: null, passwordOpen: false }
+        : {}),
+    })),
+  requestPassword: (key) => set({ passwordKey: key, passwordOpen: true }),
+  setPasswordOpen: (passwordOpen) => set({ passwordOpen }),
+  clear: () =>
+    set({
+      activeKey: null,
+      activatedKey: null,
+      passwordKey: null,
+      passwordOpen: false,
+    }),
 }))
 
 // True once the backend has activated the connection that is selected now.
@@ -23,5 +58,12 @@ export const useConnectionStore = create<ConnectionState>((set) => ({
 export function useIsConnected(): boolean {
   return useConnectionStore(
     (s) => s.activatedKey !== null && s.activatedKey === s.activeKey,
+  )
+}
+
+// True when the selected connection waits for its password.
+export function useNeedsPassword(): boolean {
+  return useConnectionStore(
+    (s) => s.passwordKey !== null && s.passwordKey === s.activeKey,
   )
 }
