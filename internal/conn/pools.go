@@ -10,6 +10,7 @@ import (
 	"pureSQL/internal/model"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -351,6 +352,25 @@ func pgxConfig(conn model.Connection, database string) (*pgxpool.Config, error) 
 	}
 	if tlsConfig != nil {
 		config.ConnConfig.TLSConfig = tlsConfig
+	}
+
+	return config, nil
+}
+
+// connConfig returns the settings of a single connection to a database of the
+// connection, with the same TLS rules as pgxConfig. A session (see
+// OpenSession) is opened with it.
+func connConfig(conn model.Connection, database string) (*pgx.ConnConfig, error) {
+	tlsConfig, err := conn.TLSConfig()
+	if err != nil {
+		return nil, err
+	}
+	config, err := pgx.ParseConfig(conn.DSNFor(database))
+	if err != nil {
+		return nil, err
+	}
+	if tlsConfig != nil {
+		config.TLSConfig = tlsConfig
 	}
 
 	return config, nil

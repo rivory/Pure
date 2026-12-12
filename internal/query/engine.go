@@ -1,0 +1,77 @@
+package query
+
+import (
+	"context"
+	"sync"
+
+	"pureSQL/internal/conn"
+
+	"github.com/google/uuid"
+)
+
+// Engine runs the SQL of the tabs. It owns their sessions and the memory the
+// result sets share.
+type Engine struct {
+	conns   *conn.Service
+	results *resultStore
+
+	mu       sync.Mutex
+	sessions map[string]*Session
+}
+
+// NewEngine returns an engine whose result sets share budget bytes.
+func NewEngine(conns *conn.Service, budget int64) *Engine {
+	return &Engine{conns: conns, results: newResultStore(budget), sessions: make(map[string]*Session)}
+}
+
+// Open opens a session on a database of the saved connection connUUID (its own
+// database when empty).
+func (e *Engine) Open(ctx context.Context, connUUID, database string) (*Session, error) {
+	s := newSession(e, nil, uuid.NewString())
+	cs, err := e.conns.OpenSession(ctx, connUUID, database, s.onNotice)
+	if err != nil {
+		return nil, err
+	}
+	s.cs = cs
+
+	e.mu.Lock()
+	e.sessions[s.id] = s
+	e.mu.Unlock()
+	go s.watch()
+	return s, nil
+}
+
+// Session returns an open session by its ID.
+func (e *Engine) Session(id string) (*Session, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	s, ok := e.sessions[id]
+	return s, ok
+}
+
+// GetPage returns rows of a result set a run produced.
+func (e *Engine) GetPage(resultID string, offset, limit int) (Page, error) {
+	return e.results.page(resultID, offset, limit)
+}
+
+// Close closes every session.
+func (e *Engine) Close() {
+	e.mu.Lock()
+	all := make([]*Session, 0, len(e.sessions))
+	for _, s := range e.sessions {
+		all = append(all, s)
+	}
+	e.mu.Unlock()
+
+	for _, s := range all {
+		_ = s.Close(context.Background())
+	}
+}
+
+func (e *Engine) forget(s *Session) {
+	e.mu.Lock()
+	delete(e.sessions, s.id)
+	e.mu.Unlock()
+	e.results.dropSession(s.id)
+}
