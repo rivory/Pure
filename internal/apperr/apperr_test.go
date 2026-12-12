@@ -51,6 +51,7 @@ func TestFromMapsEveryRow(t *testing.T) {
 		{"too many connections", pg("53300"), CodeConnRefused, true},
 		{"cannot connect now", pg("57P03"), CodeConnRefused, true},
 		{"invalid catalog name", pg("3D000"), CodeNotFound, false},
+		{"insufficient privilege", pg("42501"), CodePermissionDenied, false},
 		{"undefined table", pg("42P01"), CodeNotFound, false},
 		{"query canceled", pg("57014"), CodeCancelled, false},
 		{"data exception class 22", pg("22012"), CodeValidation, false},

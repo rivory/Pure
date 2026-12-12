@@ -1,0 +1,273 @@
+package schema
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// The catalog is read from pg_catalog, not information_schema: it is faster,
+// and information_schema leaves out whatever the role does not own.
+//
+// All of it goes in one batch inside one read-only repeatable read transaction,
+// so it is one round trip and the five answers agree with each other.
+
+// notInternal leaves out the schemas that are never shown: TOAST and the
+// temporary schemas of other sessions.
+const notInternal = `n.nspname !~ '^pg_(toast|temp_|toast_temp_)' AND has_schema_privilege(n.oid, 'USAGE')`
+
+const (
+	schemasSQL = `
+		SELECT n.nspname::text, (n.nspname ~ '^pg_' OR n.nspname = 'information_schema')
+		FROM pg_namespace n
+		WHERE ` + notInternal + `
+		ORDER BY n.nspname`
+
+	relationsSQL = `
+		SELECT c.oid::int8, n.nspname::text, c.relname::text, c.relkind::text,
+		       COALESCE(pn.nspname::text, ''), COALESCE(pc.relname::text, ''),
+		       c.reltuples::float8, has_table_privilege(c.oid, 'SELECT')
+		FROM pg_class c
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		LEFT JOIN pg_inherits i ON i.inhrelid = c.oid AND c.relispartition
+		LEFT JOIN pg_class pc ON pc.oid = i.inhparent
+		LEFT JOIN pg_namespace pn ON pn.oid = pc.relnamespace
+		WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND ` + notInternal + `
+		ORDER BY n.nspname, c.relname`
+
+	columnsSQL = `
+		SELECT a.attrelid::int8, a.attname::text, format_type(a.atttypid, a.atttypmod),
+		       a.attnotnull, COALESCE(pg_get_expr(d.adbin, d.adrelid), ''), a.attidentity::text
+		FROM pg_attribute a
+		JOIN pg_class c ON c.oid = a.attrelid
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+		WHERE a.attnum > 0 AND NOT a.attisdropped
+		  AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND ` + notInternal + `
+		ORDER BY a.attrelid, a.attnum`
+
+	constraintsSQL = `
+		SELECT con.conrelid::int8, con.conname::text, con.contype::text,
+		       ARRAY(SELECT a.attname::text FROM unnest(con.conkey) WITH ORDINALITY k(n, o)
+		             JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.n ORDER BY k.o),
+		       con.confrelid::int8,
+		       ARRAY(SELECT a.attname::text FROM unnest(con.confkey) WITH ORDINALITY k(n, o)
+		             JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.n ORDER BY k.o),
+		       pg_get_constraintdef(con.oid)
+		FROM pg_constraint con
+		JOIN pg_class c ON c.oid = con.conrelid
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE con.contype IN ('p', 'u', 'f', 'c', 'x') AND ` + notInternal + `
+		ORDER BY con.conrelid, con.contype, con.conname`
+
+	indexesSQL = `
+		SELECT i.indrelid::int8, ic.relname::text, i.indisunique, i.indisprimary,
+		       pg_get_indexdef(i.indexrelid)
+		FROM pg_index i
+		JOIN pg_class ic ON ic.oid = i.indexrelid
+		JOIN pg_class c ON c.oid = i.indrelid
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE c.relkind IN ('r', 'p', 'm') AND ` + notInternal + `
+		ORDER BY i.indrelid, ic.relname`
+)
+
+var constraintKinds = map[string]string{
+	"p": ConstraintPrimary,
+	"u": ConstraintUnique,
+	"f": ConstraintForeign,
+	"c": ConstraintCheck,
+	"x": ConstraintExclusion,
+}
+
+var relationKinds = map[string]string{
+	"r": KindTable,
+	"p": KindPartitioned,
+	"v": KindView,
+	"m": KindMatView,
+	"f": KindForeign,
+}
+
+var identityKinds = map[string]string{"a": "always", "d": "by default"}
+
+// read reads the snapshot of the database the pool is for.
+func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // read only
+
+	var batch pgx.Batch
+	for _, q := range []string{schemasSQL, relationsSQL, columnsSQL, constraintsSQL, indexesSQL} {
+		batch.Queue(q)
+	}
+	results := tx.SendBatch(ctx, &batch)
+	defer results.Close()
+
+	// Schemas.
+	rows, err := results.Query()
+	if err != nil {
+		return nil, err
+	}
+	type schemaRow struct {
+		Name   string
+		System bool
+	}
+	schemaRows, err := pgx.CollectRows(rows, pgx.RowToStructByPos[schemaRow])
+	if err != nil {
+		return nil, err
+	}
+	snap := &Snapshot{Database: database, ReadAt: time.Now().UTC(), Schemas: make([]Schema, 0, len(schemaRows)), ForeignKeys: []ForeignKey{}}
+	bySchema := map[string]int{}
+	for _, r := range schemaRows {
+		bySchema[r.Name] = len(snap.Schemas)
+		snap.Schemas = append(snap.Schemas, Schema{Name: r.Name, System: r.System, Relations: []Relation{}})
+	}
+
+	// Relations, found again by oid for the rows that follow.
+	type relRow struct {
+		OID                  int64
+		Schema, Name, Kind   string
+		ParentSchema, Parent string
+		Tuples               float64
+		CanSelect            bool
+	}
+	rows, err = results.Query()
+	if err != nil {
+		return nil, err
+	}
+	relRows, err := pgx.CollectRows(rows, pgx.RowToStructByPos[relRow])
+	if err != nil {
+		return nil, err
+	}
+	type position struct{ schema, relation int }
+	byOID := map[int64]position{}
+	for _, r := range relRows {
+		si, ok := bySchema[r.Schema]
+		if !ok {
+			continue
+		}
+		rel := Relation{
+			Name:         r.Name,
+			Kind:         relationKinds[r.Kind],
+			ParentSchema: r.ParentSchema,
+			Parent:       r.Parent,
+			CanSelect:    r.CanSelect,
+			Columns:      []Column{},
+			Constraints:  []Constraint{},
+			Indexes:      []Index{},
+		}
+		if r.Tuples >= 0 {
+			n := int64(r.Tuples)
+			rel.Rows = &n
+		}
+		byOID[r.OID] = position{si, len(snap.Schemas[si].Relations)}
+		snap.Schemas[si].Relations = append(snap.Schemas[si].Relations, rel)
+	}
+	relation := func(oid int64) *Relation {
+		p, ok := byOID[oid]
+		if !ok {
+			return nil
+		}
+		return &snap.Schemas[p.schema].Relations[p.relation]
+	}
+
+	// Columns.
+	rows, err = results.Query()
+	if err != nil {
+		return nil, err
+	}
+	type columnRow struct {
+		OID               int64
+		Name, Type        string
+		NotNull           bool
+		Default, Identity string
+	}
+	columnRows, err := pgx.CollectRows(rows, pgx.RowToStructByPos[columnRow])
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range columnRows {
+		if rel := relation(r.OID); rel != nil {
+			rel.Columns = append(rel.Columns, Column{
+				Name: r.Name, Type: r.Type, NotNull: r.NotNull,
+				Default: r.Default, Identity: identityKinds[r.Identity],
+			})
+		}
+	}
+
+	// Constraints, and the foreign key graph.
+	rows, err = results.Query()
+	if err != nil {
+		return nil, err
+	}
+	type constraintRow struct {
+		OID        int64
+		Name, Kind string
+		Columns    []string
+		RefOID     int64
+		RefColumns []string
+		Definition string
+	}
+	constraintRows, err := pgx.CollectRows(rows, pgx.RowToStructByPos[constraintRow])
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range constraintRows {
+		rel := relation(r.OID)
+		if rel == nil {
+			continue
+		}
+		c := Constraint{Name: r.Name, Kind: constraintKinds[r.Kind], Columns: r.Columns, Definition: r.Definition}
+		if c.Kind == ConstraintForeign {
+			if ref := relation(r.RefOID); ref != nil {
+				c.RefSchema = snap.Schemas[byOID[r.RefOID].schema].Name
+				c.RefTable = ref.Name
+				c.RefColumns = r.RefColumns
+				snap.ForeignKeys = append(snap.ForeignKeys, ForeignKey{
+					Name:        r.Name,
+					FromSchema:  snap.Schemas[byOID[r.OID].schema].Name,
+					FromTable:   rel.Name,
+					FromColumns: r.Columns,
+					ToSchema:    c.RefSchema,
+					ToTable:     c.RefTable,
+					ToColumns:   r.RefColumns,
+				})
+			}
+		}
+		rel.Constraints = append(rel.Constraints, c)
+	}
+
+	// Indexes.
+	rows, err = results.Query()
+	if err != nil {
+		return nil, err
+	}
+	type indexRow struct {
+		OID             int64
+		Name            string
+		Unique, Primary bool
+		Definition      string
+	}
+	indexRows, err := pgx.CollectRows(rows, pgx.RowToStructByPos[indexRow])
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range indexRows {
+		if rel := relation(r.OID); rel != nil {
+			rel.Indexes = append(rel.Indexes, Index{Name: r.Name, Unique: r.Unique, Primary: r.Primary, Definition: r.Definition})
+		}
+	}
+
+	if err := results.Close(); err != nil {
+		return nil, fmt.Errorf("read the catalog: %w", err)
+	}
+
+	return snap, nil
+}

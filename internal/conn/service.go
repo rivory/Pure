@@ -62,6 +62,8 @@ type Service struct {
 	poolMu      sync.Mutex // guards the fields below and the poolEntry fields
 	pools       map[poolKey]*poolEntry
 	poolsClosed bool
+	// retireHooks are called when a connection's pools are retired, see OnRetire.
+	retireHooks []func(uuid.UUID)
 
 	// sessions are the dedicated connections of the SQL tabs, by connection
 	// UUID (see OpenSession). They are outside the pools: a tab keeps its
