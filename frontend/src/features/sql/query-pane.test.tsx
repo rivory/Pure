@@ -155,6 +155,17 @@ describe("QueryPane", () => {
     ).toBeInTheDocument()
   })
 
+  it("cancels with the keyboard when the focus is not in the editor", async () => {
+    vi.mocked(query.run).mockReturnValue(new Promise(() => undefined))
+    const user = renderPane("select pg_sleep(30)")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    await screen.findByRole("button", { name: /^Cancel/ })
+    await user.keyboard("{Meta>}.{/Meta}")
+
+    expect(query.cancel).toHaveBeenCalledWith("run-1")
+  })
+
   it("shows where a statement failed, in lines and columns, and what the server said", async () => {
     // "select 'é';\nselect oops": oops starts at byte 20, line 2, column 8.
     const script = "select 'é';\nselect oops"

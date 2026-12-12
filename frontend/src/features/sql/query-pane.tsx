@@ -110,6 +110,26 @@ export function QueryPane({
   )
   const cancel = useCallback(() => void cancelTab(tabId), [tabId])
 
+  // The same keys when the focus is not in the editor (on the Run button, say).
+  // The editor handles its own and marks the event, so nothing runs twice. Only
+  // the open tab is mounted, so only its pane answers.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat) return
+      if (!e.metaKey && !e.ctrlKey) return
+      if (document.querySelector("[role=dialog][data-state=open]")) return
+      if (e.key === "Enter") {
+        e.preventDefault()
+        start()
+      } else if (e.key === ".") {
+        e.preventDefault()
+        cancel()
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [start, cancel])
+
   const editorKeys = useRef(
     Prec.highest(
       keymap.of([
