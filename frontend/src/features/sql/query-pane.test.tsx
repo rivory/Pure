@@ -155,6 +155,19 @@ describe("QueryPane", () => {
     ).toBeInTheDocument()
   })
 
+  it("shows nothing of the running state when the query answers fast", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([statement({ set: set([[1, "Hana"]]) })]),
+    )
+    const user = renderPane("select 1")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    expect(await screen.findByText("Hana")).toBeInTheDocument()
+    expect(screen.queryByText(/Running for/)).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Cancel/ })).toBeNull()
+  })
+
   it("cancels with the keyboard when the focus is not in the editor", async () => {
     vi.mocked(query.run).mockReturnValue(new Promise(() => undefined))
     const user = renderPane("select pg_sleep(30)")

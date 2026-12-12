@@ -12,6 +12,24 @@ const text = strings.sql
 
 export const cancelKey = isMac ? text.cancelKeyMac : text.cancelKeyOther
 
+// How long a run goes before the running state shows. A query that answers
+// faster than this goes straight to its result, with no flash in between.
+export const SLOW_RUN_MS = 400
+
+// True once `active` has lasted SLOW_RUN_MS.
+export function useSlow(active: boolean): boolean {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (!active) {
+      setSlow(false)
+      return
+    }
+    const timer = setTimeout(() => setSlow(true), SLOW_RUN_MS)
+    return () => clearTimeout(timer)
+  }, [active])
+  return active && slow
+}
+
 // Seconds since a run started, updated once a second while it runs.
 function useElapsed(startedAt: number | null, active: boolean): number {
   const [now, setNow] = useState(() => Date.now())
@@ -41,6 +59,7 @@ export function ResultView({
   onRunAgain: () => void
 }) {
   const seconds = useElapsed(run.startedAt, run.phase === "running")
+  const slow = useSlow(run.phase === "running")
 
   if (run.needsConfirm) {
     return (
@@ -70,6 +89,8 @@ export function ResultView({
       return null
 
     case "running":
+      // Until the run is slow, the last result stays as it was.
+      if (!slow) return run.result && !run.error ? <Done run={run} /> : null
       return (
         <div role="status" className="flex flex-col gap-3 p-4">
           <span>{text.running(seconds, cancelKey)}</span>

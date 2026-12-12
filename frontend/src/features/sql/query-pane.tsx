@@ -15,7 +15,7 @@ import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Kbd } from "@/shared/ui/kbd"
 import { cancelTab, runTab } from "./run-controller"
-import { cancelKey, ResultView } from "./results/result-view"
+import { cancelKey, ResultView, useSlow } from "./results/result-view"
 import { useSessionStore, useTabRun } from "./session-store"
 
 const text = strings.sql
@@ -84,13 +84,13 @@ export function QueryPane({
   const { theme } = useTheme()
   const run = useTabRun(tabId)
   const running = run.phase === "running"
+  const slow = useSlow(running)
 
   // The tab runs on the connection it opened its session on; the first run
   // uses the one selected now.
   const connectionUUID =
     run.connectionKey ??
     (selectedConnection ? connectionKey(selectedConnection) : null)
-  const canRun = connectionUUID !== null && !running
 
   // The editor's keys call these, and they must see the latest text.
   const latest = useRef({ queryText, connectionUUID, running })
@@ -172,13 +172,17 @@ export function QueryPane({
       </div>
 
       <div className="flex flex-none items-center gap-2 border-y border-ps-line px-4 py-2">
-        {running ? (
+        {slow ? (
           <Button type="button" variant="outline" onClick={cancel}>
             {text.cancel}
             <Kbd>{cancelKey}</Kbd>
           </Button>
         ) : (
-          <Button type="button" disabled={!canRun} onClick={() => start()}>
+          <Button
+            type="button"
+            disabled={connectionUUID === null}
+            onClick={() => start()}
+          >
             {text.run}
             <Kbd className="border-current text-current">{runKey}</Kbd>
           </Button>
@@ -193,7 +197,7 @@ export function QueryPane({
 
       <div
         aria-hidden="true"
-        className={cn("ps-prog h-0.5 flex-none", !running && "invisible")}
+        className={cn("ps-prog h-0.5 flex-none", !slow && "invisible")}
       />
 
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
