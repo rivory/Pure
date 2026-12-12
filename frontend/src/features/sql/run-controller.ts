@@ -2,6 +2,7 @@ import { type AppError, query, toAppError } from "@/api"
 import {
   emptyRun,
   useSessionStore,
+  type PageState,
   type TabRun,
   type TxStatus,
 } from "./session-store"
@@ -54,10 +55,12 @@ export async function runTab(
   sql: string,
   confirmed = false,
 ): Promise<void> {
-  if (get(tabId).phase === "running" || sql.trim() === "") return
+  const before = get(tabId)
+  if (before.phase === "running" || sql.trim() === "") return
 
   const runId = query.newRunId()
   patch(tabId, {
+    lost: null,
     phase: "running",
     runId,
     startedAt: Date.now(),
@@ -75,15 +78,20 @@ export async function runTab(
     patch(tabId, {
       phase: cancelled ? "cancelled" : "done",
       result,
+      pages: {},
+      pageIndex: {},
       txStatus: result.txStatus as TxStatus,
       runId: null,
     })
   } catch (e) {
     const error = toAppError(e)
     if (error.code === "CONFIRM_REQUIRED") {
+      // Back to what the tab showed before: the dialog asks, nothing ran.
       patch(tabId, {
-        phase: "idle",
+        phase: before.phase,
         runId: null,
+        error: before.error,
+        sql: before.sql,
         needsConfirm: { sql, detail: error.detail ?? "" },
       })
       return
@@ -93,9 +101,96 @@ export async function runTab(
       runId: null,
       error,
       ...(lostSession(error)
-        ? { sessionId: null, connectionKey: null, txStatus: "idle" as const }
+        ? {
+            sessionId: null,
+            connectionKey: null,
+            txStatus: "idle" as const,
+            lost: {
+              hadTx: before.txStatus !== "idle",
+              connectionKey: connectionUUID,
+            },
+          }
         : {}),
     })
+  }
+}
+
+// reconnect opens a new session for a tab whose connection was lost, once. It
+// runs nothing: the next run uses the session.
+export async function reconnect(tabId: string): Promise<void> {
+  const { lost, reconnecting } = get(tabId)
+  if (!lost || reconnecting) return
+
+  patch(tabId, { reconnecting: true })
+  try {
+    await ensureSession(tabId, lost.connectionKey)
+    patch(tabId, {
+      lost: null,
+      reconnecting: false,
+      error: null,
+      phase: "idle",
+    })
+  } catch (e) {
+    patch(tabId, { reconnecting: false, error: toAppError(e) })
+  }
+}
+
+// The page sizes the user can choose; 500 is the most, the size of the first
+// rows that come with a run.
+export const PAGE_SIZES = [25, 50, 100, 250, 500]
+
+// setPageSize changes the rows per page and goes back to the first page.
+export function setPageSize(tabId: string, size: number): void {
+  patch(tabId, { pageSize: size, pageIndex: {}, pages: {} })
+}
+
+// showPage goes to a page (from 0) of a result set of the tab's last run. The
+// first 500 rows came with the run; a page beyond them is asked of the server,
+// one at a time.
+export async function showPage(
+  tabId: string,
+  set: { id: string; rowCount: number; rows: { length: number } },
+  index: number,
+): Promise<void> {
+  const run = get(tabId)
+  const size = run.pageSize
+  const start = index * size
+  const end = Math.min(start + size, set.rowCount)
+  patch(tabId, { pageIndex: { ...run.pageIndex, [set.id]: index } })
+  if (end <= set.rows.length) return
+
+  const known = run.pages[set.id]
+  if (known?.start === start && (known.loading || known.rows.length > 0)) return
+
+  const result = run.result
+  const setPage = (p: Partial<PageState>) => {
+    const now = get(tabId)
+    // The tab ran something else, or went to another page, meanwhile.
+    if (now.result !== result || now.pageIndex[set.id] !== index) return
+    patch(tabId, {
+      pages: {
+        ...now.pages,
+        [set.id]: {
+          start,
+          rows: [],
+          loading: false,
+          evicted: false,
+          error: null,
+          ...p,
+        },
+      },
+    })
+  }
+
+  setPage({ loading: true })
+  try {
+    const page = await query.getPage(set.id, start, end - start)
+    setPage({ rows: page.rows })
+  } catch (e) {
+    const error = toAppError(e)
+    setPage(
+      error.code === "NOT_FOUND" ? { evicted: true } : { error: error.message },
+    )
   }
 }
 

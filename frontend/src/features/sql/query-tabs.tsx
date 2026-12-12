@@ -51,7 +51,11 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
   }
 
   return (
-    <Tabs.Root value={activeTabId} onValueChange={setActive}>
+    <Tabs.Root
+      value={activeTabId}
+      onValueChange={setActive}
+      className="flex h-full min-h-0 flex-col"
+    >
       <div className="flex items-center border-b">
         <Tabs.List className="flex-1 flex overflow-x-auto whitespace-nowrap scrollbar-none">
           {tabs.map((tab) => (
@@ -99,7 +103,7 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
       </div>
 
       {tabs.map((tab) => (
-        <Tabs.Content key={tab.id} value={tab.id}>
+        <Tabs.Content key={tab.id} value={tab.id} className="min-h-0 flex-1">
           <TabView tab={tab} selectedConnection={selectedConnection} />
         </Tabs.Content>
       ))}

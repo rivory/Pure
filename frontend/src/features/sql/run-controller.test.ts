@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AppError, query } from "@/api"
-import { cancelTab, closeTabSession, runTab } from "./run-controller"
+import {
+  cancelTab,
+  closeTabSession,
+  setPageSize,
+  showPage,
+  reconnect,
+  runTab,
+} from "./run-controller"
 import { useSessionStore } from "./session-store"
 
 vi.mock("@/api", async (importOriginal) => ({
@@ -10,6 +17,7 @@ vi.mock("@/api", async (importOriginal) => ({
     closeSession: vi.fn(),
     run: vi.fn(),
     cancel: vi.fn(),
+    getPage: vi.fn(),
     newRunId: vi.fn(),
   },
 }))
@@ -245,5 +253,164 @@ describe("closeTabSession", () => {
 
     expect(query.closeSession).not.toHaveBeenCalled()
     expect(state()).toBeUndefined()
+  })
+})
+
+describe("lost connection", () => {
+  it("remembers whether a transaction was open, and reconnects once", async () => {
+    vi.mocked(query.run).mockResolvedValueOnce(
+      result({ txStatus: "in_transaction" }),
+    )
+    await runTab("t1", "conn-1", "begin")
+    vi.mocked(query.run).mockRejectedValueOnce(
+      new AppError("CONN_REFUSED", "gone"),
+    )
+    await runTab("t1", "conn-1", "select 1")
+
+    expect(state().lost).toEqual({ hadTx: true, connectionKey: "conn-1" })
+
+    vi.mocked(query.openSession).mockResolvedValue("session-2")
+    await reconnect("t1")
+
+    expect(state()).toMatchObject({
+      lost: null,
+      reconnecting: false,
+      sessionId: "session-2",
+    })
+    expect(query.run).toHaveBeenCalledTimes(2)
+  })
+
+  it("stays lost when the reconnect fails", async () => {
+    vi.mocked(query.run).mockRejectedValueOnce(
+      new AppError("CONN_REFUSED", "gone"),
+    )
+    await runTab("t1", "conn-1", "select 1")
+    vi.mocked(query.openSession).mockRejectedValue(
+      new AppError("CONN_REFUSED", "still down"),
+    )
+
+    await reconnect("t1")
+
+    expect(state()).toMatchObject({ reconnecting: false })
+    expect(state().lost).not.toBeNull()
+    expect(state().error?.message).toBe("still down")
+  })
+})
+
+describe("confirm", () => {
+  it("keeps what the tab showed before while the dialog asks", async () => {
+    vi.mocked(query.run).mockResolvedValueOnce(
+      result({ statements: [{ index: 0 }] }),
+    )
+    await runTab("t1", "conn-1", "select 1")
+    vi.mocked(query.run).mockRejectedValueOnce(
+      new AppError("CONFIRM_REQUIRED", "bulk", { detail: "Statement 1: x" }),
+    )
+
+    await runTab("t1", "conn-1", "delete from t")
+
+    expect(state()).toMatchObject({ phase: "done", sql: "select 1" })
+    expect(state().result).not.toBeNull()
+  })
+})
+
+describe("pages", () => {
+  const set = { id: "set-1", rowCount: 1200, rows: { length: 500 } }
+
+  async function ranWithSet() {
+    vi.mocked(query.run).mockResolvedValue(
+      result({
+        statements: [
+          { index: 0, set: { id: "set-1", rows: [[1]], rowCount: 1200 } },
+        ],
+      }),
+    )
+    await runTab("t1", "conn-1", "select")
+  }
+
+  it("does not ask the server for a page inside the first rows", async () => {
+    await ranWithSet()
+
+    await showPage("t1", set, 3) // rows 300 to 399 of 100
+
+    expect(query.getPage).not.toHaveBeenCalled()
+    expect(state().pageIndex["set-1"]).toBe(3)
+  })
+
+  it("asks for a page beyond the first rows, and only once at a time", async () => {
+    await ranWithSet()
+    let answer: (p: never) => void = () => undefined
+    vi.mocked(query.getPage).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    )
+
+    const first = showPage("t1", set, 6) // rows 600 to 699
+    void showPage("t1", set, 6)
+    answer({ rows: [[601]], offset: 600, total: 1200 } as never)
+    await first
+
+    expect(query.getPage).toHaveBeenCalledTimes(1)
+    expect(query.getPage).toHaveBeenCalledWith("set-1", 600, 100)
+    expect(state().pages["set-1"]).toMatchObject({
+      start: 600,
+      rows: [[601]],
+      loading: false,
+    })
+  })
+
+  it("asks for a shorter last page", async () => {
+    await ranWithSet()
+    vi.mocked(query.getPage).mockResolvedValue({
+      rows: [],
+      offset: 1100,
+      total: 1200,
+    } as never)
+
+    await showPage("t1", set, 11) // rows 1100 to 1199, the last page
+
+    setPageSize("t1", 250)
+    await showPage("t1", set, 4) // rows 1000 to 1199: 200 rows
+
+    expect(query.getPage).toHaveBeenLastCalledWith("set-1", 1000, 200)
+  })
+
+  it("marks the rows as gone on NOT_FOUND", async () => {
+    await ranWithSet()
+    vi.mocked(query.getPage).mockRejectedValue(
+      new AppError("NOT_FOUND", "gone"),
+    )
+
+    await showPage("t1", set, 6)
+
+    expect(state().pages["set-1"]).toMatchObject({
+      evicted: true,
+      loading: false,
+    })
+  })
+
+  it("drops an answer that arrives after another run or another page", async () => {
+    await ranWithSet()
+    let answer: (p: never) => void = () => undefined
+    vi.mocked(query.getPage).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    )
+    const pending = showPage("t1", set, 6)
+
+    await showPage("t1", set, 0) // back to the first rows
+    answer({ rows: [[601]], offset: 600, total: 1200 } as never)
+    await pending
+
+    expect(state().pages["set-1"]?.rows ?? []).toEqual([])
+  })
+
+  it("goes back to the first page when the size changes, and keeps the size for the next run", async () => {
+    await ranWithSet()
+    await showPage("t1", set, 3)
+
+    setPageSize("t1", 25)
+    expect(state()).toMatchObject({ pageSize: 25, pageIndex: {}, pages: {} })
+
+    await ranWithSet()
+    expect(state().pageSize).toBe(25)
   })
 })

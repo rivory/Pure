@@ -6,6 +6,7 @@ import { Prec } from "@codemirror/state"
 import { keymap } from "@codemirror/view"
 import type { model } from "@/api"
 import { connectionKey } from "@/features/connections/connection-key"
+import { useConnections } from "@/features/connections/queries"
 import { createSqlCompletions } from "@/features/sql/sql-completions"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import { useTheme } from "@/features/settings/theme-store"
@@ -14,7 +15,9 @@ import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Kbd } from "@/shared/ui/kbd"
-import { cancelTab, runTab } from "./run-controller"
+import { GuardDialog } from "./guard-dialog"
+import { LostBanner } from "./lost-banner"
+import { cancelTab, reconnect, runTab } from "./run-controller"
 import { cancelKey, ResultView, useSlow } from "./results/result-view"
 import { useSessionStore, useTabRun } from "./session-store"
 
@@ -83,6 +86,7 @@ export function QueryPane({
 
   const { theme } = useTheme()
   const run = useTabRun(tabId)
+  const { data: connections } = useConnections()
   const running = run.phase === "running"
   const slow = useSlow(running)
 
@@ -117,7 +121,12 @@ export function QueryPane({
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat) return
       if (!e.metaKey && !e.ctrlKey) return
-      if (document.querySelector("[role=dialog][data-state=open]")) return
+      if (
+        document.querySelector(
+          "[role=dialog][data-state=open], [role=alertdialog][data-state=open]",
+        )
+      )
+        return
       if (e.key === "Enter") {
         e.preventDefault()
         start()
@@ -171,6 +180,15 @@ export function QueryPane({
         />
       </div>
 
+      <LostBanner
+        run={run}
+        connectionName={
+          connections?.find((c) => connectionKey(c) === run.lost?.connectionKey)
+            ?.name ?? null
+        }
+        onReconnect={() => void reconnect(tabId)}
+      />
+
       <div className="flex flex-none items-center gap-2 border-y border-ps-line px-4 py-2">
         {slow ? (
           <Button type="button" variant="outline" onClick={cancel}>
@@ -202,14 +220,19 @@ export function QueryPane({
 
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         <ResultView
+          tabId={tabId}
           run={run}
-          onRunConfirmed={() => start(true, run.needsConfirm?.sql)}
-          onDismissConfirm={() =>
-            useSessionStore.getState().patch(tabId, { needsConfirm: null })
-          }
           onRunAgain={() => start(false, run.sql)}
         />
       </div>
+
+      <GuardDialog
+        detail={run.needsConfirm?.detail ?? null}
+        onCancel={() =>
+          useSessionStore.getState().patch(tabId, { needsConfirm: null })
+        }
+        onRun={() => start(true, run.needsConfirm?.sql)}
+      />
     </div>
   )
 }

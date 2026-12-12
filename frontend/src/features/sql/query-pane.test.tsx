@@ -15,6 +15,7 @@ vi.mock("@/api", async (importOriginal) => ({
     closeSession: vi.fn(),
     run: vi.fn(),
     cancel: vi.fn(),
+    getPage: vi.fn(),
     newRunId: vi.fn(),
   },
 }))
@@ -319,12 +320,14 @@ describe("QueryPane", () => {
 
     await user.click(screen.getByRole("button", { name: /^Run/ }))
 
-    const alert = await screen.findByRole("alert")
-    expect(alert).toHaveTextContent("This script changes data in bulk")
-    expect(alert).toHaveTextContent(
+    const dialog = await screen.findByRole("alertdialog")
+    expect(dialog).toHaveTextContent("This script changes data in bulk")
+    expect(dialog).toHaveTextContent(
       "Statement 1: DELETE without WHERE affects every row",
     )
-    await user.click(within(alert).getByRole("button", { name: "Run anyway" }))
+    // The focus starts on Cancel, so a reflex Enter runs nothing.
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus()
+    await user.click(within(dialog).getByRole("button", { name: "Run anyway" }))
 
     await waitFor(() =>
       expect(query.run).toHaveBeenLastCalledWith(
@@ -346,9 +349,10 @@ describe("QueryPane", () => {
     const user = renderPane("drop table t")
 
     await user.click(screen.getByRole("button", { name: /^Run/ }))
-    await user.click(await screen.findByRole("button", { name: "Cancel" }))
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
 
-    expect(screen.queryByText("This script changes data in bulk")).toBeNull()
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
     expect(query.run).toHaveBeenCalledTimes(1)
   })
 
@@ -360,10 +364,168 @@ describe("QueryPane", () => {
 
     await user.click(screen.getByRole("button", { name: /^Run/ }))
 
-    expect(await screen.findByText("Lost the connection")).toBeInTheDocument()
+    expect(await screen.findByText(/^Lost the connection/)).toBeInTheDocument()
     expect(screen.getByText(/Your editor text is kept/)).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Reconnect" }),
+    ).toBeInTheDocument()
     expect(useTabsStore.getState().tabs[0]).toMatchObject({
       queryText: "select 1",
     })
+  })
+
+  it("shows the messages of a run in their own tab, and leaves Rows selected", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({
+          set: set([[1, "Hana"]]),
+          notices: [
+            {
+              severity: "NOTICE",
+              code: "00000",
+              message: 'table "tmp" does not exist, skipping',
+            },
+          ],
+        }),
+      ]),
+    )
+    const user = renderPane("drop table if exists tmp; select 1")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    const tab = await screen.findByRole("button", { name: "Messages 1" })
+    expect(screen.getByText("Hana")).toBeInTheDocument()
+
+    await user.click(tab)
+
+    expect(
+      screen.getByText('table "tmp" does not exist, skipping'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Hana")).toBeNull()
+  })
+
+  it("pages through the rows, and numbers them across pages", async () => {
+    const first = Array.from({ length: 500 }, (_, i) => [i + 1, `row ${i + 1}`])
+    vi.mocked(query.run).mockResolvedValue(
+      ran([statement({ set: set(first, { rowCount: 700 }) })]),
+    )
+    vi.mocked(query.getPage).mockResolvedValue({
+      rows: Array.from({ length: 100 }, (_, i) => [i + 601, `row ${i + 601}`]),
+      offset: 600,
+      total: 700,
+    } as never)
+    const user = renderPane("select * from t")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    expect(await screen.findByText("1–100 of 700")).toBeInTheDocument()
+    expect(screen.getByText("row 100")).toBeInTheDocument()
+    expect(screen.queryByText("row 101")).toBeNull()
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled()
+
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    expect(screen.getByText("101–200 of 700")).toBeInTheDocument()
+    expect(screen.getByText("row 101")).toBeInTheDocument()
+    expect(query.getPage).not.toHaveBeenCalled() // still among the first 500
+
+    await user.selectOptions(screen.getByLabelText("Rows per page"), "250")
+    expect(screen.getByText("1–250 of 700")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    // The third page of 250 starts at row 500: beyond the first 500.
+    expect(await screen.findByText("501–700 of 700")).toBeInTheDocument()
+    expect(query.getPage).toHaveBeenCalledWith("set-1", 500, 200)
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled()
+  })
+
+  it("has no page controls for a short result", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([statement({ set: set([[1, "Hana"]]) })]),
+    )
+    const user = renderPane("select 1")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await screen.findByText("Hana")
+    expect(screen.queryByLabelText("Rows per page")).toBeNull()
+  })
+
+  it("says to run the query again when the rows are gone", async () => {
+    const first = Array.from({ length: 500 }, (_, i) => [i + 1, `row ${i + 1}`])
+    vi.mocked(query.run).mockResolvedValue(
+      ran([statement({ set: set(first, { rowCount: 700 }) })]),
+    )
+    vi.mocked(query.getPage).mockRejectedValue(
+      new AppError("NOT_FOUND", "gone"),
+    )
+    const user = renderPane("select * from t")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    await user.selectOptions(
+      await screen.findByLabelText("Rows per page"),
+      "500",
+    )
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+
+    expect(await screen.findByText(/Run the query again/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ["rows", /The rest were not loaded/],
+    ["memory", /all the memory/],
+  ])("says why a result was cut (%s)", async (truncatedBy, body) => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({
+          set: set([[1, "Hana"]], { truncated: true, truncatedBy }),
+        }),
+      ]),
+    )
+    const user = renderPane("select * from big")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    expect(
+      await screen.findByText("Showing the first 1 rows"),
+    ).toBeInTheDocument()
+    expect(screen.getByText(body)).toBeInTheDocument()
+  })
+
+  it("names the statements that ran before a cancelled one", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({ index: 0, command: "INSERT", rowsAffected: 1 }),
+        statement({ index: 1, command: "INSERT", rowsAffected: 1 }),
+        statement({
+          index: 2,
+          error: {
+            code: "CANCELLED",
+            sqlState: "57014",
+            message: "canceling",
+            position: -1,
+          },
+          durationMs: 3000,
+        }),
+      ]),
+    )
+    const user = renderPane("insert 1; insert 2; select pg_sleep(30)")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    expect(
+      await screen.findByText(/Statements 1 and 2 ran and were committed/),
+    ).toBeInTheDocument()
+  })
+
+  it("reconnects from the banner, and the banner goes", async () => {
+    vi.mocked(query.run).mockRejectedValueOnce(
+      new AppError("CONN_REFUSED", "terminating connection"),
+    )
+    const user = renderPane("select 1")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    await user.click(await screen.findByRole("button", { name: "Reconnect" }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull(),
+    )
+    expect(query.openSession).toHaveBeenCalledTimes(2)
   })
 })

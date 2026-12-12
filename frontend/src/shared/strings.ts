@@ -1,5 +1,12 @@
 // Every user-visible text of the app, in English, grouped by area. There is no
 // i18n library yet: components import this object instead of writing literals.
+// "Statement 1 ran", "Statements 1 and 2 ran", "Statements 1 to 3 ran".
+function statementsRan(n: number): string {
+  if (n === 1) return "Statement 1 ran"
+  if (n === 2) return "Statements 1 and 2 ran"
+  return `Statements 1 to ${n} ran`
+}
+
 // 14 ms, or 3.2 s from 1000 ms up.
 function formatMs(ms: number): string {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`
@@ -299,8 +306,11 @@ export const strings = {
       `Running for ${seconds} s. You can keep editing, or cancel with ${cancelKey}.`,
     rowCount: (n: number, ms: number) =>
       `${n.toLocaleString()} ${n === 1 ? "row" : "rows"} in ${formatMs(ms)}`,
-    rowsLoaded: (loaded: number, total: number) =>
-      `${loaded.toLocaleString()} of ${total.toLocaleString()} rows loaded`,
+    pageRange: (from: number, to: number, total: number) =>
+      `${from.toLocaleString()}–${to.toLocaleString()} of ${total.toLocaleString()}`,
+    previousPage: "Previous page",
+    nextPage: "Next page",
+    pageSizeLabel: "Rows per page",
     done: "Done",
     inserted: (n: number) => `${n} ${n === 1 ? "row" : "rows"} inserted`,
     updated: (n: number) => `${n} ${n === 1 ? "row" : "rows"} updated`,
@@ -336,25 +346,49 @@ export const strings = {
     copyError: "Copy error",
     copiedError: "Copied",
     cancelledAfter: (seconds: number) => `Cancelled after ${seconds} s`,
-    cancelledBody: (before: boolean, txOpen: boolean) =>
-      `The server stopped the query. ${
-        before
-          ? "The statements before it ran."
+    cancelledBody: (ranBefore: number, txOpen: boolean) =>
+      [
+        "The server stopped the query.",
+        ranBefore > 0
+          ? `${statementsRan(ranBefore)} ${
+              txOpen ? "inside the open transaction." : "and were committed."
+            }`
           : txOpen
             ? ""
-            : "Nothing was changed."
-      }${txOpen ? " Your transaction is still open." : ""}`.replace(
-        /\s+/g,
-        " ",
-      ),
+            : "Nothing was changed.",
+        txOpen ? "Your transaction is still open." : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
     runAgain: "Run again",
     confirmTitle: "This script changes data in bulk",
     confirmBody: "Nothing ran. Run it only if you mean it.",
     confirmRun: "Run anyway",
     confirmCancel: "Cancel",
     lostTitle: "Lost the connection",
-    lostBody:
-      "Your editor text is kept. The next run opens a new connection, and anything left open on the old one is gone.",
+    lostNoteTx:
+      "Your editor text is kept. The open transaction was rolled back by the server.",
+    lostNoteNone: "Your editor text is kept. Nothing was open on the server.",
+    reconnect: "Reconnect",
+    reconnecting: "Reconnecting…",
+    tabRows: "Rows",
+    tabMessages: (n: number) => `Messages ${n}`,
+    messagesLabel: "Result views",
+    levelColumn: "Level",
+    messageColumn: "Message",
+    noticeStatementColumn: "Statement",
+    loadingRows: (from: number, to: number) =>
+      `Loading rows ${from.toLocaleString()} to ${to.toLocaleString()}`,
+    evicted: "These rows are no longer kept. Run the query again to see them.",
+    pageError: (message: string) => `Could not load more rows: ${message}`,
+    truncatedRows: (n: number) =>
+      `Showing the first ${n.toLocaleString()} rows`,
+    truncatedRowsBody:
+      "The rest were not loaded. Add a WHERE or a LIMIT to narrow the query.",
+    truncatedMemory: (n: number) =>
+      `Showing the first ${n.toLocaleString()} rows`,
+    truncatedMemoryBody:
+      "The result used all the memory pureSQL keeps for results. Add a WHERE or a LIMIT, or select fewer columns.",
     connectionLabel: (name: string) => `on ${name}`,
     txClose: {
       title: "Close with a transaction open?",

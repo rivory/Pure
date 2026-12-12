@@ -28,6 +28,26 @@ export interface TabRun {
   // The script that needs the user's yes (an UPDATE without WHERE, for
   // example), with the lines that say why.
   needsConfirm: { sql: string; detail: string } | null
+  // Set when the connection was lost: the banner offers to reconnect.
+  lost: { hadTx: boolean; connectionKey: string } | null
+  reconnecting: boolean
+  // The rows of the page on screen when they are not among the first ones that
+  // came with the run, by result set.
+  pages: Record<string, PageState>
+  // Rows per page, kept from one run to the next.
+  pageSize: number
+  // The page on screen (from 0), by result set.
+  pageIndex: Record<string, number>
+}
+
+export interface PageState {
+  // The row the page starts at.
+  start: number
+  rows: unknown[][]
+  loading: boolean
+  // The server no longer has the set: the user runs the query again.
+  evicted: boolean
+  error: string | null
 }
 
 export const emptyRun: TabRun = {
@@ -41,6 +61,11 @@ export const emptyRun: TabRun = {
   sql: "",
   error: null,
   needsConfirm: null,
+  lost: null,
+  reconnecting: false,
+  pages: {},
+  pageSize: 100,
+  pageIndex: {},
 }
 
 interface SessionState {
