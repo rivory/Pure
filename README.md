@@ -53,16 +53,16 @@ and have access to your Go methods, there is also a dev server that runs on <htt
 
 - **Web inspector in the app window.** Under `wails dev`, right-click anywhere in the window and choose **Inspect Element** (macOS shortcut: `Cmd+Option+I`). It has the console, network, React state in the elements tree and the sources with breakpoints. A packaged build has no inspector unless you build it with `wails build -debug` (or `-devtools`).
 - **Browser with the Go methods.** Open <http://localhost:34115> in Chrome or Safari while `wails dev` runs. It is the same frontend, with hot reload, the browser's own dev tools, and the Go calls available. The window features that only exist in the desktop shell (the native title bar, file dialogs) do not work there.
-- **Call a Go method by hand.** In the console of either one, the bound methods are on `window.go.app`. They return promises, and a failure is a JSON string with a `code`:
+- **Call a Go method by hand.** In the console of either one, the bound methods are on `window.go.app`, for example `window.go.app.SchemaAPI.GetSnapshot`. They return promises, and a failure is a JSON string with a `code`. Paste one line at a time, and use `.then` rather than top-level `await`, which some consoles (Safari) do not accept over several lines:
 
   ```js
-  // `window.` keeps the variable between lines; a `const` is lost in some consoles (Safari)
-  window.connections = await window.go.app.ConnectionsAPI.ListConnections()
-  window.id = connections[0].uuid
-  await window.go.app.SchemaAPI.ListDatabaseNames(id)
-  await window.go.app.SchemaAPI.GetSnapshot(id, "", false) // true reads it again
-  await window.go.app.SchemaAPI.GetSnapshot(id, "no_such_db", false).catch((e) => e)
+  window.go.app.ConnectionsAPI.ListConnections().then(cs => { window.id = cs[0].uuid; console.log(cs.map(c => c.name)) })
+  window.go.app.SchemaAPI.ListDatabaseNames(window.id).then(console.log)
+  window.go.app.SchemaAPI.GetSnapshot(window.id, "", false).then(s => { window.snap = s; console.log(s) })
+  window.go.app.SchemaAPI.GetSnapshot(window.id, "no_such_db", false).catch(e => console.log(String(e)))
   ```
+
+  The second argument of `GetSnapshot` is the database (`""` is the connection's own) and the third reads it again when `true`.
 
   The list of methods is `frontend/wailsjs/go/app/*.d.ts`. Run `wails generate module` after you add or change a bound method, and `git checkout frontend/wailsjs/runtime` afterwards (it only changes file modes).
 - **Go logs.** `wails dev` prints the Go side in the terminal. The app also writes `pureSQL.log` next to its database: `~/Library/Application Support/pureSQL/` on macOS. Passwords never reach it.
