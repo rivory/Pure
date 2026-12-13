@@ -6,6 +6,7 @@ import { ErrorBoundary } from "@/app/error-boundary"
 import { TopBar } from "@/app/top-bar"
 import { useUiStore } from "@/app/ui-store"
 import { useActiveConnection } from "@/features/connections/queries"
+import { useRefreshAfterDdl } from "@/features/schema/refresh"
 import { SettingsDialog } from "@/features/settings/settings-dialog"
 import { PasswordPromptDialog } from "@/features/connections/password-prompt-dialog"
 import { QueryTabs } from "@/features/sql/query-tabs"
@@ -40,6 +41,7 @@ function skipToContent(e: MouseEvent<HTMLAnchorElement>) {
 // Nothing scrolls the page: the content area scrolls inside itself.
 export function Shell() {
   const selectedConnection = useActiveConnection()
+  useRefreshAfterDdl()
   const sidebarOpen = useUiStore((s) => s.sidebarOpen)
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
   const settingsOpen = useUiStore((s) => s.settingsOpen)

@@ -13,8 +13,6 @@ import { assertNever } from "@/shared/lib/assert-never"
 import { strings } from "@/shared/strings"
 import type { model } from "@/api"
 
-// The table list and table info calls (ListTables, GetTableInfo) are not used by
-// the editor yet: the completions get an empty list until the tree (stage S2).
 interface QueryTabsProps {
   selectedConnection?: model.Connection
 }

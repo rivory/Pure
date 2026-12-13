@@ -119,6 +119,9 @@ type Result struct {
 	Skipped    int               `json:"skipped"`
 	TxStatus   TxStatus          `json:"txStatus"`
 	DurationMs float64           `json:"durationMs"`
+	// SchemaChanged is true when the run committed a change of the database's
+	// structure, so what was read of it is out of date.
+	SchemaChanged bool `json:"schemaChanged"`
 }
 
 // maxNotices is how many notices of one statement are kept.
@@ -134,6 +137,8 @@ type Session struct {
 	// runMu is held for the length of a run, and by the code that closes the
 	// connection, so that nobody closes it under a statement.
 	runMu sync.Mutex
+	// pendingDDL: the open transaction changed the structure. Guarded by runMu.
+	pendingDDL bool
 
 	mu      sync.Mutex
 	cancel  context.CancelFunc // of the run in progress
@@ -288,6 +293,9 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 			return nil, err
 		}
 		res.Statements = append(res.Statements, out)
+		if s.committedDDL(st, out) {
+			res.SchemaChanged = true
+		}
 		if out.Error != nil {
 			res.Skipped = len(stmts) - i - 1
 			break
@@ -300,6 +308,26 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 	s.tx = res.TxStatus
 	s.mu.Unlock()
 	return res, nil
+}
+
+// committedDDL follows the structure changes of the session through its
+// transactions, and says whether this statement made one visible to others.
+func (s *Session) committedDDL(st Statement, out StatementResult) bool {
+	ok := out.Error == nil
+	if ok && changesSchema(st.SQL) {
+		s.pendingDDL = true
+	}
+	idle := s.cs.Conn.PgConn().TxStatus() == 'I'
+	// COMMIT AND CHAIN commits and is not idle. A COMMIT of a failed
+	// transaction answers ROLLBACK.
+	if s.pendingDDL && ok && (out.Command == "COMMIT" || idle && out.Command != "ROLLBACK") {
+		s.pendingDDL = false
+		return true
+	}
+	if idle {
+		s.pendingDDL = false
+	}
+	return false
 }
 
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }

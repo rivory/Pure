@@ -14,12 +14,22 @@ import { queryKeys } from "@/shared/lib/query-keys"
 // Errors are shown by the tree (with the code and a Retry), not as toasts.
 export function useSnapshot(database: string) {
   const activeKey = useConnectionStore((s) => s.activeKey)
+
+  return useSnapshotFor(activeKey, database)
+}
+
+// The same for any connection: a tab keeps its own, whichever is selected.
+export function useSnapshotFor(connectionKey: string | null, database: string) {
+  const activeKey = useConnectionStore((s) => s.activeKey)
   const connected = useIsConnected()
 
   return useQuery({
-    queryKey: queryKeys.snapshot(activeKey, database),
-    queryFn: () => schema.getSnapshot(activeKey ?? "", database),
-    enabled: connected && activeKey !== null,
+    queryKey: queryKeys.snapshot(connectionKey, database),
+    queryFn: () => schema.getSnapshot(connectionKey ?? "", database),
+    // A connection that is not the selected one has a session, so it was
+    // activated already.
+    enabled:
+      connectionKey !== null && (connectionKey !== activeKey || connected),
     staleTime: Infinity,
     meta: { silent: true },
   })

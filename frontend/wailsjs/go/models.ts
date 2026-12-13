@@ -236,6 +236,7 @@ export namespace query {
 	    skipped: number;
 	    txStatus: string;
 	    durationMs: number;
+	    schemaChanged: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Result(source);
@@ -247,6 +248,7 @@ export namespace query {
 	        this.skipped = source["skipped"];
 	        this.txStatus = source["txStatus"];
 	        this.durationMs = source["durationMs"];
+	        this.schemaChanged = source["schemaChanged"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
