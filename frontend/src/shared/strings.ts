@@ -114,6 +114,11 @@ export const strings = {
       view: "View",
     },
     newTab: { title: "New query tab", keywords: ["add", "editor", "open"] },
+    closeTab: { title: "Close tab", keywords: ["remove", "editor"] },
+    reopenTab: {
+      title: "Reopen closed tab",
+      keywords: ["restore", "undo", "editor"],
+    },
     switchConnection: {
       title: "Switch connection",
       keywords: ["database", "server", "change", "pick"],

@@ -39,6 +39,13 @@ interface TabsState {
   }) => string
   // The last tab stays open. Closing the active one activates the last that remains.
   closeTab: (id: string) => void
+  // Tabs closed with text in them, the last closed last. They are not kept
+  // after the application ends.
+  closed: QueryTab[]
+  reopenTab: () => void
+  // The tab the user is asked about before it is closed.
+  closingTabId: string | null
+  askClose: (id: string | null) => void
   setActive: (id: string) => void
   updateQueryTab: (id: string, state: { queryText: string }) => void
   // The tab ran on this connection.
@@ -74,6 +81,18 @@ function nextId(tabs: Tab[]): string {
   return String(Math.max(...used, ...ids, 0) + 1)
 }
 
+// How many closed tabs can be reopened.
+const MAX_CLOSED = 10
+
+// The closed tabs with these added, those worth reopening.
+const remember = (closed: QueryTab[], tabs: Tab[]) =>
+  [
+    ...closed,
+    ...tabs.filter(
+      (t): t is QueryTab => t.kind === "query" && t.queryText.trim() !== "",
+    ),
+  ].slice(-MAX_CLOSED)
+
 export const useTabsStore = create<TabsState>((set) => ({
   tabs: [newQueryTab("1")],
   activeTabId: "1",
@@ -106,16 +125,42 @@ export const useTabsStore = create<TabsState>((set) => ({
     return id
   },
 
+  closed: [],
+  closingTabId: null,
+  askClose: (closingTabId) => set({ closingTabId }),
+
   closeTab: (id) =>
-    set(({ tabs, activeTabId }) => {
-      if (tabs.length === 1) return {}
+    set((state) => {
+      const { tabs, activeTabId } = state
+      if (tabs.length === 1) return { closingTabId: null }
 
       const remaining = tabs.filter((tab) => tab.id !== id)
-      if (id !== activeTabId) return { tabs: remaining }
 
       return {
         tabs: remaining,
-        activeTabId: remaining[remaining.length - 1].id,
+        closingTabId: null,
+        closed: remember(
+          state.closed,
+          tabs.filter((tab) => tab.id === id),
+        ),
+        ...(id === activeTabId
+          ? { activeTabId: remaining[remaining.length - 1].id }
+          : {}),
+      }
+    }),
+
+  reopenTab: () =>
+    set(({ tabs, closed }) => {
+      const last = closed.at(-1)
+      if (!last) return {}
+      // A new id: the old one may be in use again.
+      const id = nextId(tabs)
+
+      return {
+        tabs: [...tabs, { ...last, id }],
+        activeTabId: id,
+        focusTabId: id,
+        closed: closed.slice(0, -1),
       }
     }),
 
@@ -133,7 +178,7 @@ export const useTabsStore = create<TabsState>((set) => ({
   restored: null,
   dismissRestored: () => set({ restored: null }),
   startFresh: () =>
-    set(({ tabs }) => {
+    set(({ tabs, closed }) => {
       // A new id, so that no editor keeps the text of the tab it replaces.
       const id = nextId(tabs)
 
@@ -142,6 +187,8 @@ export const useTabsStore = create<TabsState>((set) => ({
         activeTabId: id,
         focusTabId: id,
         restored: null,
+        // They can be reopened, one by one.
+        closed: remember(closed, tabs),
       }
     }),
 
