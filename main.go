@@ -47,6 +47,7 @@ func main() {
 			a.Connections,
 			a.Schema,
 			a.Query,
+			a.Tabs,
 			a.Window,
 			a.Settings,
 		},

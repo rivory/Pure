@@ -41,6 +41,7 @@ type App struct {
 	Connections *ConnectionsAPI
 	Schema      *SchemaAPI
 	Query       *QueryAPI
+	Tabs        *TabsAPI
 	Window      *WindowAPI
 	Settings    *SettingsAPI
 
@@ -102,6 +103,7 @@ func newApp(paths config.Paths) *App {
 	a.Connections = &ConnectionsAPI{base: a.baseContext, svc: func() connectionService { return a.current().conns }, files: wailsFiles{}}
 	a.Schema = &SchemaAPI{base: a.baseContext, svc: func() schemaService { return a.current().schema }}
 	a.Query = &QueryAPI{base: a.baseContext, svc: func() queryService { return a.current().query }, runs: a.jobs}
+	a.Tabs = &TabsAPI{base: a.baseContext, store: a.tabStore}
 	a.Window = &WindowAPI{base: a.baseContext, rt: wailsWindow{}}
 	a.Settings = &SettingsAPI{}
 
@@ -113,6 +115,21 @@ func (a *App) current() services {
 	defer a.mu.RUnlock()
 
 	return a.services
+}
+
+// tabStore is the local storage, or why there is none.
+func (a *App) tabStore() (tabStore, error) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	switch {
+	case a.store != nil:
+		return a.store, nil
+	case a.startErr != nil:
+		return nil, a.startErr
+	}
+
+	return nil, errNotStarted
 }
 
 // baseContext is the context calls derive theirs from: the application
@@ -219,6 +236,9 @@ func (a *App) Shutdown(_ context.Context) {
 
 // Timeouts of the calls that go to the server or the disk, and not further.
 const connectionsTimeout = 30 * time.Second
+
+// tabsTimeout bounds a read or write of the saved tabs, in the local database.
+const tabsTimeout = 10 * time.Second
 
 // addConnectionTestTimeout is how long AddConnection tests a new connection before it gives
 // up. The first-run screen tells the user that it stops after 10 seconds, so the

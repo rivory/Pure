@@ -1,4 +1,6 @@
 import { type AppError, query, toAppError } from "@/api"
+import { strings } from "@/shared/strings"
+import { toastSuccess } from "@/shared/toast"
 import {
   emptyRun,
   useSessionStore,
@@ -6,6 +8,7 @@ import {
   type TabRun,
   type TxStatus,
 } from "./session-store"
+import { useTabsStore } from "./tabs-store"
 
 // Runs a tab's SQL. The state is in the session store; these are plain
 // functions, not hooks, so that a keyboard shortcut and a button do the same.
@@ -24,6 +27,11 @@ async function ensureSession(
   connectionUUID: string,
   database: string,
 ): Promise<string> {
+  // The tab belongs to this connection from now on, and what was restored is in
+  // use.
+  useTabsStore.getState().setConnection(tabId, connectionUUID)
+  useTabsStore.getState().dismissRestored()
+
   const existing = get(tabId).sessionId
   if (existing) return existing
 
@@ -47,6 +55,21 @@ function lostSession(error: AppError): boolean {
   return !["VALIDATION", "BUSY", "CONFIRM_REQUIRED"].includes(error.code)
 }
 
+// What a tab forgets when its connection is lost, with what the banner needs to
+// reconnect.
+function sessionLost(
+  hadTx: boolean,
+  connectionKey: string,
+  database: string,
+): Partial<TabRun> {
+  return {
+    sessionId: null,
+    connectionKey: null,
+    txStatus: "idle",
+    lost: { hadTx, connectionKey, database },
+  }
+}
+
 // runTab runs the script on the tab's session, opening it on the first run on
 // the connection given. The tab keeps that connection, even if the user selects
 // another one later.
@@ -57,9 +80,11 @@ export async function runTab(
   confirmed = false,
   // The database of the tab; "" is the connection's own.
   database = "",
+  // The editor's text before sql, when sql is only a part of it.
+  textBefore = "",
 ): Promise<void> {
   const before = get(tabId)
-  if (before.phase === "running" || sql.trim() === "") return
+  if (before.phase === "running" || before.txAction || sql.trim() === "") return
 
   const runId = query.newRunId()
   patch(tabId, {
@@ -69,7 +94,9 @@ export async function runTab(
     startedAt: Date.now(),
     error: null,
     needsConfirm: null,
+    txError: null,
     sql,
+    sqlBefore: textBefore,
   })
 
   try {
@@ -85,6 +112,9 @@ export async function runTab(
       pageIndex: {},
       txStatus: result.txStatus as TxStatus,
       runId: null,
+      ...(result.schemaChanged
+        ? { ddlCommits: get(tabId).ddlCommits + 1 }
+        : {}),
     })
   } catch (e) {
     const error = toAppError(e)
@@ -95,7 +125,8 @@ export async function runTab(
         runId: null,
         error: before.error,
         sql: before.sql,
-        needsConfirm: { sql, detail: error.detail ?? "" },
+        sqlBefore: before.sqlBefore,
+        needsConfirm: { sql, before: textBefore, detail: error.detail ?? "" },
       })
       return
     }
@@ -104,17 +135,54 @@ export async function runTab(
       runId: null,
       error,
       ...(lostSession(error)
-        ? {
-            sessionId: null,
-            connectionKey: null,
-            txStatus: "idle" as const,
-            lost: {
-              hadTx: before.txStatus !== "idle",
-              connectionKey: connectionUUID,
-              database,
-            },
-          }
+        ? sessionLost(before.txStatus !== "idle", connectionUUID, database)
         : {}),
+    })
+  }
+}
+
+// endTx commits or rolls back the tab's open transaction. The editor's text and
+// the result on screen stay as they are.
+export async function endTx(
+  tabId: string,
+  action: "commit" | "rollback",
+  database = "",
+): Promise<void> {
+  const { sessionId, connectionKey, phase, txAction } = get(tabId)
+  if (!sessionId || !connectionKey || phase === "running" || txAction) return
+
+  const runId = query.newRunId()
+  patch(tabId, { txAction: action, txError: null, runId })
+
+  try {
+    const result = await query.run(sessionId, runId, action.toUpperCase(), true)
+    const failure = result.statements[0]?.error?.message ?? null
+    patch(tabId, {
+      txAction: null,
+      txError: failure,
+      txStatus: result.txStatus as TxStatus,
+      runId: null,
+      ...(result.schemaChanged
+        ? { ddlCommits: get(tabId).ddlCommits + 1 }
+        : {}),
+    })
+    if (!failure) {
+      toastSuccess(
+        action === "commit" ? strings.sql.committed : strings.sql.rolledBack,
+      )
+    }
+  } catch (e) {
+    const error = toAppError(e)
+    patch(tabId, {
+      txAction: null,
+      runId: null,
+      ...(lostSession(error)
+        ? {
+            phase: "failed" as const,
+            error,
+            ...sessionLost(true, connectionKey, database),
+          }
+        : { txError: error.message }),
     })
   }
 }

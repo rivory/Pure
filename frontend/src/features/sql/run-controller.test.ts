@@ -3,6 +3,7 @@ import { AppError, query } from "@/api"
 import {
   cancelTab,
   closeTabSession,
+  endTx,
   setPageSize,
   showPage,
   reconnect,
@@ -416,5 +417,94 @@ describe("pages", () => {
 
     await ranWithSet()
     expect(state().pageSize).toBe(25)
+  })
+})
+
+describe("endTx", () => {
+  const kept = { statements: [], skipped: 0, txStatus: "in_transaction" }
+
+  async function open() {
+    vi.mocked(query.run).mockResolvedValueOnce(result(kept))
+    await runTab("t1", "conn-1", "begin; select 1")
+  }
+
+  it("commits on the tab's session and keeps the result on screen", async () => {
+    await open()
+    const before = state().result
+    vi.mocked(query.run).mockResolvedValueOnce(result({ schemaChanged: true }))
+
+    await endTx("t1", "commit")
+
+    expect(query.run).toHaveBeenLastCalledWith(
+      "session-1",
+      "run-2",
+      "COMMIT",
+      true,
+    )
+    expect(state()).toMatchObject({
+      txStatus: "idle",
+      txAction: null,
+      txError: null,
+      ddlCommits: 1,
+      sql: "begin; select 1",
+      phase: "done",
+    })
+    expect(state().result).toBe(before)
+  })
+
+  it("says why a commit failed", async () => {
+    await open()
+    vi.mocked(query.run).mockResolvedValueOnce(
+      result({
+        statements: [{ error: { code: "DB", message: "violates a key" } }],
+      }),
+    )
+
+    await endTx("t1", "commit")
+
+    expect(state()).toMatchObject({
+      txStatus: "idle",
+      txError: "violates a key",
+      ddlCommits: 0,
+    })
+  })
+
+  it("runs once when pressed twice, and blocks Run meanwhile", async () => {
+    await open()
+    let answer: (value: never) => void = () => {}
+    vi.mocked(query.run).mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)),
+    )
+
+    const first = endTx("t1", "rollback")
+    await endTx("t1", "rollback")
+    await runTab("t1", "conn-1", "select 2")
+    answer(result())
+    await first
+
+    expect(query.run).toHaveBeenCalledTimes(2)
+    expect(state().txAction).toBeNull()
+  })
+
+  it("does nothing for a tab with no session", async () => {
+    await endTx("t1", "commit")
+
+    expect(query.run).not.toHaveBeenCalled()
+  })
+
+  it("shows the lost connection, with the transaction that went with it", async () => {
+    await open()
+    vi.mocked(query.run).mockRejectedValueOnce(
+      new AppError("CONN_REFUSED", "gone"),
+    )
+
+    await endTx("t1", "commit")
+
+    expect(state()).toMatchObject({
+      phase: "failed",
+      sessionId: null,
+      txStatus: "idle",
+      lost: { hadTx: true, connectionKey: "conn-1", database: "" },
+    })
   })
 })

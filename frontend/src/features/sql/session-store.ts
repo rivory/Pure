@@ -22,15 +22,25 @@ export interface TabRun {
   result: QueryResult | null
   // The script that produced result, so a position can be turned into a line.
   sql: string
+  // What the editor held before sql, when only a part of it was run, so that a
+  // line number is one of the editor.
+  sqlBefore: string
   // A rejection that is not about a statement (the connection was lost, the
   // script was refused).
   error: AppError | null
   // The script that needs the user's yes (an UPDATE without WHERE, for
   // example), with the lines that say why.
-  needsConfirm: { sql: string; detail: string } | null
+  needsConfirm: { sql: string; before: string; detail: string } | null
   // Set when the connection was lost: the banner offers to reconnect.
   lost: { hadTx: boolean; connectionKey: string; database: string } | null
   reconnecting: boolean
+  // Commit or Rollback was pressed and the server has not answered.
+  txAction: "commit" | "rollback" | null
+  // Why the last Commit or Rollback failed.
+  txError: string | null
+  // How many times the tab has committed a change of the structure, so the
+  // schema is read again (see features/schema/refresh.ts).
+  ddlCommits: number
   // The rows of the page on screen when they are not among the first ones that
   // came with the run, by result set.
   pages: Record<string, PageState>
@@ -59,10 +69,14 @@ export const emptyRun: TabRun = {
   txStatus: "idle",
   result: null,
   sql: "",
+  sqlBefore: "",
   error: null,
   needsConfirm: null,
   lost: null,
   reconnecting: false,
+  txAction: null,
+  txError: null,
+  ddlCommits: 0,
   pages: {},
   pageSize: 100,
   pageIndex: {},

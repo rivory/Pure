@@ -37,9 +37,12 @@ export function browseTable(
   table: string,
 ): void {
   const sql = browseSql(schema, table)
-  const id = useTabsStore
-    .getState()
-    .openTab({ database, queryText: sql, title: table })
+  const id = useTabsStore.getState().openTab({
+    connectionId: connectionUUID,
+    database,
+    queryText: sql,
+    title: table,
+  })
   void runTab(id, connectionUUID, sql, false, database)
 }
 

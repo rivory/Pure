@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import CodeMirror from "@uiw/react-codemirror"
+import CodeMirror, { type EditorView } from "@uiw/react-codemirror"
 import { startCompletion } from "@codemirror/autocomplete"
 import { Prec } from "@codemirror/state"
 import { keymap } from "@codemirror/view"
@@ -10,49 +10,86 @@ import { useTabsStore } from "@/features/sql/tabs-store"
 import { useTheme } from "@/features/settings/theme-store"
 import { isMac } from "@/shared/lib/platform"
 import { cn } from "@/shared/lib/utils"
+import { toastError } from "@/shared/toast"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Kbd } from "@/shared/ui/kbd"
 import { GuardDialog } from "./guard-dialog"
 import { LostBanner } from "./lost-banner"
-import { cancelTab, reconnect, runTab } from "./run-controller"
+import { cancelTab, endTx, reconnect, runTab } from "./run-controller"
 import { cancelKey, ResultView, useSlow } from "./results/result-view"
+import { currentStatement, type Part } from "./script-part"
 import { useSessionStore, useTabRun } from "./session-store"
 import { useSqlLanguage } from "./use-sql-language"
 
 const text = strings.sql
 const runKey = isMac ? text.runKeyMac : text.runKeyOther
+const runAllKey = isMac ? text.runAllKeyMac : text.runAllKeyOther
 
-// The transaction of the tab's session, read-only: Begin, Commit and Rollback
-// buttons come with the transactions stage (S5). Until then a transaction is
-// ended by running COMMIT or ROLLBACK.
-function TxStatus({
+// The transaction of the tab's session, with Commit and Rollback while one is
+// open. A Begin button comes with the transactions stage (S5); until then one is
+// started by running BEGIN.
+function TxBar({
   status,
+  action,
+  error,
+  busy,
+  onEnd,
 }: {
   status: "idle" | "in_transaction" | "failed"
+  action: "commit" | "rollback" | null
+  error: string | null
+  busy: boolean
+  onEnd: (action: "commit" | "rollback") => void
 }) {
-  if (status === "in_transaction") {
+  // A failed COMMIT leaves no transaction, and its reason must still be read.
+  const reason = error && (
+    <span role="alert" className="text-xs text-ps-err">
+      {error}
+    </span>
+  )
+  if (status === "idle") {
     return (
-      <span
-        role="status"
-        className="inline-flex h-6 items-center rounded-full border border-ps-warn px-2 text-xs text-ps-warn"
-      >
-        {text.txOpen}
-      </span>
+      <>
+        {reason}
+        <span className="text-xs text-ps-muted">{text.autoCommit}</span>
+      </>
     )
   }
-  if (status === "failed") {
-    return (
+  const failed = status === "failed"
+  return (
+    <>
+      {reason}
       <span
-        role="alert"
-        title={text.txHint}
-        className="inline-flex h-6 items-center rounded-full border border-ps-err px-2 text-xs text-ps-err"
+        role={failed ? "alert" : "status"}
+        title={failed ? text.txHint : undefined}
+        className={cn(
+          "inline-flex h-6 items-center rounded-full border px-2 text-xs",
+          failed ? "border-ps-err text-ps-err" : "border-ps-warn text-ps-warn",
+        )}
       >
-        {text.txFailed}
+        {failed ? text.txFailed : text.txOpen}
       </span>
-    )
-  }
-  return <span className="text-xs text-ps-muted">{text.autoCommit}</span>
+      {/* A failed transaction can only be rolled back. */}
+      <Button
+        type="button"
+        size="sm"
+        disabled={failed || busy}
+        onClick={() => onEnd("commit")}
+      >
+        {action === "commit" ? text.committing : text.commit}
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={busy}
+        onClick={() => onEnd("rollback")}
+      >
+        {action === "rollback" ? text.rollingBack : text.rollback}
+      </Button>
+    </>
+  )
 }
 
 // A query tab: the editor, Run and Cancel, and the result of the last run. The
@@ -75,6 +112,14 @@ export function QueryPane({
     const tab = s.tabs.find((t) => t.id === tabId)
     return tab?.kind === "query" ? tab.database : ""
   })
+  const savedConnection = useTabsStore((s) => {
+    const tab = s.tabs.find((t) => t.id === tabId)
+    return tab?.kind === "query" ? tab.connectionId : undefined
+  })
+  const connectionGone = useTabsStore((s) => {
+    const tab = s.tabs.find((t) => t.id === tabId)
+    return tab?.kind === "query" && !!tab.connectionGone
+  })
   // A tab that was just opened gets the focus; switching tabs does not.
   const [autoFocus] = useState(
     () => useTabsStore.getState().focusTabId === tabId,
@@ -94,29 +139,63 @@ export function QueryPane({
   const running = run.phase === "running"
   const slow = useSlow(running)
 
-  // The tab runs on the connection it opened its session on; the first run
+  // The tab runs on the connection it opened its session on, or else on the one
+  // it belongs to (restored SQL must not run against another server); a new tab
   // uses the one selected now.
+  const own = connections?.some((c) => connectionKey(c) === savedConnection)
+    ? savedConnection
+    : undefined
   const connectionUUID =
     run.connectionKey ??
+    own ??
     (selectedConnection ? connectionKey(selectedConnection) : null)
+  // The database of a connection that is gone means nothing on another one.
+  const runDatabase =
+    savedConnection && !own && !run.connectionKey ? "" : database
 
-  const language = useSqlLanguage(connectionUUID, database)
+  const language = useSqlLanguage(connectionUUID, runDatabase)
 
-  // The editor's keys call these, and they must see the latest text.
-  const latest = useRef({ queryText, connectionUUID, running })
-  latest.current = { queryText, connectionUUID, running }
+  // The editor's keys call these, and they must see the latest values.
+  const latest = useRef({ queryText, connectionUUID, running, runDatabase })
+  latest.current = { queryText, connectionUUID, running, runDatabase }
+  const editor = useRef<EditorView | null>(null)
 
+  // Runs the selection when there is one. Without, "current" is the statement at
+  // the cursor and "all" the whole text. A Part is a run repeated.
   const start = useCallback(
-    (confirmed = false, sqlOverride?: string) => {
-      const {
-        queryText: current,
-        connectionUUID: uuid,
-        running: busy,
-      } = latest.current
-      if (!uuid || busy) return
-      void runTab(tabId, uuid, sqlOverride ?? current, confirmed, database)
+    async (what: "current" | "all" | Part, confirmed = false) => {
+      const { queryText: text, connectionUUID: uuid } = latest.current
+      if (!uuid || latest.current.running) return
+
+      let part: Part | null = { sql: text, before: "" }
+      const selection = editor.current?.state.selection.main
+      if (typeof what !== "string") {
+        part = what
+      } else if (selection && !selection.empty) {
+        part = {
+          sql: text.slice(selection.from, selection.to),
+          before: text.slice(0, selection.from),
+        }
+      } else if (what === "current") {
+        try {
+          part = await currentStatement(text, selection?.head ?? 0)
+        } catch (e) {
+          toastError(e)
+          return
+        }
+      }
+      if (!part) return
+
+      void runTab(
+        tabId,
+        uuid,
+        part.sql,
+        confirmed,
+        latest.current.runDatabase,
+        part.before,
+      )
     },
-    [tabId, database],
+    [tabId],
   )
   const cancel = useCallback(() => void cancelTab(tabId), [tabId])
 
@@ -135,7 +214,7 @@ export function QueryPane({
         return
       if (e.key === "Enter") {
         e.preventDefault()
-        start()
+        void start(e.shiftKey ? "all" : "current")
       } else if (e.key === ".") {
         e.preventDefault()
         cancel()
@@ -151,7 +230,14 @@ export function QueryPane({
         {
           key: "Mod-Enter",
           run: () => {
-            start()
+            void start("current")
+            return true
+          },
+        },
+        {
+          key: "Shift-Mod-Enter",
+          run: () => {
+            void start("all")
             return true
           },
         },
@@ -176,6 +262,9 @@ export function QueryPane({
           height="200px"
           placeholder={text.editorPlaceholder}
           extensions={[language, editorKeys.current]}
+          onCreateEditor={(view) => {
+            editor.current = view
+          }}
           onChange={setQueryText}
           theme={theme === "dark" ? "dark" : "light"}
           basicSetup={{ autocompletion: true, lintKeymap: true }}
@@ -201,7 +290,8 @@ export function QueryPane({
           <Button
             type="button"
             disabled={connectionUUID === null}
-            onClick={() => start()}
+            title={text.runAllHint(runAllKey)}
+            onClick={() => void start("current")}
           >
             {text.run}
             <Kbd className="border-current text-current">{runKey}</Kbd>
@@ -210,8 +300,17 @@ export function QueryPane({
         {!connectionUUID && (
           <span className="text-xs text-ps-muted">{text.noConnection}</span>
         )}
-        <div className="ml-auto">
-          <TxStatus status={run.txStatus} />
+        {connectionGone && !run.connectionKey && connectionUUID && (
+          <span className="text-xs text-ps-warn">{text.connectionGone}</span>
+        )}
+        <div className="ml-auto flex min-w-0 items-center gap-2">
+          <TxBar
+            status={run.txStatus}
+            action={run.txAction}
+            error={run.txError}
+            busy={running || run.txAction !== null}
+            onEnd={(action) => void endTx(tabId, action, runDatabase)}
+          />
         </div>
       </div>
 
@@ -224,7 +323,7 @@ export function QueryPane({
         <ResultView
           tabId={tabId}
           run={run}
-          onRunAgain={() => start(false, run.sql)}
+          onRunAgain={() => void start({ sql: run.sql, before: run.sqlBefore })}
         />
       </div>
 
@@ -233,7 +332,9 @@ export function QueryPane({
         onCancel={() =>
           useSessionStore.getState().patch(tabId, { needsConfirm: null })
         }
-        onRun={() => start(true, run.needsConfirm?.sql)}
+        onRun={() => {
+          if (run.needsConfirm) void start(run.needsConfirm, true)
+        }}
       />
     </div>
   )

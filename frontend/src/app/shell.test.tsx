@@ -22,6 +22,8 @@ vi.mock("@/api", async (importOriginal) => ({
     setActive: vi.fn(),
   },
   schema: { getSnapshot: vi.fn(), listDatabaseNames: vi.fn() },
+  // Plain functions: resetting the mocks leaves them answering.
+  tabs: { loadTabs: async () => [], saveTabs: async () => {} },
   appWindow: { titleBarDoubleClick: vi.fn() },
 }))
 

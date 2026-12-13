@@ -302,6 +302,10 @@ export const strings = {
     cancel: "Cancel",
     runKeyMac: "⌘↵",
     runKeyOther: "Ctrl ↵",
+    runAllKeyMac: "⇧⌘↵",
+    runAllKeyOther: "Ctrl Shift ↵",
+    runAllHint: (key: string) =>
+      `Runs the selection or the statement at the cursor. ${key} runs everything.`,
     cancelKeyMac: "⌘.",
     cancelKeyOther: "Ctrl .",
     editorLabel: "SQL",
@@ -310,7 +314,26 @@ export const strings = {
     autoCommit: "Auto-commit",
     txOpen: "Transaction open",
     txFailed: "Failed. Roll back to continue.",
-    txHint: "Type ROLLBACK and run it to continue.",
+    txHint: "Press Rollback to continue.",
+    tabsNotSaved: "Your tabs could not be saved",
+    tabsNotRestored: "Your tabs could not be restored, and are not being saved",
+    restoredTitle: (n: number) =>
+      n === 1
+        ? "Restored your tab from your last session"
+        : `Restored ${n} tabs from your last session`,
+    restoredBody:
+      "Your text is back. Results are not kept, so nothing has run yet.",
+    restoredTx: "An open transaction was rolled back.",
+    startFresh: "Start fresh",
+    keepTabs: "Keep them",
+    connectionGone:
+      "This tab's connection was deleted. It will run on the selected one.",
+    commit: "Commit",
+    rollback: "Rollback",
+    committing: "Committing…",
+    rollingBack: "Rolling back…",
+    committed: "Committed.",
+    rolledBack: "Rolled back.",
     running: (seconds: number, cancelKey: string) =>
       `Running for ${seconds} s. You can keep editing, or cancel with ${cancelKey}.`,
     rowCount: (n: number, ms: number) =>

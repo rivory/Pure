@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { AppError, query } from "@/api"
+import { AppError, connections, query } from "@/api"
+import { connectionKey } from "@/features/connections/connection-key"
 import { makeConnection } from "@/test/fixtures"
 import { renderWithProviders } from "@/test/render"
 import { QueryPane } from "./query-pane"
@@ -10,6 +11,7 @@ import { useTabsStore } from "./tabs-store"
 
 vi.mock("@/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api")>()),
+  connections: { list: vi.fn() },
   query: {
     openSession: vi.fn(),
     closeSession: vi.fn(),
@@ -17,6 +19,7 @@ vi.mock("@/api", async (importOriginal) => ({
     cancel: vi.fn(),
     getPage: vi.fn(),
     newRunId: vi.fn(),
+    statements: vi.fn(),
   },
 }))
 
@@ -85,6 +88,10 @@ beforeEach(() => {
   vi.mocked(query.newRunId).mockImplementation(() => `run-${++n}`)
   vi.mocked(query.openSession).mockResolvedValue("session-1")
   vi.mocked(query.cancel).mockResolvedValue()
+  // The tests of what is shown run their script whole.
+  vi.mocked(query.statements).mockImplementation(async (script) => [
+    { sql: script, start: 0, end: new TextEncoder().encode(script).length },
+  ])
 })
 
 describe("QueryPane", () => {
@@ -541,5 +548,127 @@ describe("QueryPane", () => {
       expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull(),
     )
     expect(query.openSession).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe("Commit and Rollback", () => {
+  const button = (name: string) => screen.queryByRole("button", { name })
+
+  async function runScript(txStatus: string) {
+    vi.mocked(query.run).mockResolvedValueOnce(ran([], { txStatus }))
+    const user = renderPane("begin")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    return user
+  }
+
+  it("are not there in auto-commit", async () => {
+    await runScript("idle")
+
+    expect(await screen.findByText("Auto-commit")).toBeInTheDocument()
+    expect(button("Commit")).toBeNull()
+    expect(button("Rollback")).toBeNull()
+  })
+
+  it("end an open transaction without touching the editor", async () => {
+    const user = await runScript("in_transaction")
+
+    await user.click(await screen.findByRole("button", { name: "Commit" }))
+
+    expect(query.run).toHaveBeenLastCalledWith(
+      "session-1",
+      expect.any(String),
+      "COMMIT",
+      true,
+    )
+    expect(await screen.findByText("Auto-commit")).toBeInTheDocument()
+    expect(useTabsStore.getState().tabs[0]).toMatchObject({
+      queryText: "begin",
+    })
+  })
+
+  it("leave only Rollback to a failed transaction", async () => {
+    await runScript("failed")
+
+    expect(await screen.findByRole("button", { name: "Commit" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Rollback" })).toBeEnabled()
+  })
+})
+
+describe("a tab that belongs to a connection", () => {
+  const other = makeConnection({ uuid: "conn-2" as never, name: "other" })
+
+  function renderRestored(connectionId: string, connectionGone = false) {
+    useTabsStore.setState({
+      tabs: [
+        {
+          kind: "query",
+          id: "t1",
+          title: "Query 1",
+          queryText: "select 1",
+          database: "shop",
+          connectionId,
+          connectionGone,
+        },
+      ],
+      activeTabId: "t1",
+    })
+    vi.mocked(query.run).mockResolvedValue(ran([]))
+    renderWithProviders(<QueryPane tabId="t1" selectedConnection={other} />)
+    return userEvent.setup()
+  }
+
+  it("runs there, not on the selected one", async () => {
+    vi.mocked(connections.list).mockResolvedValue([connection, other])
+    const user = renderRestored(connectionKey(connection))
+    await waitFor(() => expect(connections.list).toHaveBeenCalled())
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await waitFor(() =>
+      expect(query.openSession).toHaveBeenCalledWith(
+        connectionKey(connection),
+        "shop",
+      ),
+    )
+  })
+
+  it("says when its connection was deleted, and uses the selected one", async () => {
+    vi.mocked(connections.list).mockResolvedValue([other])
+    renderRestored("", true)
+
+    expect(
+      await screen.findByText(/connection was deleted/),
+    ).toBeInTheDocument()
+  })
+})
+
+describe("what runs", () => {
+  const script = "select 1;\nselect 2;"
+
+  function renderScript() {
+    vi.mocked(query.run).mockResolvedValue(ran([]))
+    vi.mocked(query.statements).mockResolvedValue([
+      { sql: "select 1", start: 0, end: 8 },
+      { sql: "select 2", start: 10, end: 18 },
+    ] as never)
+    return renderPane(script)
+  }
+  const sent = () => vi.mocked(query.run).mock.calls[0]?.[2]
+
+  it("is the statement at the cursor", async () => {
+    const user = renderScript()
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await waitFor(() => expect(sent()).toBe("select 1"))
+  })
+
+  it("is everything with Shift", async () => {
+    const user = renderScript()
+    screen.getByRole("button", { name: /^Run/ }).focus()
+
+    await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}")
+
+    await waitFor(() => expect(sent()).toBe(script))
   })
 })

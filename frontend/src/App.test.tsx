@@ -19,6 +19,8 @@ vi.mock("@/api", async (importOriginal) => ({
     setActive: vi.fn(),
   },
   schema: { getSnapshot: vi.fn(), listDatabaseNames: vi.fn() },
+  // Plain functions: resetting the mocks leaves them answering.
+  tabs: { loadTabs: async () => [], saveTabs: async () => {} },
   appWindow: { titleBarDoubleClick: vi.fn() },
 }))
 
@@ -38,6 +40,8 @@ beforeEach(() => {
 describe("App", () => {
   it("renders the shell with no connection", async () => {
     renderWithProviders(<App />)
+    // The window shows once the saved tabs are loaded.
+    await screen.findByRole("tab", { name: "Query 1" })
 
     expect(
       screen.getByRole("button", {
@@ -72,6 +76,8 @@ describe("App", () => {
   describe("with the focus in the SQL editor", () => {
     async function focusEditor() {
       renderWithProviders(<App />)
+      // The window shows once the saved tabs are loaded.
+      await screen.findByRole("tab", { name: "Query 1" })
       await waitFor(() => expect(connections.list).toHaveBeenCalled())
       const editor = document.querySelector<HTMLElement>(".cm-content")!
       expect(editor).not.toBeNull()

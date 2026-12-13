@@ -203,7 +203,9 @@ function Done({ tabId, run }: { tabId: string; run: TabRun }) {
   if (statements.length === 1) {
     const [only] = statements
     if (only.error && notices.length === 0) {
-      return <ErrorCard error={only.error} sql={run.sql} />
+      return (
+        <ErrorCard error={only.error} sql={run.sql} before={run.sqlBefore} />
+      )
     }
     const set = only.set
     const hint = set
@@ -220,7 +222,7 @@ function Done({ tabId, run }: { tabId: string; run: TabRun }) {
         {showMessages ? (
           <NoticesTable notices={notices} />
         ) : only.error ? (
-          <ErrorCard error={only.error} sql={run.sql} />
+          <ErrorCard error={only.error} sql={run.sql} before={run.sqlBefore} />
         ) : set ? (
           <SetView tabId={tabId} run={run} set={set} />
         ) : null}
@@ -268,7 +270,11 @@ function Done({ tabId, run }: { tabId: string; run: TabRun }) {
                   )}
                 </span>
               </div>
-              <ErrorCard error={failed.error} sql={run.sql} />
+              <ErrorCard
+                error={failed.error}
+                sql={run.sql}
+                before={run.sqlBefore}
+              />
             </>
           )}
           {!failed && lastSet && (
