@@ -1,5 +1,5 @@
 import { useUiStore } from "@/app/ui-store"
-import { NavDatabase } from "@/features/schema/database-nav"
+import { SchemaPanel } from "@/features/schema/schema-panel"
 import { ConnectionSwitcher } from "@/features/connections/connection-switcher"
 import { ConnectionListDialog } from "@/features/connections/connection-list-dialog"
 import {
@@ -39,7 +39,7 @@ export function AppSidebar() {
           <ConnectionSwitcher />
         </SidebarHeader>
         <SidebarContent>
-          <NavDatabase />
+          <SchemaPanel />
         </SidebarContent>
         <SidebarFooter>
           <SidebarMenu>

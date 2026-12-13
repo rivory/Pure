@@ -8,6 +8,10 @@ export const queryKeys = {
   keychain: ["keychain"] as const,
   // Everything loaded for one connection (a prefix, used to invalidate).
   schema: (connectionKey: string | null) => ["schema", connectionKey] as const,
-  databases: (connectionKey: string | null) =>
+  // The database names of a connection's server.
+  databaseNames: (connectionKey: string | null) =>
     ["schema", connectionKey, "databases"] as const,
+  // The structure of one database; "" is the connection's own database.
+  snapshot: (connectionKey: string | null, database: string) =>
+    ["schema", connectionKey, "snapshot", database] as const,
 }

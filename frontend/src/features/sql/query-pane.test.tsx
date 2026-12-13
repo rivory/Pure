@@ -61,7 +61,15 @@ function ran(statements: unknown[], over: Record<string, unknown> = {}) {
 
 function renderPane(text: string, selected = connection) {
   useTabsStore.setState({
-    tabs: [{ kind: "query", id: "t1", title: "Query 1", queryText: text }],
+    tabs: [
+      {
+        kind: "query",
+        id: "t1",
+        title: "Query 1",
+        queryText: text,
+        database: "",
+      },
+    ],
     activeTabId: "t1",
   })
   const user = userEvent.setup()
@@ -111,7 +119,13 @@ describe("QueryPane", () => {
   it("cannot run without a connection", () => {
     useTabsStore.setState({
       tabs: [
-        { kind: "query", id: "t1", title: "Query 1", queryText: "select 1" },
+        {
+          kind: "query",
+          id: "t1",
+          title: "Query 1",
+          queryText: "select 1",
+          database: "",
+        },
       ],
       activeTabId: "t1",
     })

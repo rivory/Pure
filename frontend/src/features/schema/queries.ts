@@ -1,60 +1,54 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { schema, toAppError, type model } from "@/api"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { schema, type Snapshot } from "@/api"
 import {
   useConnectionStore,
   useIsConnected,
 } from "@/features/connections/store"
 import { queryKeys } from "@/shared/lib/query-keys"
-import { strings } from "@/shared/strings"
-import { toastFailure, toastInfo, toastSuccess } from "@/shared/toast"
 
-// Loads the databases of the active connection behind one toast: the loading
-// toast is replaced by the result instead of stacking under it.
-async function loadDatabases(): Promise<Array<model.Database>> {
-  const loadingId = toastInfo(
-    strings.schema.loadingTitle,
-    strings.schema.loadingDescription,
-  )
-
-  try {
-    const result = await schema.listDatabases()
-
-    toastSuccess(
-      strings.schema.loadedTitle,
-      result
-        ? strings.schema.loadedDescription(result.length)
-        : strings.schema.noneFound,
-      loadingId,
-    )
-    return result ?? []
-  } catch (e) {
-    toastFailure(
-      strings.schema.loadErrorTitle,
-      toAppError(e).message,
-      loadingId,
-    )
-    throw e
-  }
-}
-
-// The databases of the active connection. It waits until the backend has
-// activated that connection (after a restart, the saved connections are loaded
-// and activated first), and reloads when the connection changes. The list of
-// the previous connection stays on screen until the new one arrives.
-export function useDatabases() {
+// The structure of one database of the selected connection ("" is the
+// connection's own). The backend keeps the snapshot until it is refreshed, so
+// it is read once per database and not again by the interface. It waits until
+// the backend has activated the connection, which happens after a restart.
+//
+// Errors are shown by the tree (with the code and a Retry), not as toasts.
+export function useSnapshot(database: string) {
   const activeKey = useConnectionStore((s) => s.activeKey)
   const connected = useIsConnected()
 
   return useQuery({
-    queryKey: queryKeys.databases(activeKey),
-    queryFn: loadDatabases,
-    enabled: connected,
-    // The first-run flow reads the list before the app opens: it is not read
-    // again, with its loading toast, the moment the shell mounts. An edit still
-    // invalidates it.
-    staleTime: 60_000,
-    placeholderData: keepPreviousData,
-    // loadDatabases shows its own toasts, so the global handler stays quiet.
+    queryKey: queryKeys.snapshot(activeKey, database),
+    queryFn: () => schema.getSnapshot(activeKey ?? "", database),
+    enabled: connected && activeKey !== null,
+    staleTime: Infinity,
     meta: { silent: true },
+  })
+}
+
+// The names of the databases of the selected connection's server.
+export function useDatabaseNames() {
+  const activeKey = useConnectionStore((s) => s.activeKey)
+  const connected = useIsConnected()
+
+  return useQuery({
+    queryKey: queryKeys.databaseNames(activeKey),
+    queryFn: () => schema.listDatabaseNames(activeKey ?? ""),
+    enabled: connected && activeKey !== null,
+    staleTime: 60_000,
+    meta: { silent: true },
+  })
+}
+
+// Reads a database again, bypassing the backend's copy, and puts the answer in
+// the cache.
+export function useRefreshSnapshot(database: string) {
+  const client = useQueryClient()
+  const activeKey = useConnectionStore((s) => s.activeKey)
+
+  return useMutation({
+    mutationFn: () => schema.getSnapshot(activeKey ?? "", database, true),
+    onSuccess: (snapshot: Snapshot) => {
+      client.setQueryData(queryKeys.snapshot(activeKey, database), snapshot)
+    },
   })
 }

@@ -1,0 +1,264 @@
+import { useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { MoreHorizontal } from "lucide-react"
+import { toAppError } from "@/api"
+import { useConnectionStore } from "@/features/connections/store"
+import { runTab } from "@/features/sql/run-controller"
+import { useTabsStore } from "@/features/sql/tabs-store"
+import { cn } from "@/shared/lib/utils"
+import { strings } from "@/shared/strings"
+import { Button } from "@/shared/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/shared/ui/dropdown-menu"
+import { Input } from "@/shared/ui/input"
+import { Skeleton } from "@/shared/ui/skeleton"
+import { treeScope, useExpandStore } from "./expand-store"
+import { useRefreshSnapshot, useSnapshot } from "./queries"
+import {
+  browseSql,
+  flattenTree,
+  hasNoRelations,
+  type TreeRow,
+} from "./tree-rows"
+
+const text = strings.schema
+
+// Opens a tab on the database with the first rows of a table, and runs it.
+export function browseTable(
+  connectionUUID: string,
+  database: string,
+  schema: string,
+  table: string,
+): void {
+  const sql = browseSql(schema, table)
+  const id = useTabsStore
+    .getState()
+    .openTab({ database, queryText: sql, title: table })
+  void runTab(id, connectionUUID, sql, false, database)
+}
+
+// The tables and columns of one database, with a filter and a menu for Refresh
+// and the system schemas. `database` is "" for the connection's own.
+export function SchemaTree({ database }: { database: string }) {
+  const activeKey = useConnectionStore((s) => s.activeKey)
+  const scope = treeScope(activeKey, database)
+  const { data: snapshot, error, isPending, refetch } = useSnapshot(database)
+  const refresh = useRefreshSnapshot(database)
+
+  const openIds = useExpandStore((s) => s.open[scope])
+  const filter = useExpandStore((s) => s.filter)
+  const showSystem = useExpandStore((s) => s.showSystem)
+  const { toggle, setOpen, setFilter, setShowSystem } =
+    useExpandStore.getState()
+
+  const rows = useMemo(
+    () =>
+      snapshot
+        ? flattenTree(snapshot, {
+            open: new Set(openIds ?? []),
+            filter,
+            showSystem,
+          })
+        : [],
+    [snapshot, openIds, filter, showSystem],
+  )
+
+  const [focusId, setFocusId] = useState<string | null>(null)
+  const treeRef = useRef<HTMLDivElement>(null)
+  const current = rows.find((r) => r.id === focusId) ?? rows[0]
+
+  const focusRow = (id: string) => {
+    setFocusId(id)
+    treeRef.current
+      ?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`)
+      ?.focus()
+  }
+
+  const browse = (row: TreeRow) => {
+    if (row.kind === "relation" && activeKey) {
+      browseTable(activeKey, database, row.schema, row.label)
+    }
+  }
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!current) return
+    const i = rows.findIndex((r) => r.id === current.id)
+    const go = (index: number) => {
+      const row = rows[Math.min(Math.max(index, 0), rows.length - 1)]
+      if (row) focusRow(row.id)
+    }
+
+    switch (e.key) {
+      case "ArrowDown":
+        go(i + 1)
+        break
+      case "ArrowUp":
+        go(i - 1)
+        break
+      case "Home":
+        go(0)
+        break
+      case "End":
+        go(rows.length - 1)
+        break
+      case "ArrowRight":
+        if (current.hasChildren && !current.open)
+          setOpen(scope, current.id, true)
+        else go(i + 1)
+        break
+      case "ArrowLeft":
+        if (current.hasChildren && current.open) {
+          setOpen(scope, current.id, false)
+        } else {
+          // The row above that is one level up.
+          for (let j = i - 1; j >= 0; j--) {
+            if (rows[j].depth < current.depth) {
+              go(j)
+              break
+            }
+          }
+        }
+        break
+      case "Enter":
+      case " ":
+        if (e.altKey) browse(current)
+        else if (current.hasChildren) toggle(scope, current.id)
+        break
+      default:
+        return
+    }
+    e.preventDefault()
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="flex items-center gap-1">
+        <Input
+          aria-label={text.filterLabel}
+          placeholder={text.filterLabel}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          className="h-8"
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={text.menuLabel}
+              className="size-8 flex-none"
+            >
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              disabled={refresh.isPending}
+              onSelect={() => refresh.mutate()}
+            >
+              {text.refresh}
+            </DropdownMenuItem>
+            <DropdownMenuCheckboxItem
+              checked={showSystem}
+              onCheckedChange={setShowSystem}
+            >
+              {text.showSystem}
+            </DropdownMenuCheckboxItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-auto">
+        {isPending ? (
+          <div className="flex flex-col gap-2 p-2" role="status">
+            {[90, 70, 80, 60].map((w) => (
+              <Skeleton key={w} className="h-4" style={{ width: `${w}%` }} />
+            ))}
+          </div>
+        ) : error ? (
+          <div role="alert" className="flex flex-col gap-2 p-2 text-sm">
+            <span className="text-ps-err">{text.loadFailed}</span>
+            <span className="text-ps-text2">{toAppError(error).message}</span>
+            <span className="font-mono text-xs text-ps-muted">
+              {toAppError(error).code}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="self-start"
+              onClick={() => void refetch()}
+            >
+              {text.retry}
+            </Button>
+          </div>
+        ) : rows.length === 0 ||
+          (snapshot &&
+            !filter.trim() &&
+            hasNoRelations(snapshot, showSystem)) ? (
+          <p className="p-2 text-xs text-ps-muted">
+            {filter.trim()
+              ? text.noMatch(filter.trim())
+              : text.empty(database || snapshot?.database || "")}
+          </p>
+        ) : (
+          <div
+            ref={treeRef}
+            role="tree"
+            aria-label={text.treeLabel}
+            onKeyDown={onKeyDown}
+          >
+            {rows.map((row) =>
+              row.kind === "more" ? (
+                <p key={row.id} className="p-2 text-xs text-ps-muted">
+                  {text.moreRows(row.hidden ?? 0)}
+                </p>
+              ) : (
+                <div
+                  key={row.id}
+                  role="treeitem"
+                  data-row-id={row.id}
+                  aria-level={row.depth + 1}
+                  aria-expanded={row.hasChildren ? row.open : undefined}
+                  aria-label={row.kind === "column" ? undefined : row.label}
+                  title={
+                    row.kind === "relation" && !row.canSelect
+                      ? text.cannotRead
+                      : undefined
+                  }
+                  tabIndex={row.id === current?.id ? 0 : -1}
+                  onFocus={() => setFocusId(row.id)}
+                  onClick={() => row.hasChildren && toggle(scope, row.id)}
+                  onDoubleClick={() => browse(row)}
+                  style={{ paddingLeft: 8 + row.depth * 12 }}
+                  className={cn(
+                    "flex h-7 cursor-default items-center gap-2 rounded-md pr-2 text-sm outline-none hover:bg-ps-raise focus-visible:ring-2 focus-visible:ring-ps-link",
+                    row.kind === "column" && "text-xs text-ps-text2",
+                    !row.canSelect && "opacity-50",
+                  )}
+                >
+                  <span className="w-3 flex-none text-ps-muted" aria-hidden>
+                    {row.hasChildren ? (row.open ? "⌄" : "›") : ""}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                  {row.detail && (
+                    <span className="flex-none font-mono text-xs text-ps-muted">
+                      {row.detail}
+                    </span>
+                  )}
+                </div>
+              ),
+            )}
+          </div>
+        )}
+      </div>
+
+      <p className="flex-none px-2 text-xs text-ps-muted">{text.hint}</p>
+    </div>
+  )
+}

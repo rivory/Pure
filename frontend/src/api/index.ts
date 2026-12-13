@@ -11,11 +11,12 @@ export { call } from "./call"
 export { model } from "./types"
 export type {
   Connection,
-  Database,
   QueryRequest,
   QueryResult,
   ResultPage,
   ResultSet,
   StatementResult,
-  TableInfo,
+  Snapshot,
+  SchemaNode,
+  Relation,
 } from "./types"

@@ -32,10 +32,6 @@ type connectionService interface {
 
 // schemaService is what SchemaAPI needs of internal/schema.
 type schemaService interface {
-	Databases(ctx context.Context) ([]model.Database, error)
-	TablesFor(ctx context.Context, db string) ([]string, error)
-	Tables(ctx context.Context, connUUID string) ([]string, error)
-	TableInfo(ctx context.Context, connUUID string) ([]schema.TableInfo, error)
 	DatabaseNames(ctx context.Context, connUUID string) ([]string, error)
 	Snapshot(ctx context.Context, connUUID, database string, refresh bool) (*schema.Snapshot, error)
 }
@@ -216,7 +212,7 @@ func (a *ConnectionsAPI) KeychainAvailable() bool {
 	return a.svc().KeychainAvailable()
 }
 
-// SchemaAPI reads databases, tables and columns.
+// SchemaAPI reads the databases of a server and the structure of one database.
 type SchemaAPI struct {
 	base func() context.Context
 	svc  func() schemaService
@@ -243,49 +239,6 @@ func (a *SchemaAPI) GetSnapshot(connUUID, database string, refresh bool) (*schem
 	}
 
 	return snap, nil
-}
-
-// ListDatabase returns the databases of the active connection's server, each
-// with its tables.
-func (a *SchemaAPI) ListDatabase() ([]model.Database, error) {
-	dbs, err := a.svc().Databases(a.base())
-	if err != nil {
-		return nil, fail("ListDatabase", err)
-	}
-
-	return dbs, nil
-}
-
-// ListTableForDatabase returns the tables of one database of the active
-// connection's server. An empty name means the connection's own database.
-func (a *SchemaAPI) ListTableForDatabase(db string) ([]string, error) {
-	tables, err := a.svc().TablesFor(a.base(), db)
-	if err != nil {
-		return nil, fail("ListTableForDatabase", err)
-	}
-
-	return tables, nil
-}
-
-// ListTables returns the tables of a saved connection's own database.
-func (a *SchemaAPI) ListTables(connUUID string) ([]string, error) {
-	tables, err := a.svc().Tables(a.base(), connUUID)
-	if err != nil {
-		return nil, fail("ListTables", err)
-	}
-
-	return tables, nil
-}
-
-// GetTableInfo returns the tables of a saved connection's own database with
-// their columns.
-func (a *SchemaAPI) GetTableInfo(connUUID string) ([]schema.TableInfo, error) {
-	info, err := a.svc().TableInfo(a.base(), connUUID)
-	if err != nil {
-		return nil, fail("GetTableInfo", err)
-	}
-
-	return info, nil
 }
 
 // maxPageRows is the most rows GetPage returns: a page crosses to the window as

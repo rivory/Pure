@@ -8,7 +8,7 @@ import {
 } from "@/features/connections/queries"
 import { useConnectionStore } from "@/features/connections/store"
 import { useTabsStore } from "@/features/sql/tabs-store"
-import { makeConnection } from "@/test/fixtures"
+import { makeConnection, makeSnapshot } from "@/test/fixtures"
 import { renderWithProviders } from "@/test/render"
 import { Shell } from "./shell"
 import { useUiStore } from "./ui-store"
@@ -21,7 +21,7 @@ vi.mock("@/api", async (importOriginal) => ({
     update: vi.fn(),
     setActive: vi.fn(),
   },
-  schema: { listDatabases: vi.fn() },
+  schema: { getSnapshot: vi.fn(), listDatabaseNames: vi.fn() },
   appWindow: { titleBarDoubleClick: vi.fn() },
 }))
 
@@ -35,7 +35,8 @@ function ConnectedShell() {
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(connections.list).mockResolvedValue([])
-  vi.mocked(schema.listDatabases).mockResolvedValue([])
+  vi.mocked(schema.getSnapshot).mockResolvedValue(makeSnapshot())
+  vi.mocked(schema.listDatabaseNames).mockResolvedValue([])
   useConnectionStore.setState(useConnectionStore.getInitialState(), true)
   useTabsStore.setState(useTabsStore.getInitialState(), true)
   useUiStore.setState(useUiStore.getInitialState(), true)

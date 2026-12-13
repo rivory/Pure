@@ -29,7 +29,7 @@ export interface TabRun {
   // example), with the lines that say why.
   needsConfirm: { sql: string; detail: string } | null
   // Set when the connection was lost: the banner offers to reconnect.
-  lost: { hadTx: boolean; connectionKey: string } | null
+  lost: { hadTx: boolean; connectionKey: string; database: string } | null
   reconnecting: boolean
   // The rows of the page on screen when they are not among the first ones that
   // came with the run, by result set.

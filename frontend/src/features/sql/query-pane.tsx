@@ -71,6 +71,11 @@ export function QueryPane({
     const tab = useTabsStore.getState().tabs.find((t) => t.id === tabId)
     return tab?.kind === "query" ? tab.queryText : ""
   })
+  // The database the tab runs on; it does not change after the tab is opened.
+  const database = useTabsStore((s) => {
+    const tab = s.tabs.find((t) => t.id === tabId)
+    return tab?.kind === "query" ? tab.database : ""
+  })
   // A tab that was just opened gets the focus; switching tabs does not.
   const [autoFocus] = useState(
     () => useTabsStore.getState().focusTabId === tabId,
@@ -108,9 +113,9 @@ export function QueryPane({
         running: busy,
       } = latest.current
       if (!uuid || busy) return
-      void runTab(tabId, uuid, sqlOverride ?? current, confirmed)
+      void runTab(tabId, uuid, sqlOverride ?? current, confirmed, database)
     },
-    [tabId],
+    [tabId, database],
   )
   const cancel = useCallback(() => void cancelTab(tabId), [tabId])
 

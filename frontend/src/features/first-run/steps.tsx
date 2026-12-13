@@ -198,19 +198,17 @@ export function FailedPanel({
 
 const SHOWN_TABLES = 8
 
-// The tables of the database the connection opened, from the list the flow
+// The tables of the database the connection opened, from the snapshot the flow
 // read: the first few, arriving in turn.
 export function ReadyPanel({
   saved,
-  databases,
+  tables,
   onStart,
 }: {
   saved: model.Connection
-  databases: Array<model.Database>
+  tables: Array<string>
   onStart: () => void
 }) {
-  const name = saved.database || "postgres"
-  const tables = databases.find((d) => d.Name === name)?.Tables ?? []
   const shown = tables.slice(0, SHOWN_TABLES)
 
   return (

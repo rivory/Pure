@@ -5,6 +5,7 @@ import { connections, schema } from "@/api"
 import { useConnectionStore } from "@/features/connections/store"
 import { useMotionStore } from "@/features/settings/motion-store"
 import { useTabsStore } from "@/features/sql/tabs-store"
+import { makeSnapshot } from "@/test/fixtures"
 import { renderWithProviders } from "@/test/render"
 import { appCommands } from "./commands/app-commands"
 import { useCommandRegistry } from "./commands/registry"
@@ -20,7 +21,7 @@ vi.mock("@/api", async (importOriginal) => ({
     update: vi.fn(),
     setActive: vi.fn(),
   },
-  schema: { listDatabases: vi.fn() },
+  schema: { getSnapshot: vi.fn(), listDatabaseNames: vi.fn() },
   appWindow: { titleBarDoubleClick: vi.fn() },
 }))
 
@@ -32,7 +33,8 @@ function App() {
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(connections.list).mockResolvedValue([])
-  vi.mocked(schema.listDatabases).mockResolvedValue([])
+  vi.mocked(schema.getSnapshot).mockResolvedValue(makeSnapshot())
+  vi.mocked(schema.listDatabaseNames).mockResolvedValue([])
   useConnectionStore.setState(useConnectionStore.getInitialState(), true)
   useTabsStore.setState(useTabsStore.getInitialState(), true)
   useUiStore.setState(useUiStore.getInitialState(), true)

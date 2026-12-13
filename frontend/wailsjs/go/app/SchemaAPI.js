@@ -6,22 +6,6 @@ export function GetSnapshot(arg1, arg2, arg3) {
   return window['go']['app']['SchemaAPI']['GetSnapshot'](arg1, arg2, arg3);
 }
 
-export function GetTableInfo(arg1) {
-  return window['go']['app']['SchemaAPI']['GetTableInfo'](arg1);
-}
-
-export function ListDatabase() {
-  return window['go']['app']['SchemaAPI']['ListDatabase']();
-}
-
 export function ListDatabaseNames(arg1) {
   return window['go']['app']['SchemaAPI']['ListDatabaseNames'](arg1);
-}
-
-export function ListTableForDatabase(arg1) {
-  return window['go']['app']['SchemaAPI']['ListTableForDatabase'](arg1);
-}
-
-export function ListTables(arg1) {
-  return window['go']['app']['SchemaAPI']['ListTables'](arg1);
 }
