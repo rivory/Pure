@@ -152,6 +152,8 @@ export function QueryPane({
 
   const language = useSqlLanguage(connectionUUID, runDatabase)
 
+  const language = useSqlLanguage(connectionUUID, database)
+
   // The editor's keys call these, and they must see the latest text.
   const latest = useRef({ queryText, connectionUUID, running })
   latest.current = { queryText, connectionUUID, running }
