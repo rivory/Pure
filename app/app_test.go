@@ -212,6 +212,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetSnapshot", "ListDatabaseNames"}},
 		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "GetPage", "OpenSession", "Run"}},
+		{&TabsAPI{}, []string{"LoadTabs", "SaveTabs"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
 		{&SettingsAPI{}, nil},
 	}
@@ -258,6 +259,8 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&QueryAPI{}, "Run", "string,string,query.Request -> *query.Result,error"},
 		{&QueryAPI{}, "GetPage", "string,int,int -> query.Page,error"},
 		{&QueryAPI{}, "Cancel", "string -> error"},
+		{&TabsAPI{}, "LoadTabs", " -> []model.Tab,error"},
+		{&TabsAPI{}, "SaveTabs", "[]model.Tab -> error"},
 		{&WindowAPI{}, "TitleBarPressedDouble", " -> "},
 	} {
 		if got := sig(tc.api, tc.method); got != tc.want {
@@ -615,5 +618,38 @@ func TestRunNeedsAUUIDAndAnOpenSession(t *testing.T) {
 	}
 	if err := q.CloseSession("never-opened"); err != nil {
 		t.Errorf("CloseSession of an unknown session = %v, want nil", err)
+	}
+}
+
+func TestTabsAreKeptByTheNextRun(t *testing.T) {
+	paths := config.In(t.TempDir())
+	start := func() *App {
+		a, err := New(paths)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.detectSecrets = func() secrets.Store { return secrets.NewMemory() }
+		a.Startup(context.Background())
+
+		return a
+	}
+
+	a := start()
+	if err := a.Tabs.SaveTabs([]model.Tab{{ID: "1", Title: "Query 1", QueryText: "select 1", Active: true}}); err != nil {
+		t.Fatal(err)
+	}
+	a.Shutdown(context.Background())
+	if _, err := a.Tabs.LoadTabs(); err == nil {
+		t.Error("LoadTabs after Shutdown did not fail")
+	}
+
+	b := start()
+	defer b.Shutdown(context.Background())
+	tabs, err := b.Tabs.LoadTabs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tabs) != 1 || tabs[0].QueryText != "select 1" {
+		t.Errorf("tabs = %+v", tabs)
 	}
 }

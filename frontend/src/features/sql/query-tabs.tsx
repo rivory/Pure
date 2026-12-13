@@ -1,5 +1,6 @@
 import * as Tabs from "@radix-ui/react-tabs"
 import { QueryPane } from "@/features/sql/query-pane"
+import { RestoredBanner } from "@/features/sql/restored-banner"
 import { useConnections } from "@/features/connections/queries"
 import { connectionKey } from "@/features/connections/connection-key"
 import { closeTabSession } from "@/features/sql/run-controller"
@@ -43,7 +44,10 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
     void closeTabSession(tab.id)
   }
   const connectionName = (tabId: string) => {
-    const key = runs[tabId]?.connectionKey
+    const tab = tabs.find((t) => t.id === tabId)
+    const key =
+      runs[tabId]?.connectionKey ??
+      (tab?.kind === "query" ? tab.connectionId : null)
     if (!key) return null
     return connections?.find((c) => connectionKey(c) === key)?.name ?? null
   }
@@ -54,6 +58,7 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
       onValueChange={setActive}
       className="flex h-full min-h-0 flex-col"
     >
+      <RestoredBanner />
       <div className="flex items-center border-b">
         <Tabs.List className="flex-1 flex overflow-x-auto whitespace-nowrap scrollbar-none">
           {tabs.map((tab) => (

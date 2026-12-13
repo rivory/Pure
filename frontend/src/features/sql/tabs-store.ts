@@ -7,7 +7,15 @@ import { strings } from "@/shared/strings"
 export type Tab = { id: string; title: string } &
   // `database` is the one the tab runs on; "" is the connection's own.
   (
-    | { kind: "query"; queryText: string; database: string }
+    | {
+        kind: "query"
+        queryText: string
+        database: string
+        // The connection the tab belongs to, once it has one.
+        connectionId?: string
+        // It was deleted while the application was closed.
+        connectionGone?: boolean
+      }
     | { kind: "table"; database: string; table: string }
   )
 
@@ -24,6 +32,7 @@ interface TabsState {
   // Opens a query tab on a database, with some text, and makes it the active
   // one. It returns the id of the tab.
   openTab: (tab: {
+    connectionId?: string
     database: string
     queryText?: string
     title?: string
@@ -32,13 +41,21 @@ interface TabsState {
   closeTab: (id: string) => void
   setActive: (id: string) => void
   updateQueryTab: (id: string, state: { queryText: string }) => void
+  // The tab ran on this connection.
+  setConnection: (id: string, connectionId: string) => void
+  // Set when the tabs on screen are those of the last session.
+  restored: { count: number; txOpen: boolean } | null
+  dismissRestored: () => void
+  // Replaces all the tabs by one empty one.
+  startFresh: () => void
 }
 
 function newQueryTab(
   id: string,
-  { database = "", queryText = "", title = "" } = {},
+  { database = "", queryText = "", title = "", connectionId = "" } = {},
 ): QueryTab {
   return {
+    ...(connectionId ? { connectionId } : {}),
     kind: "query",
     id,
     title: title || strings.sql.queryTabTitle(id),
@@ -103,6 +120,30 @@ export const useTabsStore = create<TabsState>((set) => ({
     }),
 
   setActive: (id) => set({ activeTabId: id }),
+
+  setConnection: (id, connectionId) =>
+    set(({ tabs }) => ({
+      tabs: tabs.map((tab) =>
+        tab.id === id && tab.kind === "query"
+          ? { ...tab, connectionId, connectionGone: false }
+          : tab,
+      ),
+    })),
+
+  restored: null,
+  dismissRestored: () => set({ restored: null }),
+  startFresh: () =>
+    set(({ tabs }) => {
+      // A new id, so that no editor keeps the text of the tab it replaces.
+      const id = nextId(tabs)
+
+      return {
+        tabs: [newQueryTab(id, { title: strings.sql.queryTabTitle("1") })],
+        activeTabId: id,
+        focusTabId: id,
+        restored: null,
+      }
+    }),
 
   updateQueryTab: (id, { queryText }) =>
     set(({ tabs }) => {

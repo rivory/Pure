@@ -50,6 +50,30 @@ export namespace model {
 	        this.savePassword = source["savePassword"];
 	    }
 	}
+	export class Tab {
+	    id: string;
+	    title: string;
+	    database: string;
+	    connectionId: string;
+	    queryText: string;
+	    txOpen: boolean;
+	    active: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Tab(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.database = source["database"];
+	        this.connectionId = source["connectionId"];
+	        this.queryText = source["queryText"];
+	        this.txOpen = source["txOpen"];
+	        this.active = source["active"];
+	    }
+	}
 
 }
 

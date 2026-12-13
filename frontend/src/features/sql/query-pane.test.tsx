@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { AppError, query } from "@/api"
+import { AppError, connections, query } from "@/api"
+import { connectionKey } from "@/features/connections/connection-key"
 import { makeConnection } from "@/test/fixtures"
 import { renderWithProviders } from "@/test/render"
 import { QueryPane } from "./query-pane"
@@ -10,6 +11,7 @@ import { useTabsStore } from "./tabs-store"
 
 vi.mock("@/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api")>()),
+  connections: { list: vi.fn() },
   query: {
     openSession: vi.fn(),
     closeSession: vi.fn(),
@@ -584,5 +586,53 @@ describe("Commit and Rollback", () => {
 
     expect(await screen.findByRole("button", { name: "Commit" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "Rollback" })).toBeEnabled()
+  })
+})
+
+describe("a tab that belongs to a connection", () => {
+  const other = makeConnection({ uuid: "conn-2" as never, name: "other" })
+
+  function renderRestored(connectionId: string, connectionGone = false) {
+    useTabsStore.setState({
+      tabs: [
+        {
+          kind: "query",
+          id: "t1",
+          title: "Query 1",
+          queryText: "select 1",
+          database: "shop",
+          connectionId,
+          connectionGone,
+        },
+      ],
+      activeTabId: "t1",
+    })
+    vi.mocked(query.run).mockResolvedValue(ran([]))
+    renderWithProviders(<QueryPane tabId="t1" selectedConnection={other} />)
+    return userEvent.setup()
+  }
+
+  it("runs there, not on the selected one", async () => {
+    vi.mocked(connections.list).mockResolvedValue([connection, other])
+    const user = renderRestored(connectionKey(connection))
+    await waitFor(() => expect(connections.list).toHaveBeenCalled())
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await waitFor(() =>
+      expect(query.openSession).toHaveBeenCalledWith(
+        connectionKey(connection),
+        "shop",
+      ),
+    )
+  })
+
+  it("says when its connection was deleted, and uses the selected one", async () => {
+    vi.mocked(connections.list).mockResolvedValue([other])
+    renderRestored("", true)
+
+    expect(
+      await screen.findByText(/connection was deleted/),
+    ).toBeInTheDocument()
   })
 })

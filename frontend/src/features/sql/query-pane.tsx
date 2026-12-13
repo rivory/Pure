@@ -109,6 +109,14 @@ export function QueryPane({
     const tab = s.tabs.find((t) => t.id === tabId)
     return tab?.kind === "query" ? tab.database : ""
   })
+  const savedConnection = useTabsStore((s) => {
+    const tab = s.tabs.find((t) => t.id === tabId)
+    return tab?.kind === "query" ? tab.connectionId : undefined
+  })
+  const connectionGone = useTabsStore((s) => {
+    const tab = s.tabs.find((t) => t.id === tabId)
+    return tab?.kind === "query" && !!tab.connectionGone
+  })
   // A tab that was just opened gets the focus; switching tabs does not.
   const [autoFocus] = useState(
     () => useTabsStore.getState().focusTabId === tabId,
@@ -128,13 +136,21 @@ export function QueryPane({
   const running = run.phase === "running"
   const slow = useSlow(running)
 
-  // The tab runs on the connection it opened its session on; the first run
+  // The tab runs on the connection it opened its session on, or else on the one
+  // it belongs to (restored SQL must not run against another server); a new tab
   // uses the one selected now.
+  const own = connections?.some((c) => connectionKey(c) === savedConnection)
+    ? savedConnection
+    : undefined
   const connectionUUID =
     run.connectionKey ??
+    own ??
     (selectedConnection ? connectionKey(selectedConnection) : null)
+  // The database of a connection that is gone means nothing on another one.
+  const runDatabase =
+    savedConnection && !own && !run.connectionKey ? "" : database
 
-  const language = useSqlLanguage(connectionUUID, database)
+  const language = useSqlLanguage(connectionUUID, runDatabase)
 
   // The editor's keys call these, and they must see the latest text.
   const latest = useRef({ queryText, connectionUUID, running })
@@ -148,9 +164,9 @@ export function QueryPane({
         running: busy,
       } = latest.current
       if (!uuid || busy) return
-      void runTab(tabId, uuid, sqlOverride ?? current, confirmed, database)
+      void runTab(tabId, uuid, sqlOverride ?? current, confirmed, runDatabase)
     },
-    [tabId, database],
+    [tabId, runDatabase],
   )
   const cancel = useCallback(() => void cancelTab(tabId), [tabId])
 
@@ -244,13 +260,16 @@ export function QueryPane({
         {!connectionUUID && (
           <span className="text-xs text-ps-muted">{text.noConnection}</span>
         )}
+        {connectionGone && !run.connectionKey && connectionUUID && (
+          <span className="text-xs text-ps-warn">{text.connectionGone}</span>
+        )}
         <div className="ml-auto flex min-w-0 items-center gap-2">
           <TxBar
             status={run.txStatus}
             action={run.txAction}
             error={run.txError}
             busy={running || run.txAction !== null}
-            onEnd={(action) => void endTx(tabId, action, database)}
+            onEnd={(action) => void endTx(tabId, action, runDatabase)}
           />
         </div>
       </div>

@@ -2,6 +2,7 @@
 export * as connections from "./connections"
 export * as schema from "./schema"
 export * as query from "./query"
+export * as tabs from "./tabs"
 export * as appWindow from "./window"
 export { AppError, toAppError } from "./errors"
 export type { AppErrorCode } from "./errors"
@@ -19,4 +20,5 @@ export type {
   Snapshot,
   SchemaNode,
   Relation,
+  SavedTab,
 } from "./types"

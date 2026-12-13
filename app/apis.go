@@ -36,6 +36,12 @@ type schemaService interface {
 	Snapshot(ctx context.Context, connUUID, database string, refresh bool) (*schema.Snapshot, error)
 }
 
+// tabStore is what TabsAPI needs of internal/store.
+type tabStore interface {
+	ListTabs(ctx context.Context) ([]model.Tab, error)
+	ReplaceTabs(ctx context.Context, tabs []model.Tab) error
+}
+
 // queryService is what QueryAPI needs of internal/query.
 type queryService interface {
 	Open(ctx context.Context, connUUID, database string) (*query.Session, error)
@@ -239,6 +245,41 @@ func (a *SchemaAPI) GetSnapshot(connUUID, database string, refresh bool) (*schem
 	}
 
 	return snap, nil
+}
+
+// TabsAPI keeps the query tabs from one run of the application to the next.
+type TabsAPI struct {
+	base  func() context.Context
+	store func() (tabStore, error)
+}
+
+// LoadTabs returns the tabs saved last, in their order.
+func (a *TabsAPI) LoadTabs() ([]model.Tab, error) {
+	st, err := a.store()
+	if err != nil {
+		return nil, fail("LoadTabs", err)
+	}
+	ctx, cancel := withTimeout(a.base(), tabsTimeout)
+	defer cancel()
+
+	tabs, err := st.ListTabs(ctx)
+	if err != nil {
+		return nil, fail("LoadTabs", err)
+	}
+
+	return tabs, nil
+}
+
+// SaveTabs replaces the saved tabs with these.
+func (a *TabsAPI) SaveTabs(tabs []model.Tab) error {
+	st, err := a.store()
+	if err != nil {
+		return fail("SaveTabs", err)
+	}
+	ctx, cancel := withTimeout(a.base(), tabsTimeout)
+	defer cancel()
+
+	return fail("SaveTabs", st.ReplaceTabs(ctx, tabs))
 }
 
 // maxPageRows is the most rows GetPage returns: a page crosses to the window as
