@@ -8,6 +8,7 @@ import {
   type TabRun,
   type TxStatus,
 } from "./session-store"
+import { useTabsStore } from "./tabs-store"
 
 // Runs a tab's SQL. The state is in the session store; these are plain
 // functions, not hooks, so that a keyboard shortcut and a button do the same.
@@ -26,6 +27,11 @@ async function ensureSession(
   connectionUUID: string,
   database: string,
 ): Promise<string> {
+  // The tab belongs to this connection from now on, and what was restored is in
+  // use.
+  useTabsStore.getState().setConnection(tabId, connectionUUID)
+  useTabsStore.getState().dismissRestored()
+
   const existing = get(tabId).sessionId
   if (existing) return existing
 

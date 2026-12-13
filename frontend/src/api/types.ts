@@ -11,3 +11,5 @@ export type ResultPage = query.Page
 export type Snapshot = schema.Snapshot
 export type SchemaNode = schema.Schema
 export type Relation = schema.Relation
+
+export type SavedTab = model.Tab

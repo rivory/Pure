@@ -2,6 +2,7 @@ import { useAppCommands } from "@/app/commands/app-commands"
 import { query } from "@/api"
 import { forgetSessions } from "@/features/sql/run-controller"
 import { Shell } from "@/app/shell"
+import { useTabPersistence } from "@/features/sql/persist-tabs"
 import { useInitialView } from "@/app/use-initial-view"
 import { useShortcuts } from "@/app/use-shortcuts"
 import { useUiStore } from "@/app/ui-store"
@@ -21,8 +22,10 @@ function AppMain() {
   useAutoSelectFirst()
   useActivateConnection()
   useAppCommands()
+  // The tabs of the last session come back before the window shows any.
+  const tabsReady = useTabPersistence()
 
-  return <Shell />
+  return tabsReady ? <Shell /> : <div className="h-svh bg-ps-bg" />
 }
 
 export default function App() {

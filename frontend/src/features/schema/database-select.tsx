@@ -20,16 +20,18 @@ import { useActiveDatabase } from "./use-active-database"
 export function pickDatabase(database: string): void {
   const { tabs, setActive, openTab } = useTabsStore.getState()
   const runs = useSessionStore.getState().runs
+  const connectionId = useConnectionStore.getState().activeKey ?? undefined
   const empty = tabs.find(
     (t) =>
       t.kind === "query" &&
+      (t.connectionId ?? connectionId) === connectionId &&
       t.database === database &&
       t.queryText.trim() === "" &&
       !runs[t.id]?.sessionId &&
       (runs[t.id]?.phase ?? "idle") === "idle",
   )
   if (empty) setActive(empty.id)
-  else openTab({ database })
+  else openTab({ database, connectionId })
 }
 
 export function DatabaseSelect() {

@@ -222,6 +222,8 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
 ### Stage S3: editor and tabs (M)
 - Tab store saved to SQLite, so unsaved text survives a restart. Run the statement under the cursor or the selection, errors marked at their position, shortcuts, schema-aware completion (tables, columns, aliases, schemas), and Format. Completion is a static keyword list today (checked).
 - Done when: Vitest covers completion and the tab store, and a restart restores the tabs.
+- **Plan:** five PRs: save and restore tabs; run the selection or the statement under the cursor (split by the Go splitter); errors marked in the editor; shortcuts (close and reopen a tab); Format (`sql-formatter`, PostgreSQL only).
+- **Built (PR 1):** the query tabs (text, title, database, connection, order, active one) are kept in the local database (`0005_editor_tabs.sql`, `TabsAPI`) and saved at most every 400 ms. The window shows them only once loaded; if they cannot be read they are not overwritten. A restored tab runs on the connection it last ran on, never silently on another; if that connection was deleted the tab keeps its SQL and says so. A banner offers "Keep them" or "Start fresh" and mentions a transaction that was rolled back. Not kept: results, and whatever was typed in the last instant before the window closed.
 
 ### Stage S4: results grid (M to L)
 - A virtualised grid with typed cell renderers, client-side sort of the loaded rows, find in results, copy as CSV, JSON or INSERT, and the row inspector. A standalone component that takes a result handle.

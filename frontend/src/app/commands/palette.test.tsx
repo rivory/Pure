@@ -20,6 +20,8 @@ vi.mock("@/api", async (importOriginal) => ({
     setActive: vi.fn(),
   },
   schema: { getSnapshot: vi.fn(), listDatabaseNames: vi.fn() },
+  // Plain functions: resetting the mocks leaves them answering.
+  tabs: { loadTabs: async () => [], saveTabs: async () => {} },
   appWindow: { titleBarDoubleClick: vi.fn() },
 }))
 
@@ -49,7 +51,8 @@ const selected = () =>
 async function renderApp() {
   const user = userEvent.setup()
   renderWithProviders(<App />)
-  await waitFor(() => expect(connections.list).toHaveBeenCalled())
+  // The window shows once the saved tabs are loaded.
+  await screen.findByRole("tab", { name: "Query 1" })
   return user
 }
 
