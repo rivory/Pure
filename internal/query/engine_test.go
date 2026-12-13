@@ -449,3 +449,23 @@ func TestRunRefusesAnUnknownPolicy(t *testing.T) {
 		t.Errorf("error = %v, want VALIDATION", err)
 	}
 }
+
+// The screen reads rows.length: no rows must be an empty list, not null.
+func TestAResultWithNoRowsHasAnEmptyList(t *testing.T) {
+	f := newFixture(t, DefaultBudget)
+	s := f.open()
+	run(t, s, "create table empty_one (id int)")
+
+	set := run(t, s, "select * from empty_one").Statements[0].Set
+
+	if set.Rows == nil || len(set.Rows) != 0 {
+		t.Errorf("rows = %#v, want an empty list", set.Rows)
+	}
+	page, err := f.engine.GetPage(set.ID, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Rows == nil {
+		t.Error("the page's rows are nil, want an empty list")
+	}
+}
