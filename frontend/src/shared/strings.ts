@@ -272,16 +272,25 @@ export const strings = {
   },
 
   schema: {
-    databases: "Databases",
     needConnectionLead: "You need to add ",
     needConnectionTail: "an active connection.",
-    loadingTitle: "Loading databases",
-    loadingDescription: "Fetching database information...",
-    loadedTitle: "Databases loaded",
-    loadedDescription: (count: number) =>
-      `Successfully loaded ${count} databases`,
-    noneFound: "No databases found or connection issue",
-    loadErrorTitle: "Database loading error",
+    databaseLabel: "Database",
+    schemaLabel: "Schema",
+    matchesElsewhere: (n: number, schema: string) =>
+      `${n} ${n === 1 ? "match" : "matches"} in ${schema}`,
+    filterLabel: "Filter tables and columns",
+    treeLabel: "Tables and columns",
+    hint: "Click a table to open its columns. Double-click to browse its rows.",
+    noMatch: (query: string) => `Nothing is called \u201c${query}\u201d.`,
+    empty: (database: string) => `No tables yet in ${database}.`,
+    loadFailed: "Could not read the database structure.",
+    retry: "Retry",
+    menuLabel: "Tree options",
+    refresh: "Refresh",
+    showSystem: "Show system schemas",
+    cannotRead: "You can't read this table",
+    moreRows: (n: number) =>
+      `${n.toLocaleString()} more. Narrow the filter to see them.`,
   },
 
   sql: {

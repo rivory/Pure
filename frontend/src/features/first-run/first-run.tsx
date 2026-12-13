@@ -195,7 +195,7 @@ export function FirstRun() {
           {step.kind === "ready" && (
             <ReadyPanel
               saved={step.saved}
-              databases={step.databases}
+              tables={step.tables}
               onStart={() => open(step.saved, true)}
             />
           )}

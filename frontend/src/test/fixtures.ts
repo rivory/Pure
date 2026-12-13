@@ -1,4 +1,4 @@
-import type { model } from "@/api"
+import type { model, Snapshot } from "@/api"
 
 // Go sends the uuid as a string although the generated type says number[].
 export function makeConnection(
@@ -19,4 +19,40 @@ export function makeConnection(
     savePassword: true,
     ...rest,
   }
+}
+
+// A schema snapshot, from a list of schemas: each has a name and tables, each
+// table a name and columns (a name is enough for a column).
+export function makeSnapshot(
+  schemas: Array<{
+    name: string
+    system?: boolean
+    tables?: Array<{ name: string; kind?: string; columns?: string[] }>
+  }> = [],
+  database = "postgres",
+): Snapshot {
+  return {
+    database,
+    readAt: "2026-01-01T00:00:00Z",
+    foreignKeys: [],
+    schemas: schemas.map((s) => ({
+      name: s.name,
+      system: s.system ?? false,
+      relations: (s.tables ?? []).map((t) => ({
+        name: t.name,
+        kind: t.kind ?? "table",
+        parentSchema: "",
+        parent: "",
+        rows: null,
+        canSelect: true,
+        columns: (t.columns ?? ["id"]).map((c) => ({
+          name: c,
+          type: "text",
+          notNull: false,
+        })),
+        constraints: [],
+        indexes: [],
+      })),
+    })),
+  } as unknown as Snapshot
 }

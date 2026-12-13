@@ -50,20 +50,6 @@ export namespace model {
 	        this.savePassword = source["savePassword"];
 	    }
 	}
-	export class Database {
-	    Name: string;
-	    Tables: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new Database(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.Name = source["Name"];
-	        this.Tables = source["Tables"];
-	    }
-	}
 
 }
 
@@ -490,20 +476,6 @@ export namespace schema {
 		    }
 		    return a;
 		}
-	}
-	export class TableInfo {
-	    name: string;
-	    columns: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new TableInfo(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.columns = source["columns"];
-	    }
 	}
 
 }

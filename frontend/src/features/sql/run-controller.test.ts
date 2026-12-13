@@ -53,7 +53,7 @@ describe("runTab", () => {
     await runTab("t1", "conn-1", "select 2")
 
     expect(query.openSession).toHaveBeenCalledTimes(1)
-    expect(query.openSession).toHaveBeenCalledWith("conn-1")
+    expect(query.openSession).toHaveBeenCalledWith("conn-1", "")
     expect(query.run).toHaveBeenCalledTimes(2)
     expect(query.run).toHaveBeenLastCalledWith(
       "session-1",
@@ -267,7 +267,11 @@ describe("lost connection", () => {
     )
     await runTab("t1", "conn-1", "select 1")
 
-    expect(state().lost).toEqual({ hadTx: true, connectionKey: "conn-1" })
+    expect(state().lost).toEqual({
+      hadTx: true,
+      connectionKey: "conn-1",
+      database: "",
+    })
 
     vi.mocked(query.openSession).mockResolvedValue("session-2")
     await reconnect("t1")

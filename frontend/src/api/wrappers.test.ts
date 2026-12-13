@@ -7,14 +7,7 @@ import {
   OpenSession,
   Run,
 } from "../../wailsjs/go/app/QueryAPI"
-import {
-  GetSnapshot,
-  GetTableInfo,
-  ListDatabase,
-  ListDatabaseNames,
-  ListTableForDatabase,
-  ListTables,
-} from "../../wailsjs/go/app/SchemaAPI"
+import { GetSnapshot, ListDatabaseNames } from "../../wailsjs/go/app/SchemaAPI"
 import { TitleBarPressedDouble } from "../../wailsjs/go/app/WindowAPI"
 import { AppError } from "./errors"
 import * as query from "./query"
@@ -31,11 +24,7 @@ vi.mock("../../wailsjs/go/app/QueryAPI", () => ({
 }))
 vi.mock("../../wailsjs/go/app/SchemaAPI", () => ({
   GetSnapshot: vi.fn(),
-  GetTableInfo: vi.fn(),
-  ListDatabase: vi.fn(),
   ListDatabaseNames: vi.fn(),
-  ListTableForDatabase: vi.fn(),
-  ListTables: vi.fn(),
 }))
 vi.mock("../../wailsjs/go/app/WindowAPI", () => ({
   TitleBarPressedDouble: vi.fn(),
@@ -64,24 +53,6 @@ describe("schema", () => {
     expect(GetSnapshot).toHaveBeenNthCalledWith(2, "uuid-1", "", true)
   })
 
-  it("forwards arguments and returns the result", async () => {
-    vi.mocked(ListDatabase).mockResolvedValue([])
-    vi.mocked(ListTables).mockResolvedValue(["users"])
-    vi.mocked(GetTableInfo).mockResolvedValue([])
-    vi.mocked(ListTableForDatabase).mockResolvedValue(["orders"])
-
-    await expect(schema.listDatabases()).resolves.toEqual([])
-    await expect(schema.listTables("uuid-1")).resolves.toEqual(["users"])
-    await expect(schema.getTableInfo("uuid-2")).resolves.toEqual([])
-    await expect(schema.listTableForDatabase("app")).resolves.toEqual([
-      "orders",
-    ])
-
-    expect(ListTables).toHaveBeenCalledWith("uuid-1")
-    expect(GetTableInfo).toHaveBeenCalledWith("uuid-2")
-    expect(ListTableForDatabase).toHaveBeenCalledWith("app")
-  })
-
   it("closeAllSessions calls the bound method", async () => {
     vi.mocked(CloseAllSessions).mockResolvedValue()
 
@@ -91,11 +62,11 @@ describe("schema", () => {
   })
 
   it("converts a rejection to an AppError", async () => {
-    vi.mocked(ListDatabase).mockRejectedValue(
+    vi.mocked(ListDatabaseNames).mockRejectedValue(
       new Error(JSON.stringify({ code: "CONN_REFUSED", message: "refused" })),
     )
 
-    const e = await schema.listDatabases().catch((x: unknown) => x)
+    const e = await schema.listDatabaseNames("uuid-1").catch((x: unknown) => x)
 
     expect(e).toBeInstanceOf(AppError)
     expect(e).toMatchObject({ code: "CONN_REFUSED" })

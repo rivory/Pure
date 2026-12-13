@@ -250,7 +250,7 @@ describe("useDeleteConnection", () => {
   it("deletes by uuid, drops it from the list at once and forgets its schema", async () => {
     const queryClient = createTestQueryClient()
     queryClient.setQueryData(queryKeys.connections, [first, second])
-    queryClient.setQueryData(queryKeys.databases("uuid-2"), ["x"])
+    queryClient.setQueryData(queryKeys.snapshot("uuid-2", ""), ["x"])
     vi.mocked(connections.remove).mockResolvedValue(undefined)
     const { result } = renderHookWithProviders(() => useDeleteConnection(), {
       queryClient,
@@ -261,7 +261,7 @@ describe("useDeleteConnection", () => {
     expect(connections.remove).toHaveBeenCalledWith("uuid-2")
     expect(queryClient.getQueryData(queryKeys.connections)).toEqual([first])
     expect(
-      queryClient.getQueryData(queryKeys.databases("uuid-2")),
+      queryClient.getQueryData(queryKeys.snapshot("uuid-2", "")),
     ).toBeUndefined()
   })
 

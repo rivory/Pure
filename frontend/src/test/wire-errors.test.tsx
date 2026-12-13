@@ -12,9 +12,9 @@ import { call, connections, schema } from "@/api"
 import { APP_ERROR_CODES } from "@/api/errors"
 import { ConnectionAddDialog } from "@/features/connections/connection-add-dialog"
 import { useConnectionStore } from "@/features/connections/store"
-import { useDatabases } from "@/features/schema/queries"
+import { SchemaTree } from "@/features/schema/schema-tree"
 import { toastError } from "@/shared/toast"
-import { renderHookWithProviders, renderWithProviders } from "@/test/render"
+import { renderWithProviders } from "@/test/render"
 
 vi.mock("sonner")
 vi.mock("@/api", async (importOriginal) => ({
@@ -25,7 +25,7 @@ vi.mock("@/api", async (importOriginal) => ({
     update: vi.fn(),
     keychainAvailable: vi.fn(),
   },
-  schema: { listDatabases: vi.fn() },
+  schema: { getSnapshot: vi.fn(), listDatabaseNames: vi.fn() },
 }))
 
 const message = (code: string) => `message of ${code}`
@@ -76,19 +76,18 @@ describe.each(APP_ERROR_CODES)("an error with code %s", (code) => {
     )
   })
 
-  it("shows its decoded message when the database query fails", async () => {
-    vi.mocked(schema.listDatabases).mockImplementation(reject(code))
+  it("shows its decoded message, with the code, in the tree when the snapshot fails", async () => {
+    vi.mocked(schema.getSnapshot).mockImplementation(reject(code))
     act(() => {
       useConnectionStore.getState().select("a")
       useConnectionStore.getState().markActivated("a")
     })
-    renderHookWithProviders(() => useDatabases())
+    renderWithProviders(<SchemaTree database="" />)
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("Database loading error", {
-        description: message(code),
-        id: undefined,
-      }),
-    )
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent(message(code))
+    expect(alert).toHaveTextContent(code)
+    expect(JSON.stringify(alert.textContent)).not.toContain('{\\"code\\"')
+    expect(toast.error).not.toHaveBeenCalled()
   })
 })

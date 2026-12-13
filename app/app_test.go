@@ -62,17 +62,6 @@ func (f *fakeConns) KeychainAvailable() bool { return f.err == nil }
 
 type fakeSchema struct{ err error }
 
-func (f fakeSchema) Databases(context.Context) ([]model.Database, error) {
-	return []model.Database{{Name: "d"}}, f.err
-}
-func (f fakeSchema) TablesFor(context.Context, string) ([]string, error) {
-	return []string{"t"}, f.err
-}
-func (f fakeSchema) Tables(context.Context, string) ([]string, error) { return []string{"t"}, f.err }
-func (f fakeSchema) TableInfo(context.Context, string) ([]schema.TableInfo, error) {
-	return []schema.TableInfo{{Name: "t"}}, f.err
-}
-
 func (f fakeSchema) DatabaseNames(context.Context, string) ([]string, error) {
 	return []string{"d"}, f.err
 }
@@ -130,12 +119,8 @@ func calls(err error) map[string]error {
 	out["SetActiveConnection"] = conns.SetActiveConnection(model.Connection{})
 	out["Connect"] = conns.Connect("x", "pw")
 	out["DeleteConnection"] = conns.DeleteConnection("x")
-	_, out["ListDatabase"] = sch.ListDatabase()
 	_, out["ListDatabaseNames"] = sch.ListDatabaseNames("x")
 	_, out["GetSnapshot"] = sch.GetSnapshot("x", "", false)
-	_, out["ListTableForDatabase"] = sch.ListTableForDatabase("")
-	_, out["ListTables"] = sch.ListTables("x")
-	_, out["GetTableInfo"] = sch.GetTableInfo("x")
 	if err != nil { // a fake cannot build a session for the success case
 		_, out["OpenSession"] = q.OpenSession("x", "")
 	}
@@ -179,8 +164,8 @@ func TestSuccessReturnsNoError(t *testing.T) {
 		t.Errorf("ListConnections = %v, %v", got, err)
 	}
 	sch := &SchemaAPI{base: base, svc: func() schemaService { return fakeSchema{} }}
-	if dbs, err := sch.ListDatabase(); err != nil || len(dbs) != 1 {
-		t.Errorf("ListDatabase = %v, %v", dbs, err)
+	if names, err := sch.ListDatabaseNames("x"); err != nil || len(names) != 1 {
+		t.Errorf("ListDatabaseNames = %v, %v", names, err)
 	}
 	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, runs: jobs.New(nil)}
 	if page, err := q.GetPage("x", 0, 10); err != nil || page.Total != 3 {
@@ -225,7 +210,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		want []string
 	}{
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
-		{&SchemaAPI{}, []string{"GetSnapshot", "GetTableInfo", "ListDatabase", "ListDatabaseNames", "ListTableForDatabase", "ListTables"}},
+		{&SchemaAPI{}, []string{"GetSnapshot", "ListDatabaseNames"}},
 		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "GetPage", "OpenSession", "Run"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
 		{&SettingsAPI{}, nil},
@@ -265,12 +250,8 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&ConnectionsAPI{}, "KeychainAvailable", " -> bool"},
 		{&ConnectionsAPI{}, "UpdateConnection", "model.Connection,string -> error"},
 		{&ConnectionsAPI{}, "SetActiveConnection", "model.Connection -> error"},
-		{&SchemaAPI{}, "ListDatabase", " -> []model.Database,error"},
 		{&SchemaAPI{}, "ListDatabaseNames", "string -> []string,error"},
 		{&SchemaAPI{}, "GetSnapshot", "string,string,bool -> *schema.Snapshot,error"},
-		{&SchemaAPI{}, "ListTableForDatabase", "string -> []string,error"},
-		{&SchemaAPI{}, "ListTables", "string -> []string,error"},
-		{&SchemaAPI{}, "GetTableInfo", "string -> []schema.TableInfo,error"},
 		{&QueryAPI{}, "OpenSession", "string,string -> string,error"},
 		{&QueryAPI{}, "CloseSession", "string -> error"},
 		{&QueryAPI{}, "CloseAllSessions", " -> error"},
@@ -418,8 +399,8 @@ func TestCallsBeforeStartupReportIt(t *testing.T) {
 	if codeOf(t, err) != apperr.CodeInternal || !strings.Contains(err.Error(), "has not started") {
 		t.Errorf("err = %v", err)
 	}
-	if _, err := a.Schema.ListDatabase(); err == nil {
-		t.Error("ListDatabase succeeded before startup")
+	if _, err := a.Schema.ListDatabaseNames("x"); err == nil {
+		t.Error("ListDatabaseNames succeeded before startup")
 	}
 }
 
@@ -445,8 +426,8 @@ func TestStartupOpensStorageAndLog(t *testing.T) {
 	if codeOf(t, err) != apperr.CodeNotFound {
 		t.Errorf("SetActiveConnection: %v", err)
 	}
-	if _, err := a.Schema.ListDatabase(); err == nil || err.Error() != "no active connection" {
-		t.Errorf("ListDatabase = %v, want no active connection", err)
+	if _, err := a.Schema.ListDatabaseNames("not-a-connection"); codeOf(t, err) != apperr.CodeNotFound {
+		t.Errorf("ListDatabaseNames = %v, want NOT_FOUND", err)
 	}
 
 	a.Shutdown(context.Background())
@@ -489,7 +470,7 @@ func TestStartupFailureLeavesTheWindowUsable(t *testing.T) {
 	for method, err := range map[string]error{
 		"ListConnections": func() error { _, err := a.Connections.ListConnections(); return err }(),
 		"AddConnection":   func() error { _, err := a.Connections.AddConnection(model.Connection{}, ""); return err }(),
-		"ListTables":      func() error { _, err := a.Schema.ListTables("x"); return err }(),
+		"GetSnapshot":     func() error { _, err := a.Schema.GetSnapshot("x", "", false); return err }(),
 		"OpenSession":     func() error { _, err := a.Query.OpenSession("x", ""); return err }(),
 	} {
 		if codeOf(t, err) != apperr.CodeInternal || !strings.Contains(err.Error(), model.ErrUnavailable.Error()) {

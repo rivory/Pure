@@ -184,8 +184,3 @@ func (c Connection) dsn(database string) string {
 }
 
 type Table string
-
-type Database struct {
-	Name   string
-	Tables []string
-}

@@ -6,7 +6,7 @@ import { useConnectionStore } from "@/features/connections/store"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import { useCommandRegistry } from "@/app/commands/registry"
 import { useUiStore } from "@/app/ui-store"
-import { makeConnection } from "@/test/fixtures"
+import { makeConnection, makeSnapshot } from "@/test/fixtures"
 import { renderWithProviders } from "@/test/render"
 import App from "./App"
 
@@ -18,14 +18,15 @@ vi.mock("@/api", async (importOriginal) => ({
     update: vi.fn(),
     setActive: vi.fn(),
   },
-  schema: { listDatabases: vi.fn() },
+  schema: { getSnapshot: vi.fn(), listDatabaseNames: vi.fn() },
   appWindow: { titleBarDoubleClick: vi.fn() },
 }))
 
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(connections.list).mockResolvedValue([])
-  vi.mocked(schema.listDatabases).mockResolvedValue([])
+  vi.mocked(schema.getSnapshot).mockResolvedValue(makeSnapshot())
+  vi.mocked(schema.listDatabaseNames).mockResolvedValue([])
   useCommandRegistry.setState({ commands: {} })
   useConnectionStore.setState(useConnectionStore.getInitialState(), true)
   useTabsStore.setState(useTabsStore.getInitialState(), true)
@@ -50,7 +51,7 @@ describe("App", () => {
     expect(screen.getByText("Connections")).toBeInTheDocument()
     await waitFor(() => expect(connections.list).toHaveBeenCalled())
     expect(connections.setActive).not.toHaveBeenCalled()
-    expect(schema.listDatabases).not.toHaveBeenCalled()
+    expect(schema.getSnapshot).not.toHaveBeenCalled()
   })
 
   it("Cmd+T opens a new query tab and makes it active", async () => {

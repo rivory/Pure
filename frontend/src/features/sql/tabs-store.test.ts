@@ -19,6 +19,7 @@ describe("tabs store", () => {
         id: "1",
         title: "Query 1",
         queryText: "",
+        database: "",
       },
     ])
     expect(getState().activeTabId).toBe("1")
@@ -102,6 +103,36 @@ describe("tabs store", () => {
       getState().setActive("1")
 
       expect(getState().activeTabId).toBe("1")
+    })
+  })
+
+  describe("openTab", () => {
+    it("opens a tab on a database with some text, activates it and returns its id", () => {
+      const id = getState().openTab({
+        database: "analytics",
+        queryText: "select 1",
+        title: "orders",
+      })
+
+      expect(id).toBe("2")
+      expect(getState().tabs[1]).toEqual({
+        kind: "query",
+        id: "2",
+        title: "orders",
+        queryText: "select 1",
+        database: "analytics",
+      })
+      expect(getState().activeTabId).toBe("2")
+      expect(getState().focusTabId).toBe("2")
+    })
+
+    it("numbers the next tab after the ones with a custom title", () => {
+      getState().openTab({ database: "", title: "orders" })
+
+      getState().addTab()
+
+      expect(getState().tabs.map((t) => t.id)).toEqual(["1", "2", "3"])
+      expect(getState().tabs[2].title).toBe("Query 3")
     })
   })
 

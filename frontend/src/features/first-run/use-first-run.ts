@@ -11,6 +11,7 @@ import { useUiStore } from "@/app/ui-store"
 import { useMotionStore } from "@/features/settings/motion-store"
 import { connectionKey } from "@/features/connections/connection-key"
 import { useConnectionStore } from "@/features/connections/store"
+import { relationNames } from "@/features/schema/tree-rows"
 import { queryKeys } from "@/shared/lib/query-keys"
 
 // What the first run connects to, for the text of its steps.
@@ -21,7 +22,7 @@ export interface Target {
 }
 
 // The three calls of the first run, in order: add (find the server, sign in and
-// save), activate (open the connection) and read (the databases and tables).
+// save), activate (open the connection) and read (the tables of the database).
 export type Phase = "saving" | "activating" | "reading"
 
 // Where the first run is. "failed" at the stage "add" has saved nothing, so the
@@ -40,7 +41,7 @@ export type Step =
       saved: model.Connection
       target: Target
     }
-  | { kind: "ready"; saved: model.Connection; databases: Array<model.Database> }
+  | { kind: "ready"; saved: model.Connection; tables: Array<string> }
 
 // A local database answers in a few milliseconds, which would make the steps
 // flash by unseen. Each step stays on screen at least this long, unless the
@@ -93,15 +94,16 @@ export function useFirstRun() {
         phase = "reading"
         setStep({ kind: "connecting", phase, target })
         since = Date.now()
-        const databases = (await schema.listDatabases()) ?? []
+        const snapshot = await schema.getSnapshot(connectionKey(saved), "")
         await hold(since)
         if (run.current !== id) return
 
+        // The tree opens on this snapshot, without reading it again.
         queryClient.setQueryData(
-          queryKeys.databases(connectionKey(saved)),
-          databases,
+          queryKeys.snapshot(connectionKey(saved), ""),
+          snapshot,
         )
-        setStep({ kind: "ready", saved, databases })
+        setStep({ kind: "ready", saved, tables: relationNames(snapshot) })
       } catch (e) {
         if (run.current !== id) return
         setStep({

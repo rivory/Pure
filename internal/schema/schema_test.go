@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -67,96 +66,15 @@ func activate(t *testing.T, svc *conn.Service, c model.Connection) {
 	}
 }
 
-func TestDatabasesSkipsTemplatesAndClosedDatabases(t *testing.T) {
-	server := pgtest.Server(t)
-	open := pgtest.CreateDatabase(t, server, "open")
-	closed := pgtest.CreateDatabase(t, server, "closed")
-	template := pgtest.CreateDatabase(t, server, "tmpl")
-	pgtest.Admin(t, server, `ALTER DATABASE `+closed+` ALLOW_CONNECTIONS false`)
-	pgtest.Admin(t, server, `ALTER DATABASE `+template+` IS_TEMPLATE true`)
-	// Cleanups run last in first out: this one runs before the drops.
-	t.Cleanup(func() {
-		pgtest.Admin(t, server, `ALTER DATABASE `+template+` IS_TEMPLATE false`)
-	})
-
-	svc := newService(t)
-	activate(t, svc, add(t, svc, server))
-
-	dbs, err := New(svc).Databases(bg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, d := range dbs {
-		names = append(names, d.Name)
-	}
-	for _, want := range []string{"postgres", open} {
-		if !slices.Contains(names, want) {
-			t.Errorf("%q missing from %v", want, names)
-		}
-	}
-	for _, unwanted := range []string{"template0", "template1", closed, template} {
-		if slices.Contains(names, unwanted) {
-			t.Errorf("%q listed, want it left out: %v", unwanted, names)
-		}
-	}
-	if !slices.IsSorted(names) {
-		t.Errorf("names are not ordered: %v", names)
-	}
-	for _, d := range dbs {
-		if d.Tables == nil && d.Name == open {
-			// an empty database lists no tables, and the frontend maps over it
-			t.Errorf("%s: Tables is nil", d.Name)
-		}
-	}
-}
-
-func TestTablesAndTableInfoUseTheConnectionsDatabase(t *testing.T) {
-	server := pgtest.Server(t)
-	other := pgtest.CreateDatabase(t, server, "schema")
-	pgtest.AdminIn(t, server, other, `CREATE TABLE items (id int PRIMARY KEY, label text)`)
-
-	svc := newService(t)
-	inOther := server
-	inOther.Database = other
-	savedOther := add(t, svc, inOther)
-	savedDefault := add(t, svc, server)
-	s := New(svc)
-
-	tables, err := s.Tables(bg, savedOther.Uuid.String())
-	if err != nil || !slices.Equal(tables, []string{"items"}) {
-		t.Errorf("Tables = %v, %v", tables, err)
-	}
-	info, err := s.TableInfo(bg, savedOther.Uuid.String())
-	if err != nil || len(info) != 1 || info[0].Name != "items" || !slices.Equal(info[0].Columns, []string{"id", "label"}) {
-		t.Errorf("TableInfo = %+v, %v", info, err)
-	}
-	if tables, err := s.Tables(bg, savedDefault.Uuid.String()); err != nil || slices.Contains(tables, "items") {
-		t.Errorf("Tables of the default database = %v, %v", tables, err)
-	}
-
-	// TablesFor works on the active connection's server, and an empty name is
-	// the connection's own database.
-	activate(t, svc, savedOther)
-	if tables, err := s.TablesFor(bg, ""); err != nil || !slices.Equal(tables, []string{"items"}) {
-		t.Errorf("TablesFor(\"\") = %v, %v", tables, err)
-	}
-	if tables, err := s.TablesFor(bg, other); err != nil || !slices.Equal(tables, []string{"items"}) {
-		t.Errorf("TablesFor(%q) = %v, %v", other, tables, err)
-	}
-	if tables, err := s.TablesFor(bg, "postgres"); err != nil || slices.Contains(tables, "items") {
-		t.Errorf("TablesFor(postgres) = %v, %v", tables, err)
-	}
-}
-
 // Stands in for a server restart, an idle timeout or a laptop waking from sleep.
 func TestDatabasesRecoverAfterServerDropsConnections(t *testing.T) {
 	admin := pgtest.Server(t)
 	server := pgtest.Role(t, admin) // so that only its sessions are ended
 	svc := newService(t)
-	activate(t, svc, add(t, svc, server))
+	saved := add(t, svc, server)
+	id := saved.Uuid.String()
 	s := New(svc)
-	if _, err := s.Databases(bg); err != nil {
+	if _, err := s.DatabaseNames(bg, id); err != nil {
 		t.Fatalf("before drop: %v", err)
 	}
 
@@ -165,7 +83,7 @@ func TestDatabasesRecoverAfterServerDropsConnections(t *testing.T) {
 	time.Sleep(1500 * time.Millisecond)
 
 	for i := range 3 {
-		if _, err := s.Databases(bg); err != nil {
+		if _, err := s.DatabaseNames(bg, id); err != nil {
 			t.Errorf("call %d after drop: %v", i+1, err)
 		}
 	}
@@ -207,16 +125,16 @@ func TestConcurrentUseWhileSwitchingActiveConnection(t *testing.T) {
 				}
 				switch i % 4 {
 				case 0:
-					_, err := s.Databases(bg)
-					report("Databases", err)
+					_, err := s.DatabaseNames(bg, a.Uuid.String())
+					report("DatabaseNames", err)
 				case 1:
-					_, err := s.TablesFor(bg, other)
-					report("TablesFor", err)
+					_, err := s.Snapshot(bg, a.Uuid.String(), other, true)
+					report("Snapshot of another database", err)
 				case 2:
 					report("Run", runOnASession(eng, b.Uuid.String()))
 				default:
-					_, err := s.TableInfo(bg, b.Uuid.String())
-					report("TableInfo", err)
+					_, err := s.Snapshot(bg, b.Uuid.String(), "", true)
+					report("Snapshot", err)
 				}
 			}
 		}()
@@ -248,10 +166,8 @@ func TestUnavailableService(t *testing.T) {
 	s := New(conn.Unavailable(cause))
 
 	calls := map[string]func() error{
-		"Databases": func() error { _, err := s.Databases(bg); return err },
-		"TablesFor": func() error { _, err := s.TablesFor(bg, "x"); return err },
-		"Tables":    func() error { _, err := s.Tables(bg, "x"); return err },
-		"TableInfo": func() error { _, err := s.TableInfo(bg, "x"); return err },
+		"DatabaseNames": func() error { _, err := s.DatabaseNames(bg, "x"); return err },
+		"Snapshot":      func() error { _, err := s.Snapshot(bg, "x", "", false); return err },
 	}
 	for name, call := range calls {
 		err := call()
@@ -276,16 +192,13 @@ func TestMissingPasswordAndUnknownConnection(t *testing.T) {
 	}
 	s := New(svc)
 
-	if _, err := s.Tables(bg, id); !errors.Is(err, model.ErrPasswordRequired) {
-		t.Errorf("Tables: err = %v, want ErrPasswordRequired", err)
+	if _, err := s.DatabaseNames(bg, id); !errors.Is(err, model.ErrPasswordRequired) {
+		t.Errorf("DatabaseNames: err = %v, want ErrPasswordRequired", err)
 	}
-	if _, err := s.TableInfo(bg, id); !errors.Is(err, model.ErrPasswordRequired) {
-		t.Errorf("TableInfo: err = %v, want ErrPasswordRequired", err)
+	if _, err := s.Snapshot(bg, id, "", false); !errors.Is(err, model.ErrPasswordRequired) {
+		t.Errorf("Snapshot: err = %v, want ErrPasswordRequired", err)
 	}
-	if _, err := s.Tables(bg, "not-a-connection"); !errors.Is(err, model.ErrConnectionNotFound) {
-		t.Errorf("Tables: err = %v, want ErrConnectionNotFound", err)
-	}
-	if _, err := s.Databases(bg); err == nil {
-		t.Error("Databases without an active connection succeeded")
+	if _, err := s.Snapshot(bg, "not-a-connection", "", false); !errors.Is(err, model.ErrConnectionNotFound) {
+		t.Errorf("Snapshot: err = %v, want ErrConnectionNotFound", err)
 	}
 }

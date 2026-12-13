@@ -15,7 +15,7 @@ import {
   toastInfo,
   toastSuccess,
 } from "@/shared/toast"
-import { makeConnection } from "@/test/fixtures"
+import { makeConnection, makeSnapshot } from "@/test/fixtures"
 import { createTestQueryClient, renderWithProviders } from "@/test/render"
 import { FirstRun } from "./first-run"
 
@@ -29,7 +29,7 @@ vi.mock("@/api", async (importOriginal) => ({
     chooseCertificate: vi.fn(),
     describeCertificate: vi.fn(),
   },
-  schema: { listDatabases: vi.fn() },
+  schema: { getSnapshot: vi.fn() },
   appWindow: { titleBarDoubleClick: vi.fn() },
 }))
 vi.mock("@/shared/toast", () => ({
@@ -57,10 +57,12 @@ beforeEach(() => {
   vi.mocked(connections.keychainAvailable).mockResolvedValue(true)
   vi.mocked(connections.add).mockResolvedValue(saved)
   vi.mocked(connections.setActive).mockResolvedValue(undefined)
-  vi.mocked(schema.listDatabases).mockResolvedValue([
-    model.Database.createFrom({ Name: "shop", Tables: ["orders", "users"] }),
-    model.Database.createFrom({ Name: "postgres", Tables: [] }),
-  ])
+  vi.mocked(schema.getSnapshot).mockResolvedValue(
+    makeSnapshot([
+      { name: "public", tables: [{ name: "orders" }, { name: "users" }] },
+      { name: "pg_catalog", system: true, tables: [{ name: "pg_class" }] },
+    ]),
+  )
 })
 
 function Wrapper() {
@@ -158,8 +160,9 @@ describe("FirstRun", () => {
     // What the first run learned is in the cache for the app.
     expect(queryClient.getQueryData(queryKeys.connections)).toEqual([saved])
     expect(
-      queryClient.getQueryData(queryKeys.databases("uuid-new")),
-    ).toHaveLength(2)
+      queryClient.getQueryData(queryKeys.snapshot("uuid-new", "")),
+    ).toMatchObject({ database: "postgres" })
+    expect(schema.getSnapshot).toHaveBeenCalledWith("uuid-new", "")
     // The view does not move before the user says so.
     expect(useUiStore.getState().view).toBe("first-run")
 
@@ -276,7 +279,7 @@ describe("FirstRun", () => {
   })
 
   it("keeps a saved connection from being added twice: a later failure offers Try again, not the form", async () => {
-    vi.mocked(schema.listDatabases).mockRejectedValueOnce(
+    vi.mocked(schema.getSnapshot).mockRejectedValueOnce(
       new AppError("CONN_REFUSED", "connection reset"),
     )
     const { user } = renderFirstRun()
@@ -339,8 +342,8 @@ describe("FirstRun", () => {
   })
 
   it("says so when the server has no tables", async () => {
-    vi.mocked(schema.listDatabases).mockResolvedValue(
-      null as unknown as Array<model.Database>,
+    vi.mocked(schema.getSnapshot).mockResolvedValue(
+      makeSnapshot([{ name: "public" }]),
     )
     const { user } = renderFirstRun()
 

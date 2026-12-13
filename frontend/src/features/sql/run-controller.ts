@@ -22,6 +22,7 @@ const opening = new Map<string, Promise<string>>()
 async function ensureSession(
   tabId: string,
   connectionUUID: string,
+  database: string,
 ): Promise<string> {
   const existing = get(tabId).sessionId
   if (existing) return existing
@@ -29,7 +30,7 @@ async function ensureSession(
   let pending = opening.get(tabId)
   if (!pending) {
     pending = query
-      .openSession(connectionUUID)
+      .openSession(connectionUUID, database)
       .then((id) => {
         patch(tabId, { sessionId: id, connectionKey: connectionUUID })
         return id
@@ -54,6 +55,8 @@ export async function runTab(
   connectionUUID: string,
   sql: string,
   confirmed = false,
+  // The database of the tab; "" is the connection's own.
+  database = "",
 ): Promise<void> {
   const before = get(tabId)
   if (before.phase === "running" || sql.trim() === "") return
@@ -70,7 +73,7 @@ export async function runTab(
   })
 
   try {
-    const sessionId = await ensureSession(tabId, connectionUUID)
+    const sessionId = await ensureSession(tabId, connectionUUID, database)
     const result = await query.run(sessionId, runId, sql, confirmed)
     const cancelled = result.statements.some(
       (s) => s.error?.code === "CANCELLED",
@@ -108,6 +111,7 @@ export async function runTab(
             lost: {
               hadTx: before.txStatus !== "idle",
               connectionKey: connectionUUID,
+              database,
             },
           }
         : {}),
@@ -123,7 +127,7 @@ export async function reconnect(tabId: string): Promise<void> {
 
   patch(tabId, { reconnecting: true })
   try {
-    await ensureSession(tabId, lost.connectionKey)
+    await ensureSession(tabId, lost.connectionKey, lost.database)
     patch(tabId, {
       lost: null,
       reconnecting: false,

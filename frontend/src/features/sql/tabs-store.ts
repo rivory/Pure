@@ -4,10 +4,12 @@ import { strings } from "@/shared/strings"
 // A tab of the content area. `kind` tells which view it shows. Only query tabs
 // are opened today; the table kind is here so that a table view can be added
 // later without reshaping the store.
-export type Tab = { id: string; title: string } & (
-  | { kind: "query"; queryText: string }
-  | { kind: "table"; database: string; table: string }
-)
+export type Tab = { id: string; title: string } &
+  // `database` is the one the tab runs on; "" is the connection's own.
+  (
+    | { kind: "query"; queryText: string; database: string }
+    | { kind: "table"; database: string; table: string }
+  )
 
 export type QueryTab = Extract<Tab, { kind: "query" }>
 
@@ -19,19 +21,40 @@ interface TabsState {
   clearFocusRequest: () => void
   // Opens a new, empty query tab and makes it the active one.
   addTab: () => void
+  // Opens a query tab on a database, with some text, and makes it the active
+  // one. It returns the id of the tab.
+  openTab: (tab: {
+    database: string
+    queryText?: string
+    title?: string
+  }) => string
   // The last tab stays open. Closing the active one activates the last that remains.
   closeTab: (id: string) => void
   setActive: (id: string) => void
   updateQueryTab: (id: string, state: { queryText: string }) => void
 }
 
-function newQueryTab(id: string): QueryTab {
+function newQueryTab(
+  id: string,
+  { database = "", queryText = "", title = "" } = {},
+): QueryTab {
   return {
     kind: "query",
     id,
-    title: strings.sql.queryTabTitle(id),
-    queryText: "",
+    title: title || strings.sql.queryTabTitle(id),
+    queryText,
+    database,
   }
+}
+
+// The next free tab id: one more than the highest number in use.
+function nextId(tabs: Tab[]): string {
+  const used = tabs.map((tab) => {
+    const match = tab.title.match(/Query (\d+)/)
+    return match ? parseInt(match[1], 10) : 0
+  })
+  const ids = tabs.map((tab) => parseInt(tab.id, 10) || 0)
+  return String(Math.max(...used, ...ids, 0) + 1)
 }
 
 export const useTabsStore = create<TabsState>((set) => ({
@@ -42,12 +65,7 @@ export const useTabsStore = create<TabsState>((set) => ({
 
   addTab: () =>
     set(({ tabs }) => {
-      // The next free query number: one more than the highest in use.
-      const usedNumbers = tabs.map((tab) => {
-        const match = tab.title.match(/Query (\d+)/)
-        return match ? parseInt(match[1], 10) : 0
-      })
-      const id = String(Math.max(...usedNumbers, 0) + 1)
+      const id = nextId(tabs)
 
       return {
         tabs: [...tabs, newQueryTab(id)],
@@ -55,6 +73,21 @@ export const useTabsStore = create<TabsState>((set) => ({
         focusTabId: id,
       }
     }),
+
+  openTab: (tab) => {
+    let id = ""
+    set(({ tabs }) => {
+      id = nextId(tabs)
+
+      return {
+        tabs: [...tabs, newQueryTab(id, tab)],
+        activeTabId: id,
+        focusTabId: id,
+      }
+    })
+
+    return id
+  },
 
   closeTab: (id) =>
     set(({ tabs, activeTabId }) => {
