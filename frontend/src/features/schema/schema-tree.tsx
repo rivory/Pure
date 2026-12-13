@@ -21,7 +21,9 @@ import { useRefreshSnapshot, useSnapshot } from "./queries"
 import {
   browseSql,
   flattenTree,
-  hasNoRelations,
+  matchesElsewhere,
+  schemaOptions,
+  shownSchema,
   type TreeRow,
 } from "./tree-rows"
 
@@ -52,8 +54,12 @@ export function SchemaTree({ database }: { database: string }) {
   const openIds = useExpandStore((s) => s.open[scope])
   const filter = useExpandStore((s) => s.filter)
   const showSystem = useExpandStore((s) => s.showSystem)
-  const { toggle, setOpen, setFilter, setShowSystem } =
+  const chosen = useExpandStore((s) => s.schema[scope])
+  const { toggle, setOpen, setFilter, setShowSystem, setSchema } =
     useExpandStore.getState()
+  const schema = snapshot
+    ? shownSchema(schemaOptions(snapshot, showSystem), chosen)
+    : ""
 
   const rows = useMemo(
     () =>
@@ -61,11 +67,14 @@ export function SchemaTree({ database }: { database: string }) {
         ? flattenTree(snapshot, {
             open: new Set(openIds ?? []),
             filter,
-            showSystem,
+            schema,
           })
         : [],
-    [snapshot, openIds, filter, showSystem],
+    [snapshot, openIds, filter, schema],
   )
+  const elsewhere = snapshot
+    ? matchesElsewhere(snapshot, schema, filter, showSystem)
+    : []
 
   const [focusId, setFocusId] = useState<string | null>(null)
   const treeRef = useRef<HTMLDivElement>(null)
@@ -197,14 +206,11 @@ export function SchemaTree({ database }: { database: string }) {
               {text.retry}
             </Button>
           </div>
-        ) : rows.length === 0 ||
-          (snapshot &&
-            !filter.trim() &&
-            hasNoRelations(snapshot, showSystem)) ? (
+        ) : rows.length === 0 ? (
           <p className="p-2 text-xs text-ps-muted">
             {filter.trim()
               ? text.noMatch(filter.trim())
-              : text.empty(database || snapshot?.database || "")}
+              : text.empty(schema || database)}
           </p>
         ) : (
           <div
@@ -258,6 +264,16 @@ export function SchemaTree({ database }: { database: string }) {
         )}
       </div>
 
+      {elsewhere.map((m) => (
+        <button
+          key={m.schema}
+          type="button"
+          onClick={() => setSchema(scope, m.schema)}
+          className="flex-none rounded px-2 text-left text-xs text-ps-link hover:underline"
+        >
+          {text.matchesElsewhere(m.count, m.schema)}
+        </button>
+      ))}
       <p className="flex-none px-2 text-xs text-ps-muted">{text.hint}</p>
     </div>
   )

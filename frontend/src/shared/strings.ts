@@ -275,6 +275,9 @@ export const strings = {
     needConnectionLead: "You need to add ",
     needConnectionTail: "an active connection.",
     databaseLabel: "Database",
+    schemaLabel: "Schema",
+    matchesElsewhere: (n: number, schema: string) =>
+      `${n} ${n === 1 ? "match" : "matches"} in ${schema}`,
     filterLabel: "Filter tables and columns",
     treeLabel: "Tables and columns",
     hint: "Click a table to open its columns. Double-click to browse its rows.",

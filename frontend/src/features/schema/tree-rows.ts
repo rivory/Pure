@@ -1,15 +1,15 @@
 import type { Relation, SchemaNode, Snapshot } from "@/api"
 
-// The rows of the sidebar tree, as a flat list: a schema, its tables and views
-// when it is open, their columns (and partitions) when they are open. The
-// component only draws them. The rules are the canvas's (Sql.dc.html, "tree"):
-// a filter opens every schema, and opens a table only when one of its columns
-// matches, showing just the matching columns.
+// The rows of the sidebar tree, as a flat list: the tables and views of one
+// schema, their columns (and partitions) when they are open. The component only
+// draws them. The rules are the canvas's (Sql.dc.html, "tree"), except that the
+// schema is chosen in a select and is not a row: a filter opens a table only
+// when one of its columns matches, showing just the matching columns.
 
-export type RowKind = "schema" | "relation" | "column" | "more"
+export type RowKind = "relation" | "column" | "more"
 
 export interface TreeRow {
-  // Stable across renders: `s:schema`, `t:schema.table`.
+  // Stable across renders: `t:schema.table`.
   id: string
   kind: RowKind
   depth: number
@@ -32,14 +32,14 @@ export interface TreeOptions {
   // The ids of the rows the user opened.
   open: ReadonlySet<string>
   filter: string
-  showSystem: boolean
+  // The schema to list.
+  schema: string
   // The most rows the list holds; more are summarised by one "more" row.
   maxRows?: number
 }
 
 export const MAX_ROWS = 500
 
-export const schemaId = (schema: string) => `s:${schema}`
 export const relationId = (schema: string, name: string) =>
   `t:${schema}.${name}`
 
@@ -52,20 +52,43 @@ function keyColumns(rel: Relation): Set<string> {
   return keys
 }
 
-// The partitions of a relation, by "schema.name" of the parent.
-function childrenOf(schema: SchemaNode, all: Map<string, Relation>) {
-  const out = new Map<string, Relation[]>()
+// The partitions in a schema of each table of that schema, by parent name. A
+// partition whose parent is in another schema is listed on its own.
+function partitionsOf(schema: SchemaNode) {
+  const names = new Set(schema.relations.map((r) => r.name))
+  const children = new Map<string, Relation[]>()
+  const top: Relation[] = []
   for (const rel of schema.relations) {
-    const key = `${rel.parentSchema}.${rel.parent}`
-    if (!rel.parent || !all.has(key)) continue
-    out.set(key, [...(out.get(key) ?? []), rel])
+    if (
+      rel.parent &&
+      rel.parentSchema === schema.name &&
+      names.has(rel.parent)
+    ) {
+      children.set(rel.parent, [...(children.get(rel.parent) ?? []), rel])
+    } else {
+      top.push(rel)
+    }
   }
-  return out
+  return { top, children }
+}
+
+const columnHits = (rel: Relation, q: string) =>
+  q ? rel.columns.filter((c) => c.name.toLowerCase().includes(q)) : []
+
+// Whether a relation, or one of its partitions, matches the filter by its own
+// name or a column's.
+function matcher(children: Map<string, Relation[]>, q: string) {
+  const matches = (rel: Relation): boolean =>
+    !q ||
+    rel.name.toLowerCase().includes(q) ||
+    columnHits(rel, q).length > 0 ||
+    (children.get(rel.name) ?? []).some(matches)
+  return matches
 }
 
 export function flattenTree(
   snapshot: Snapshot,
-  { open, filter, showSystem, maxRows = MAX_ROWS }: TreeOptions,
+  { open, filter, schema, maxRows = MAX_ROWS }: TreeOptions,
 ): TreeRow[] {
   const q = filter.trim().toLowerCase()
   const rows: TreeRow[] = []
@@ -75,87 +98,47 @@ export function flattenTree(
     else rows.push(row)
   }
 
-  // Every relation by "schema.name", to find the parent of a partition.
-  const byName = new Map<string, Relation>()
-  for (const sc of snapshot.schemas) {
-    for (const rel of sc.relations) byName.set(`${sc.name}.${rel.name}`, rel)
-  }
+  const node = snapshot.schemas.find((s) => s.name === schema)
+  if (!node) return rows
+  const { top, children } = partitionsOf(node)
+  const matches = matcher(children, q)
 
-  for (const sc of snapshot.schemas) {
-    if (sc.system && !showSystem) continue
-
-    const partitions = childrenOf(sc, byName)
-    const columnHits = (rel: Relation) =>
-      q ? rel.columns.filter((c) => c.name.toLowerCase().includes(q)) : []
-    const nameHit = (rel: Relation) =>
-      !q ||
-      rel.name.toLowerCase().includes(q) ||
-      sc.name.toLowerCase().includes(q)
-    const matches = (rel: Relation): boolean =>
-      nameHit(rel) ||
-      columnHits(rel).length > 0 ||
-      (partitions.get(`${sc.name}.${rel.name}`) ?? []).some(matches)
-
-    // A partition hangs under its parent when the parent is in the snapshot.
-    const top = sc.relations.filter(
-      (rel) => !rel.parent || !byName.has(`${rel.parentSchema}.${rel.parent}`),
-    )
-    const shown = top.filter(matches)
-    if (q && shown.length === 0) continue
-
-    const schemaOpen = q ? true : open.has(schemaId(sc.name))
+  const emit = (rel: Relation, depth: number) => {
+    const id = relationId(node.name, rel.name)
+    const partitions = (children.get(rel.name) ?? []).filter(matches)
+    const hits = columnHits(rel, q)
+    const isOpen = q ? hits.length > 0 || partitions.length > 0 : open.has(id)
     push({
-      id: schemaId(sc.name),
-      kind: "schema",
-      depth: 0,
-      label: sc.name,
-      detail: "",
-      hasChildren: sc.relations.length > 0,
-      open: schemaOpen,
-      canSelect: true,
-      schema: sc.name,
+      id,
+      kind: "relation",
+      depth,
+      label: rel.name,
+      detail: rel.kind,
+      hasChildren: rel.columns.length > 0 || partitions.length > 0,
+      open: isOpen,
+      canSelect: rel.canSelect,
+      schema: node.name,
+      relation: rel,
     })
-    if (!schemaOpen) continue
+    if (!isOpen) return
 
-    const emit = (rel: Relation, depth: number) => {
-      const id = relationId(sc.name, rel.name)
-      const children = (partitions.get(`${sc.name}.${rel.name}`) ?? []).filter(
-        matches,
-      )
-      const hits = columnHits(rel)
-      const isOpen = q ? hits.length > 0 || children.length > 0 : open.has(id)
+    const keys = keyColumns(rel)
+    for (const col of q ? hits : rel.columns) {
       push({
-        id,
-        kind: "relation",
-        depth,
-        label: rel.name,
-        detail: rel.kind,
-        hasChildren: rel.columns.length > 0 || children.length > 0,
-        open: isOpen,
+        id: `${id}.${col.name}`,
+        kind: "column",
+        depth: depth + 1,
+        label: col.name,
+        detail: keys.has(col.name) ? `${col.type}, key` : col.type,
+        hasChildren: false,
+        open: false,
         canSelect: rel.canSelect,
-        schema: sc.name,
-        relation: rel,
+        schema: node.name,
       })
-      if (!isOpen) return
-
-      const keys = keyColumns(rel)
-      for (const col of q ? hits : rel.columns) {
-        push({
-          id: `${id}.${col.name}`,
-          kind: "column",
-          depth: depth + 1,
-          label: col.name,
-          detail: keys.has(col.name) ? `${col.type}, key` : col.type,
-          hasChildren: false,
-          open: false,
-          canSelect: rel.canSelect,
-          schema: sc.name,
-        })
-      }
-      for (const child of children) emit(child, depth + 1)
     }
-    for (const rel of shown) emit(rel, 1)
+    for (const child of partitions) emit(child, depth + 1)
   }
+  for (const rel of top.filter(matches)) emit(rel, 0)
 
   if (hidden > 0) {
     rows.push({
@@ -175,12 +158,63 @@ export function flattenTree(
   return rows
 }
 
-// Whether there is no table or view to show: nothing in the schemas that are
-// visible. An empty `public` is still "no tables yet".
-export function hasNoRelations(snapshot: Snapshot, showSystem: boolean) {
-  return snapshot.schemas.every(
-    (sc) => (sc.system && !showSystem) || sc.relations.length === 0,
+export interface SchemaOption {
+  name: string
+  system: boolean
+  // Tables and views in it.
+  count: number
+}
+
+// What the schema select lists: the schemas, the system ones only when asked
+// for and after the others.
+export function schemaOptions(
+  snapshot: Snapshot,
+  showSystem: boolean,
+): SchemaOption[] {
+  return snapshot.schemas
+    .filter((s) => showSystem || !s.system)
+    .map((s) => ({
+      name: s.name,
+      system: s.system,
+      count: s.relations.length,
+    }))
+    .sort((a, b) => Number(a.system) - Number(b.system))
+}
+
+// The schema to show: the one chosen if it is still there, else public if it
+// has tables, else the first that has some, else public, else the first.
+export function shownSchema(
+  options: SchemaOption[],
+  chosen: string | undefined,
+): string {
+  const names = options.map((o) => o.name)
+  if (chosen !== undefined && names.includes(chosen)) return chosen
+
+  const user = options.filter((o) => !o.system)
+  const publicOne = user.find((o) => o.name === "public")
+  if (publicOne && publicOne.count > 0) return publicOne.name
+  return (
+    user.find((o) => o.count > 0)?.name ?? publicOne?.name ?? names[0] ?? ""
   )
+}
+
+// How many tables of the other schemas in the select match the filter, so the
+// tree can say where else to look.
+export function matchesElsewhere(
+  snapshot: Snapshot,
+  schema: string,
+  filter: string,
+  showSystem: boolean,
+): { schema: string; count: number }[] {
+  const q = filter.trim().toLowerCase()
+  if (!q) return []
+  return snapshot.schemas
+    .filter((s) => s.name !== schema && (showSystem || !s.system))
+    .map((s) => ({
+      schema: s.name,
+      count: s.relations.filter(matcher(new Map(), q)).length,
+    }))
+    .filter((m) => m.count > 0)
 }
 
 // The first few tables and views of the schemas that are not system ones, as

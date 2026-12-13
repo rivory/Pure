@@ -100,6 +100,8 @@ describe("useRefreshSnapshot", () => {
 })
 
 describe("SchemaPanel", () => {
+  const item = (name: string) => screen.findByRole("treeitem", { name })
+
   it("asks for a connection while there is none", () => {
     renderPanel()
 
@@ -107,28 +109,27 @@ describe("SchemaPanel", () => {
     expect(schema.getSnapshot).not.toHaveBeenCalled()
   })
 
-  it("shows the schemas, hides the system ones, and opens down to the columns", async () => {
+  it("lists the tables of public, without a schema row, and opens one to its columns", async () => {
     activate("a")
     const user = userEvent.setup()
     renderPanel()
 
-    await user.click(await screen.findByRole("treeitem", { name: "public" }))
-    expect(screen.queryByRole("treeitem", { name: "pg_catalog" })).toBeNull()
-    await user.click(screen.getByRole("treeitem", { name: "orders" }))
+    await user.click(await item("orders"))
 
-    expect(screen.getByRole("treeitem", { name: "orders" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    )
+    expect(screen.queryByRole("treeitem", { name: "public" })).toBeNull()
+    expect(await item("orders")).toHaveAttribute("aria-expanded", "true")
     expect(screen.getByText("customer_email")).toBeInTheDocument()
     expect(screen.getByText("view")).toBeInTheDocument()
+    expect(screen.getByRole("combobox", { name: "Schema" })).toHaveTextContent(
+      "public",
+    )
   })
 
   it("filters tables and columns, and says when nothing matches", async () => {
     activate("a")
     const user = userEvent.setup()
     renderPanel()
-    await screen.findByRole("treeitem", { name: "public" })
+    await item("orders")
 
     await user.type(screen.getByLabelText("Filter tables and columns"), "email")
     expect(screen.getByText("customer_email")).toBeInTheDocument()
@@ -139,27 +140,49 @@ describe("SchemaPanel", () => {
     expect(screen.getByText("Nothing is called “zzz”.")).toBeInTheDocument()
   })
 
-  it("shows the system schemas from the menu", async () => {
+  it("offers the system schemas in the select once they are shown", async () => {
     activate("a")
     const user = userEvent.setup()
     renderPanel()
-    await screen.findByRole("treeitem", { name: "public" })
+    await item("orders")
 
     await user.click(screen.getByRole("button", { name: "Tree options" }))
     await user.click(
       screen.getByRole("menuitemcheckbox", { name: "Show system schemas" }),
     )
+    await user.click(screen.getByRole("combobox", { name: "Schema" }))
+    await user.click(await screen.findByRole("option", { name: /pg_catalog/ }))
 
-    expect(
-      screen.getByRole("treeitem", { name: "pg_catalog" }),
-    ).toBeInTheDocument()
+    expect(await item("pg_class")).toBeInTheDocument()
+    expect(screen.queryByRole("treeitem", { name: "orders" })).toBeNull()
+  })
+
+  it("switches to the schema where the filter has matches", async () => {
+    activate("a")
+    vi.mocked(schema.getSnapshot).mockResolvedValue(
+      makeSnapshot([
+        { name: "public", tables: [{ name: "users" }] },
+        { name: "shop", tables: [{ name: "orders" }] },
+      ]),
+    )
+    const user = userEvent.setup()
+    renderPanel()
+    await item("users")
+
+    await user.type(screen.getByLabelText("Filter tables and columns"), "order")
+    await user.click(screen.getByRole("button", { name: "1 match in shop" }))
+
+    expect(await item("orders")).toBeInTheDocument()
+    expect(screen.getByRole("combobox", { name: "Schema" })).toHaveTextContent(
+      "shop",
+    )
   })
 
   it("refreshes from the menu", async () => {
     activate("a")
     const user = userEvent.setup()
     renderPanel()
-    await screen.findByRole("treeitem", { name: "public" })
+    await item("orders")
 
     await user.click(screen.getByRole("button", { name: "Tree options" }))
     await user.click(screen.getByRole("menuitem", { name: "Refresh" }))
@@ -173,42 +196,37 @@ describe("SchemaPanel", () => {
     activate("a")
     const user = userEvent.setup()
     renderPanel()
-    await user.click(await screen.findByRole("treeitem", { name: "public" }))
 
-    await user.dblClick(screen.getByRole("treeitem", { name: "orders" }))
+    await user.dblClick(await item("orders"))
 
     const tabs = useTabsStore.getState().tabs
+    const sql = 'select * from "public"."orders" limit 100;'
     expect(tabs).toHaveLength(2)
     expect(tabs[1]).toMatchObject({
       title: "orders",
       database: "",
-      queryText: 'select * from "public"."orders" limit 100;',
+      queryText: sql,
     })
     expect(useTabsStore.getState().activeTabId).toBe(tabs[1].id)
-    expect(runTab).toHaveBeenCalledWith(
-      tabs[1].id,
-      "a",
-      'select * from "public"."orders" limit 100;',
-      false,
-      "",
-    )
+    expect(runTab).toHaveBeenCalledWith(tabs[1].id, "a", sql, false, "")
   })
 
   it("moves and opens with the keyboard", async () => {
     activate("a")
     const user = userEvent.setup()
     renderPanel()
-    const schemaRow = await screen.findByRole("treeitem", { name: "public" })
-    schemaRow.focus()
+    const orders = await item("orders")
+    orders.focus()
 
     await user.keyboard("{ArrowRight}")
-    expect(schemaRow).toHaveAttribute("aria-expanded", "true")
+    expect(orders).toHaveAttribute("aria-expanded", "true")
+    // Down to the first column, then left goes back to its table.
+    await user.keyboard("{ArrowDown}{ArrowLeft}")
+    expect(orders).toHaveFocus()
+    await user.keyboard("{ArrowLeft}")
+    expect(orders).toHaveAttribute("aria-expanded", "false")
     await user.keyboard("{ArrowDown}")
-    expect(screen.getByRole("treeitem", { name: "orders" })).toHaveFocus()
-    await user.keyboard("{ArrowLeft}")
-    expect(schemaRow).toHaveFocus()
-    await user.keyboard("{ArrowLeft}")
-    expect(schemaRow).toHaveAttribute("aria-expanded", "false")
+    expect(await item("big_orders")).toHaveFocus()
   })
 
   it("shows the error with its code, and reads again on Retry", async () => {
@@ -224,9 +242,7 @@ describe("SchemaPanel", () => {
     expect(alert).toHaveTextContent("PERMISSION_DENIED")
     await user.click(screen.getByRole("button", { name: "Retry" }))
 
-    expect(
-      await screen.findByRole("treeitem", { name: "public" }),
-    ).toBeInTheDocument()
+    expect(await item("orders")).toBeInTheDocument()
   })
 
   it("says so when the database has no tables", async () => {
@@ -237,7 +253,7 @@ describe("SchemaPanel", () => {
     renderPanel()
 
     expect(
-      await screen.findByText("No tables yet in postgres."),
+      await screen.findByText("No tables yet in public."),
     ).toBeInTheDocument()
   })
 
