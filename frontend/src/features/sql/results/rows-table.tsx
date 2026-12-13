@@ -1,9 +1,8 @@
+import { useState } from "react"
 import type { ResultSet } from "@/api"
 import { cn } from "@/shared/lib/utils"
-import { strings } from "@/shared/strings"
-import { formatCell, isNumericType } from "./format-cell"
-
-const text = strings.sql
+import { Cell, ValueDialog, type Expanded } from "./cell"
+import { isNumericType, typeLabel } from "./format-cell"
 
 // The rows of a result set that came with the run, in a plain table. The real
 // grid (sorting, copying, the row inspector, virtual scrolling) comes with
@@ -19,6 +18,9 @@ export function RowsTable({
   // The index of the first row, for the numbers in the gutter.
   firstRow?: number
 }) {
+  // The value shown whole, when a cell was expanded.
+  const [expanded, setExpanded] = useState<Expanded | null>(null)
+
   return (
     <div className="min-h-0 flex-1 overflow-auto border-t border-ps-line">
       <table className="w-full border-separate border-spacing-0 font-mono text-xs tabular-nums">
@@ -36,7 +38,7 @@ export function RowsTable({
               >
                 {column.name}
                 <span className="block font-sans text-xs text-ps-muted">
-                  {column.typeName}
+                  {typeLabel(column.typeName)}
                 </span>
               </th>
             ))}
@@ -55,16 +57,22 @@ export function RowsTable({
                     "h-7 whitespace-nowrap border-b border-ps-line px-3",
                     isNumericType(set.columns[c]?.typeName ?? "") &&
                       "text-right",
-                    cell === null && "text-ps-muted",
                   )}
                 >
-                  {cell === null ? text.nullCell : formatCell(cell)}
+                  <Cell
+                    value={cell}
+                    typeName={set.columns[c]?.typeName ?? ""}
+                    column={set.columns[c]?.name ?? ""}
+                    row={firstRow + r + 1}
+                    onExpand={setExpanded}
+                  />
                 </td>
               ))}
             </tr>
           ))}
         </tbody>
       </table>
+      <ValueDialog expanded={expanded} onClose={() => setExpanded(null)} />
     </div>
   )
 }

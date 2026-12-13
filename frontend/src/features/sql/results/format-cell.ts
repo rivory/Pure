@@ -1,12 +1,92 @@
-// The text of a cell. null is shown by the caller (as NULL), the rest is text:
-// numbers, booleans and text as they are, arrays and objects as JSON.
-export function formatCell(value: unknown): string {
-  if (value === null || value === undefined) return ""
-  if (typeof value === "string") return value
-  if (typeof value === "number" || typeof value === "boolean") {
-    return String(value)
+// How a value of a result is written, by the type of its column. The values are
+// the ones the backend sends (see query.Convert).
+
+// A value longer than this is cut in its cell and can be expanded.
+export const LONG = 80
+
+export interface Shown {
+  // What the cell says.
+  text: string
+  // Written in the muted colour: NULL and the empty string.
+  muted?: boolean
+  // The whole value, when the cell cannot show it all.
+  full?: string
+  // A uuid, shortened in the cell, to copy whole.
+  id?: string
+}
+
+const isJson = (typeName: string) => typeName === "json" || typeName === "jsonb"
+
+// An array as PostgreSQL writes it: {a,"b c",NULL}.
+function arrayText(values: unknown[]): string {
+  const element = (v: unknown): string => {
+    if (v === null) return "NULL"
+    if (Array.isArray(v)) return arrayText(v)
+    const s = typeof v === "object" ? JSON.stringify(v) : String(v)
+    return s === "" || /[\s,{}"\\]/.test(s) || /^null$/i.test(s)
+      ? `"${s.replace(/["\\]/g, "\\$&")}"`
+      : s
   }
-  return JSON.stringify(value)
+  return `{${values.map(element).join(",")}}`
+}
+
+function size(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+// bytea comes as \x and hex; past the cap, an ellipsis and the whole size.
+function bytes(value: string): Shown {
+  const match = /^\\x([0-9a-f]*)(?:…(\d+))?$/.exec(value)
+  if (!match) return { text: value }
+  const [, hex, total] = match
+  const count = total ? Number(total) : hex.length / 2
+  const start = hex.length > 16 || total ? `\\x${hex.slice(0, 16)}…` : value
+  return { text: `${start} (${size(count)})` }
+}
+
+// JSON laid out to be read; what does not parse stays as it is.
+function pretty(json: string): string {
+  try {
+    return JSON.stringify(JSON.parse(json), null, 2)
+  } catch {
+    return json
+  }
+}
+
+export function describeCell(value: unknown, typeName: string): Shown {
+  if (value === null || value === undefined) {
+    return { text: "NULL", muted: true }
+  }
+  if (value === "") return { text: "''", muted: true }
+
+  // A JSON list arrives as an array, and must not be written as one of
+  // PostgreSQL's.
+  if (isJson(typeName)) {
+    const json = typeof value === "string" ? value : JSON.stringify(value)
+    return /^[[{]/.test(json) || json.length > LONG
+      ? { text: json.slice(0, LONG), full: pretty(json) }
+      : { text: json }
+  }
+  if (typeName === "bytea" && typeof value === "string") return bytes(value)
+  if (typeName === "uuid" && typeof value === "string") {
+    return { text: `${value.slice(0, 8)}…`, id: value }
+  }
+
+  const written = Array.isArray(value)
+    ? arrayText(value)
+    : typeof value === "object"
+      ? JSON.stringify(value)
+      : String(value)
+  return written.length > LONG || written.includes("\n")
+    ? { text: written.slice(0, LONG), full: written }
+    : { text: written }
+}
+
+// The name of a type as SQL writes it: the server calls an array of text _text.
+export function typeLabel(typeName: string): string {
+  return typeName.startsWith("_") ? `${typeName.slice(1)}[]` : typeName
 }
 
 const NUMERIC_TYPES = new Set([

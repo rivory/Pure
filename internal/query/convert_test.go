@@ -4,6 +4,8 @@ import (
 	"math"
 	"math/big"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -57,8 +59,9 @@ func TestConvert(t *testing.T) {
 
 func TestConvertCutsALargeBytea(t *testing.T) {
 	got := Convert(0, make([]byte, maxBytea+10)).(string)
-	if want := 2 + 2*maxBytea + len("…"); len(got) != want || got[len(got)-len("…"):] != "…" {
-		t.Errorf("len = %d (ends %q), want %d ending with an ellipsis", len(got), got[len(got)-4:], want)
+	end := "…" + strconv.Itoa(maxBytea+10)
+	if want := 2 + 2*maxBytea + len(end); len(got) != want || !strings.HasSuffix(got, end) {
+		t.Errorf("len = %d, want %d ending with %q", len(got), want, end)
 	}
 }
 

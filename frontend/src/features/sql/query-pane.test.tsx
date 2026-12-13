@@ -724,3 +724,27 @@ describe("Format", () => {
     expect(query.run).not.toHaveBeenCalled()
   })
 })
+
+describe("a value too long for its cell", () => {
+  it("is shown whole, with the column and the row", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({
+          set: {
+            ...set([['{"plan":"pro"}']]),
+            columns: [column("props", "jsonb")],
+          },
+        }),
+      ]),
+    )
+    const user = renderPane("select props from events")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await user.click(
+      await screen.findByRole("button", { name: "Expand props, row 1" }),
+    )
+
+    const dialog = screen.getByRole("dialog", { name: "props, row 1" })
+    expect(dialog).toHaveTextContent('"plan": "pro"')
+  })
+})

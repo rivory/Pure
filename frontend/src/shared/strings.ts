@@ -384,6 +384,15 @@ export const strings = {
     queryFailed: "Query failed",
     queryFailedAt: (line: number, column: number) =>
       `Query failed on line ${line}, column ${column}`,
+    expand: "Expand",
+    expandValue: (column: string, row: number) =>
+      `Expand ${column}, row ${row}`,
+    valueTitle: (column: string, row: number) => `${column}, row ${row}`,
+    valueDescription: "The whole value.",
+    copyValue: "Copy",
+    copyId: (id: string) => `Copy id ${id}`,
+    copiedId: "Copied the id.",
+    copiedValue: "Copied the value.",
     format: "Format",
     formatted: "Formatted. ⌘Z undoes it.",
     alreadyFormatted: "Already formatted.",
