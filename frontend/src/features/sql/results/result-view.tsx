@@ -7,7 +7,7 @@ import { Skeleton } from "@/shared/ui/skeleton"
 import { setPageSize, showPage } from "../run-controller"
 import type { TabRun } from "../session-store"
 import type { ResultSet } from "@/api"
-import { ErrorCard } from "./error-card"
+import { ErrorCard, type GoToError } from "./error-card"
 import { collectNotices, NoticesTable } from "./notices-table"
 import { RowsFooter } from "./rows-footer"
 import { RowsTable } from "./rows-table"
@@ -55,10 +55,12 @@ function useElapsed(startedAt: number | null, active: boolean): number {
 export function ResultView({
   tabId,
   run,
+  goToError,
   onRunAgain,
 }: {
   tabId: string
   run: TabRun
+  goToError?: GoToError
   onRunAgain: () => void
 }) {
   const seconds = useElapsed(run.startedAt, run.phase === "running")
@@ -78,7 +80,7 @@ export function ResultView({
         return wasCancelled ? (
           <Cancelled run={run} onRunAgain={onRunAgain} />
         ) : (
-          <Done tabId={tabId} run={run} />
+          <Done tabId={tabId} run={run} goToError={goToError} />
         )
       }
       return (
@@ -108,7 +110,7 @@ export function ResultView({
       return <Cancelled run={run} onRunAgain={onRunAgain} />
 
     case "done":
-      return <Done tabId={tabId} run={run} />
+      return <Done tabId={tabId} run={run} goToError={goToError} />
   }
 }
 
@@ -190,7 +192,15 @@ function SetView({
   )
 }
 
-function Done({ tabId, run }: { tabId: string; run: TabRun }) {
+function Done({
+  tabId,
+  run,
+  goToError,
+}: {
+  tabId: string
+  run: TabRun
+  goToError?: GoToError
+}) {
   const [view, setView] = useState<"rows" | "messages">("rows")
   const result = run.result
   if (!result) return null
@@ -204,7 +214,12 @@ function Done({ tabId, run }: { tabId: string; run: TabRun }) {
     const [only] = statements
     if (only.error && notices.length === 0) {
       return (
-        <ErrorCard error={only.error} sql={run.sql} before={run.sqlBefore} />
+        <ErrorCard
+          error={only.error}
+          sql={run.sql}
+          before={run.sqlBefore}
+          goTo={goToError}
+        />
       )
     }
     const set = only.set
@@ -222,7 +237,12 @@ function Done({ tabId, run }: { tabId: string; run: TabRun }) {
         {showMessages ? (
           <NoticesTable notices={notices} />
         ) : only.error ? (
-          <ErrorCard error={only.error} sql={run.sql} before={run.sqlBefore} />
+          <ErrorCard
+            error={only.error}
+            sql={run.sql}
+            before={run.sqlBefore}
+            goTo={goToError}
+          />
         ) : set ? (
           <SetView tabId={tabId} run={run} set={set} />
         ) : null}
@@ -274,6 +294,7 @@ function Done({ tabId, run }: { tabId: string; run: TabRun }) {
                 error={failed.error}
                 sql={run.sql}
                 before={run.sqlBefore}
+                goTo={goToError}
               />
             </>
           )}

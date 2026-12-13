@@ -14,17 +14,25 @@ export function errorText(error: NonNullable<StatementResult["error"]>) {
   return lines.join("\n")
 }
 
+export interface GoToError {
+  line: number
+  go: () => void
+}
+
 // A statement that failed: where, what the server said, and a way to copy it.
 export function ErrorCard({
   error,
   sql,
   before = "",
+  goTo,
 }: {
   error: NonNullable<StatementResult["error"]>
   // The script that was run, to turn the position into a line and a column.
   sql: string
   // The editor's text before it, so that the line is one of the editor.
   before?: string
+  // Set while the editor still holds the text that failed.
+  goTo?: GoToError
 }) {
   const [copied, setCopied] = useState(false)
   const title =
@@ -57,6 +65,11 @@ export function ErrorCard({
         {errorText(error)}
       </pre>
       <span className="flex gap-2">
+        {goTo && (
+          <Button type="button" onClick={goTo.go}>
+            {text.goToLine(goTo.line)}
+          </Button>
+        )}
         <Button type="button" variant="outline" onClick={copy}>
           {copied ? text.copiedError : text.copyError}
         </Button>

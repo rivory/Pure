@@ -375,6 +375,7 @@ export const strings = {
     queryFailed: "Query failed",
     queryFailedAt: (line: number, column: number) =>
       `Query failed on line ${line}, column ${column}`,
+    goToLine: (line: number) => `Go to line ${line}`,
     copyError: "Copy error",
     copiedError: "Copied",
     cancelledAfter: (seconds: number) => `Cancelled after ${seconds} s`,
