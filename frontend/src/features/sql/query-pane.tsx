@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import CodeMirror from "@uiw/react-codemirror"
-import { sql } from "@codemirror/lang-sql"
-import { autocompletion, startCompletion } from "@codemirror/autocomplete"
+import { startCompletion } from "@codemirror/autocomplete"
 import { Prec } from "@codemirror/state"
 import { keymap } from "@codemirror/view"
 import type { model } from "@/api"
 import { connectionKey } from "@/features/connections/connection-key"
 import { useConnections } from "@/features/connections/queries"
-import { createSqlCompletions } from "@/features/sql/sql-completions"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import { useTheme } from "@/features/settings/theme-store"
 import { isMac } from "@/shared/lib/platform"
@@ -20,6 +18,7 @@ import { LostBanner } from "./lost-banner"
 import { cancelTab, reconnect, runTab } from "./run-controller"
 import { cancelKey, ResultView, useSlow } from "./results/result-view"
 import { useSessionStore, useTabRun } from "./session-store"
+import { useSqlLanguage } from "./use-sql-language"
 
 const text = strings.sql
 const runKey = isMac ? text.runKeyMac : text.runKeyOther
@@ -101,6 +100,8 @@ export function QueryPane({
     run.connectionKey ??
     (selectedConnection ? connectionKey(selectedConnection) : null)
 
+  const language = useSqlLanguage(connectionUUID, database)
+
   // The editor's keys call these, and they must see the latest text.
   const latest = useRef({ queryText, connectionUUID, running })
   latest.current = { queryText, connectionUUID, running }
@@ -174,11 +175,7 @@ export function QueryPane({
           autoFocus={autoFocus}
           height="200px"
           placeholder={text.editorPlaceholder}
-          extensions={[
-            sql(),
-            autocompletion({ override: [createSqlCompletions([])] }),
-            editorKeys.current,
-          ]}
+          extensions={[language, editorKeys.current]}
           onChange={setQueryText}
           theme={theme === "dark" ? "dark" : "light"}
           basicSetup={{ autocompletion: true, lintKeymap: true }}

@@ -54,7 +54,11 @@ type filler struct {
 	bytes   int64
 }
 
-func (s *resultStore) fill(session string) *filler { return &filler{s: s, session: session} }
+// The rows start as an empty list, not nil: a result with none reaches the
+// screen as [] and not as null.
+func (s *resultStore) fill(session string) *filler {
+	return &filler{s: s, session: session, rows: [][]any{}}
+}
 
 // add keeps a row, or says the memory is full: then the result set stops here.
 func (f *filler) add(row []any, size int64) bool {
