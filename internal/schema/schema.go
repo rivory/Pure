@@ -61,5 +61,5 @@ func (s *Service) DatabaseNames(ctx context.Context, connUUID string) ([]string,
 // databaseNamesSQL lists the databases the role may connect to.
 const databaseNamesSQL = `
 	SELECT datname FROM pg_database
-	WHERE datallowconn AND NOT datistemplate AND has_database_privilege(datname, 'CONNECT')
+	WHERE datallowconn AND NOT datistemplate AND has_database_privilege(oid, 'CONNECT')
 	ORDER BY datname`
