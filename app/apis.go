@@ -353,6 +353,17 @@ func (a *QueryAPI) Run(sessionID string, runID string, request query.Request) (*
 	return res, nil
 }
 
+// Statements cuts a script into its statements, with their byte offsets in it,
+// so that the editor can run the one under the cursor. It does not talk to the
+// server.
+func (a *QueryAPI) Statements(script string) []query.Statement {
+	if stmts := query.Split(script); stmts != nil {
+		return stmts
+	}
+
+	return []query.Statement{}
+}
+
 // GetPage returns rows of a result set a run produced: limit rows (1 to 1000)
 // from offset. A result that was dropped to free memory is NOT_FOUND.
 func (a *QueryAPI) GetPage(resultID string, offset int, limit int) (query.Page, error) {

@@ -5,6 +5,7 @@ import {
   GetPage,
   OpenSession,
   Run,
+  Statements,
 } from "../../wailsjs/go/app/QueryAPI"
 import type { query } from "../../wailsjs/go/models"
 import { call } from "./call"
@@ -51,6 +52,12 @@ export function run(
   confirmed: boolean = false,
 ): Promise<query.Result> {
   return call(() => Run(sessionId, runId, { sql, policy: "user", confirmed }))
+}
+
+// statements cuts a script into its statements. start and end are byte offsets
+// in the script (UTF-8), not indexes of the string.
+export function statements(script: string): Promise<query.Statement[]> {
+  return call(() => Statements(script))
 }
 
 // getPage returns limit rows (1 to 1000) of a result set from offset. A result

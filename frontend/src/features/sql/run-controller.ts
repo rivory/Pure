@@ -80,6 +80,8 @@ export async function runTab(
   confirmed = false,
   // The database of the tab; "" is the connection's own.
   database = "",
+  // The editor's text before sql, when sql is only a part of it.
+  textBefore = "",
 ): Promise<void> {
   const before = get(tabId)
   if (before.phase === "running" || before.txAction || sql.trim() === "") return
@@ -94,6 +96,7 @@ export async function runTab(
     needsConfirm: null,
     txError: null,
     sql,
+    sqlBefore: textBefore,
   })
 
   try {
@@ -122,7 +125,8 @@ export async function runTab(
         runId: null,
         error: before.error,
         sql: before.sql,
-        needsConfirm: { sql, detail: error.detail ?? "" },
+        sqlBefore: before.sqlBefore,
+        needsConfirm: { sql, before: textBefore, detail: error.detail ?? "" },
       })
       return
     }
