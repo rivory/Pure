@@ -114,6 +114,10 @@ export const strings = {
       view: "View",
     },
     newTab: { title: "New query tab", keywords: ["add", "editor", "open"] },
+    formatQuery: {
+      title: "Format query",
+      keywords: ["tidy", "indent", "beautify", "sql"],
+    },
     closeTab: { title: "Close tab", keywords: ["remove", "editor"] },
     reopenTab: {
       title: "Reopen closed tab",
@@ -380,6 +384,10 @@ export const strings = {
     queryFailed: "Query failed",
     queryFailedAt: (line: number, column: number) =>
       `Query failed on line ${line}, column ${column}`,
+    format: "Format",
+    formatted: "Formatted. ⌘Z undoes it.",
+    alreadyFormatted: "Already formatted.",
+    formatFailed: "This SQL could not be formatted, and was left as it is.",
     goToLine: (line: number) => `Go to line ${line}`,
     copyError: "Copy error",
     copiedError: "Copied",

@@ -1,21 +1,29 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { AlignLeft } from "lucide-react"
 import CodeMirror, { type EditorView } from "@uiw/react-codemirror"
 import { startCompletion } from "@codemirror/autocomplete"
 import { linter } from "@codemirror/lint"
 import { Prec } from "@codemirror/state"
 import { keymap } from "@codemirror/view"
 import type { model } from "@/api"
+import { useRegisterCommands } from "@/app/commands/use-register-commands"
 import { connectionKey } from "@/features/connections/connection-key"
 import { useConnections } from "@/features/connections/queries"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import { useTheme } from "@/features/settings/theme-store"
 import { isMac } from "@/shared/lib/platform"
 import { cn } from "@/shared/lib/utils"
-import { toastError } from "@/shared/toast"
+import {
+  toastError,
+  toastFailure,
+  toastInfo,
+  toastSuccess,
+} from "@/shared/toast"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Kbd } from "@/shared/ui/kbd"
 import { errorMark, goToMark, useErrorMark } from "./error-mark"
+import { formatSql } from "./format-sql"
 import { GuardDialog } from "./guard-dialog"
 import { LostBanner } from "./lost-banner"
 import { cancelTab, endTx, reconnect, runTab } from "./run-controller"
@@ -206,6 +214,54 @@ export function QueryPane({
     },
     [tabId],
   )
+  // Formats the selection, or the whole text, as one change that undo reverts.
+  const format = useCallback(async () => {
+    const view = editor.current
+    if (!view) return
+    const { doc, selection } = view.state
+    const { from, to } = selection.main.empty
+      ? { from: 0, to: doc.length }
+      : selection.main
+    const before = doc.sliceString(from, to)
+
+    let after: string
+    try {
+      after = await formatSql(before)
+    } catch {
+      toastFailure(text.formatFailed)
+      return
+    }
+    // Typed in while the formatter was loading: leave it alone.
+    if (view.state.doc !== doc) return
+    if (after === before) {
+      toastInfo(text.alreadyFormatted)
+      return
+    }
+    view.dispatch({
+      changes: { from, to, insert: after },
+      userEvent: "input.format",
+    })
+    view.focus()
+    toastSuccess(text.formatted)
+  }, [])
+
+  // Only the open tab is mounted, so the command is always about it.
+  useRegisterCommands(
+    useMemo(
+      () => [
+        {
+          id: "sql.format",
+          group: "tabs" as const,
+          title: strings.commands.formatQuery.title,
+          keywords: strings.commands.formatQuery.keywords,
+          icon: AlignLeft,
+          run: () => void format(),
+        },
+      ],
+      [format],
+    ),
+  )
+
   const cancel = useCallback(() => void cancelTab(tabId), [tabId])
 
   // The same keys when the focus is not in the editor (on the Run button, say).
@@ -307,6 +363,14 @@ export function QueryPane({
             <Kbd className="border-current text-current">{runKey}</Kbd>
           </Button>
         )}
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={queryText.trim() === ""}
+          onClick={() => void format()}
+        >
+          {text.format}
+        </Button>
         {!connectionUUID && (
           <span className="text-xs text-ps-muted">{text.noConnection}</span>
         )}

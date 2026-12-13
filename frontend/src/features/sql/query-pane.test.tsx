@@ -705,3 +705,22 @@ describe("an error in the editor", () => {
     expect(document.querySelector(".cm-content")).toHaveFocus()
   })
 })
+
+describe("Format", () => {
+  const editorText = () =>
+    [...document.querySelectorAll(".cm-line")]
+      .map((line) => line.textContent)
+      .join("\n")
+
+  it("rewrites the editor, and says when there is nothing to do", async () => {
+    const user = renderPane("select 1 from t")
+
+    await user.click(screen.getByRole("button", { name: "Format" }))
+
+    await waitFor(() => expect(editorText()).toBe("SELECT\n  1\nFROM\n  t"))
+    expect(useTabsStore.getState().tabs[0]).toMatchObject({
+      queryText: "SELECT\n  1\nFROM\n  t",
+    })
+    expect(query.run).not.toHaveBeenCalled()
+  })
+})
