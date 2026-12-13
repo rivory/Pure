@@ -3,7 +3,7 @@ import { waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { schema } from "@/api"
-import { useSessionStore, type TabRun } from "@/features/sql/session-store"
+import { useSessionStore } from "@/features/sql/session-store"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import { queryKeys } from "@/shared/lib/query-keys"
 import { makeSnapshot } from "@/test/fixtures"
@@ -17,9 +17,6 @@ vi.mock("@/api", async (importOriginal) => ({
 
 const snapshot = makeSnapshot([{ name: "public" }])
 
-const result = (schemaChanged: boolean) =>
-  ({ statements: [], schemaChanged }) as unknown as TabRun["result"]
-
 beforeEach(() => {
   vi.resetAllMocks()
   useTabsStore.setState(useTabsStore.getInitialState(), true)
@@ -28,28 +25,24 @@ beforeEach(() => {
 })
 
 describe("useRefreshAfterDdl", () => {
-  it("reads the tab's database again when a run changed the structure", async () => {
+  it("reads the tab's database again after a committed change", async () => {
     const id = useTabsStore.getState().openTab({ database: "analytics" })
     renderHookWithProviders(() => useRefreshAfterDdl())
 
-    useSessionStore
-      .getState()
-      .patch(id, { connectionKey: "a", result: result(true) })
+    useSessionStore.getState().patch(id, { connectionKey: "a", ddlCommits: 1 })
 
     await waitFor(() =>
       expect(schema.getSnapshot).toHaveBeenCalledWith("a", "analytics", true),
     )
-    // Another change to the tab's state is not another run.
+    // Another change to the tab's state is not another commit.
     useSessionStore.getState().patch(id, { pageSize: 25 })
     expect(schema.getSnapshot).toHaveBeenCalledTimes(1)
   })
 
-  it("leaves the schema alone after a run that changed none", () => {
+  it("leaves the schema alone when nothing was committed", () => {
     renderHookWithProviders(() => useRefreshAfterDdl())
 
-    useSessionStore
-      .getState()
-      .patch("1", { connectionKey: "a", result: result(false) })
+    useSessionStore.getState().patch("1", { connectionKey: "a", phase: "done" })
 
     expect(schema.getSnapshot).not.toHaveBeenCalled()
   })

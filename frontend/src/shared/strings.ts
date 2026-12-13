@@ -310,7 +310,13 @@ export const strings = {
     autoCommit: "Auto-commit",
     txOpen: "Transaction open",
     txFailed: "Failed. Roll back to continue.",
-    txHint: "Type ROLLBACK and run it to continue.",
+    txHint: "Press Rollback to continue.",
+    commit: "Commit",
+    rollback: "Rollback",
+    committing: "Committing…",
+    rollingBack: "Rolling back…",
+    committed: "Committed.",
+    rolledBack: "Rolled back.",
     running: (seconds: number, cancelKey: string) =>
       `Running for ${seconds} s. You can keep editing, or cancel with ${cancelKey}.`,
     rowCount: (n: number, ms: number) =>

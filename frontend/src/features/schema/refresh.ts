@@ -56,8 +56,7 @@ export function useRefreshAfterDdl(): void {
       useSessionStore.subscribe(({ runs }, before) => {
         for (const [tabId, run] of Object.entries(runs)) {
           if (
-            !run.result?.schemaChanged ||
-            run.result === before.runs[tabId]?.result ||
+            run.ddlCommits <= (before.runs[tabId]?.ddlCommits ?? 0) ||
             !run.connectionKey
           )
             continue

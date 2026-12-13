@@ -543,3 +543,46 @@ describe("QueryPane", () => {
     expect(query.openSession).toHaveBeenCalledTimes(2)
   })
 })
+
+describe("Commit and Rollback", () => {
+  const button = (name: string) => screen.queryByRole("button", { name })
+
+  async function runScript(txStatus: string) {
+    vi.mocked(query.run).mockResolvedValueOnce(ran([], { txStatus }))
+    const user = renderPane("begin")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    return user
+  }
+
+  it("are not there in auto-commit", async () => {
+    await runScript("idle")
+
+    expect(await screen.findByText("Auto-commit")).toBeInTheDocument()
+    expect(button("Commit")).toBeNull()
+    expect(button("Rollback")).toBeNull()
+  })
+
+  it("end an open transaction without touching the editor", async () => {
+    const user = await runScript("in_transaction")
+
+    await user.click(await screen.findByRole("button", { name: "Commit" }))
+
+    expect(query.run).toHaveBeenLastCalledWith(
+      "session-1",
+      expect.any(String),
+      "COMMIT",
+      true,
+    )
+    expect(await screen.findByText("Auto-commit")).toBeInTheDocument()
+    expect(useTabsStore.getState().tabs[0]).toMatchObject({
+      queryText: "begin",
+    })
+  })
+
+  it("leave only Rollback to a failed transaction", async () => {
+    await runScript("failed")
+
+    expect(await screen.findByRole("button", { name: "Commit" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Rollback" })).toBeEnabled()
+  })
+})

@@ -15,7 +15,7 @@ import { Button } from "@/shared/ui/button"
 import { Kbd } from "@/shared/ui/kbd"
 import { GuardDialog } from "./guard-dialog"
 import { LostBanner } from "./lost-banner"
-import { cancelTab, reconnect, runTab } from "./run-controller"
+import { cancelTab, endTx, reconnect, runTab } from "./run-controller"
 import { cancelKey, ResultView, useSlow } from "./results/result-view"
 import { useSessionStore, useTabRun } from "./session-store"
 import { useSqlLanguage } from "./use-sql-language"
@@ -23,36 +23,70 @@ import { useSqlLanguage } from "./use-sql-language"
 const text = strings.sql
 const runKey = isMac ? text.runKeyMac : text.runKeyOther
 
-// The transaction of the tab's session, read-only: Begin, Commit and Rollback
-// buttons come with the transactions stage (S5). Until then a transaction is
-// ended by running COMMIT or ROLLBACK.
-function TxStatus({
+// The transaction of the tab's session, with Commit and Rollback while one is
+// open. A Begin button comes with the transactions stage (S5); until then one is
+// started by running BEGIN.
+function TxBar({
   status,
+  action,
+  error,
+  busy,
+  onEnd,
 }: {
   status: "idle" | "in_transaction" | "failed"
+  action: "commit" | "rollback" | null
+  error: string | null
+  busy: boolean
+  onEnd: (action: "commit" | "rollback") => void
 }) {
-  if (status === "in_transaction") {
+  // A failed COMMIT leaves no transaction, and its reason must still be read.
+  const reason = error && (
+    <span role="alert" className="text-xs text-ps-err">
+      {error}
+    </span>
+  )
+  if (status === "idle") {
     return (
-      <span
-        role="status"
-        className="inline-flex h-6 items-center rounded-full border border-ps-warn px-2 text-xs text-ps-warn"
-      >
-        {text.txOpen}
-      </span>
+      <>
+        {reason}
+        <span className="text-xs text-ps-muted">{text.autoCommit}</span>
+      </>
     )
   }
-  if (status === "failed") {
-    return (
+  const failed = status === "failed"
+  return (
+    <>
+      {reason}
       <span
-        role="alert"
-        title={text.txHint}
-        className="inline-flex h-6 items-center rounded-full border border-ps-err px-2 text-xs text-ps-err"
+        role={failed ? "alert" : "status"}
+        title={failed ? text.txHint : undefined}
+        className={cn(
+          "inline-flex h-6 items-center rounded-full border px-2 text-xs",
+          failed ? "border-ps-err text-ps-err" : "border-ps-warn text-ps-warn",
+        )}
       >
-        {text.txFailed}
+        {failed ? text.txFailed : text.txOpen}
       </span>
-    )
-  }
-  return <span className="text-xs text-ps-muted">{text.autoCommit}</span>
+      {/* A failed transaction can only be rolled back. */}
+      <Button
+        type="button"
+        size="sm"
+        disabled={failed || busy}
+        onClick={() => onEnd("commit")}
+      >
+        {action === "commit" ? text.committing : text.commit}
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={busy}
+        onClick={() => onEnd("rollback")}
+      >
+        {action === "rollback" ? text.rollingBack : text.rollback}
+      </Button>
+    </>
+  )
 }
 
 // A query tab: the editor, Run and Cancel, and the result of the last run. The
@@ -210,8 +244,14 @@ export function QueryPane({
         {!connectionUUID && (
           <span className="text-xs text-ps-muted">{text.noConnection}</span>
         )}
-        <div className="ml-auto">
-          <TxStatus status={run.txStatus} />
+        <div className="ml-auto flex min-w-0 items-center gap-2">
+          <TxBar
+            status={run.txStatus}
+            action={run.txAction}
+            error={run.txError}
+            busy={running || run.txAction !== null}
+            onEnd={(action) => void endTx(tabId, action, database)}
+          />
         </div>
       </div>
 

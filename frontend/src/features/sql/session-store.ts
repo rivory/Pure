@@ -31,6 +31,13 @@ export interface TabRun {
   // Set when the connection was lost: the banner offers to reconnect.
   lost: { hadTx: boolean; connectionKey: string; database: string } | null
   reconnecting: boolean
+  // Commit or Rollback was pressed and the server has not answered.
+  txAction: "commit" | "rollback" | null
+  // Why the last Commit or Rollback failed.
+  txError: string | null
+  // How many times the tab has committed a change of the structure, so the
+  // schema is read again (see features/schema/refresh.ts).
+  ddlCommits: number
   // The rows of the page on screen when they are not among the first ones that
   // came with the run, by result set.
   pages: Record<string, PageState>
@@ -63,6 +70,9 @@ export const emptyRun: TabRun = {
   needsConfirm: null,
   lost: null,
   reconnecting: false,
+  txAction: null,
+  txError: null,
+  ddlCommits: 0,
   pages: {},
   pageSize: 100,
   pageIndex: {},
