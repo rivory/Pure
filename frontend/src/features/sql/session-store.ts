@@ -22,12 +22,15 @@ export interface TabRun {
   result: QueryResult | null
   // The script that produced result, so a position can be turned into a line.
   sql: string
+  // What the editor held before sql, when only a part of it was run, so that a
+  // line number is one of the editor.
+  sqlBefore: string
   // A rejection that is not about a statement (the connection was lost, the
   // script was refused).
   error: AppError | null
   // The script that needs the user's yes (an UPDATE without WHERE, for
   // example), with the lines that say why.
-  needsConfirm: { sql: string; detail: string } | null
+  needsConfirm: { sql: string; before: string; detail: string } | null
   // Set when the connection was lost: the banner offers to reconnect.
   lost: { hadTx: boolean; connectionKey: string; database: string } | null
   reconnecting: boolean
@@ -66,6 +69,7 @@ export const emptyRun: TabRun = {
   txStatus: "idle",
   result: null,
   sql: "",
+  sqlBefore: "",
   error: null,
   needsConfirm: null,
   lost: null,

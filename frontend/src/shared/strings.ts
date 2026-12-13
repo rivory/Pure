@@ -302,6 +302,10 @@ export const strings = {
     cancel: "Cancel",
     runKeyMac: "⌘↵",
     runKeyOther: "Ctrl ↵",
+    runAllKeyMac: "⇧⌘↵",
+    runAllKeyOther: "Ctrl Shift ↵",
+    runAllHint: (key: string) =>
+      `Runs the selection or the statement at the cursor. ${key} runs everything.`,
     cancelKeyMac: "⌘.",
     cancelKeyOther: "Ctrl .",
     editorLabel: "SQL",

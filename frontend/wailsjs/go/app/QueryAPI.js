@@ -25,3 +25,7 @@ export function OpenSession(arg1, arg2) {
 export function Run(arg1, arg2, arg3) {
   return window['go']['app']['QueryAPI']['Run'](arg1, arg2, arg3);
 }
+
+export function Statements(arg1) {
+  return window['go']['app']['QueryAPI']['Statements'](arg1);
+}

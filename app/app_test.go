@@ -211,7 +211,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 	}{
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetSnapshot", "ListDatabaseNames"}},
-		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "GetPage", "OpenSession", "Run"}},
+		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "GetPage", "OpenSession", "Run", "Statements"}},
 		{&TabsAPI{}, []string{"LoadTabs", "SaveTabs"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
 		{&SettingsAPI{}, nil},
@@ -259,6 +259,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&QueryAPI{}, "Run", "string,string,query.Request -> *query.Result,error"},
 		{&QueryAPI{}, "GetPage", "string,int,int -> query.Page,error"},
 		{&QueryAPI{}, "Cancel", "string -> error"},
+		{&QueryAPI{}, "Statements", "string -> []query.Statement"},
 		{&TabsAPI{}, "LoadTabs", " -> []model.Tab,error"},
 		{&TabsAPI{}, "SaveTabs", "[]model.Tab -> error"},
 		{&WindowAPI{}, "TitleBarPressedDouble", " -> "},
@@ -651,5 +652,16 @@ func TestTabsAreKeptByTheNextRun(t *testing.T) {
 	}
 	if len(tabs) != 1 || tabs[0].QueryText != "select 1" {
 		t.Errorf("tabs = %+v", tabs)
+	}
+}
+
+func TestStatementsIsAListEvenWhenThereIsNone(t *testing.T) {
+	q := &QueryAPI{}
+	if got := q.Statements("  -- nothing\n"); got == nil || len(got) != 0 {
+		t.Errorf("Statements = %#v, want an empty list", got)
+	}
+	got := q.Statements("select 1; select ';'")
+	if len(got) != 2 || got[1].SQL != "select ';'" || got[1].Start != 10 {
+		t.Errorf("Statements = %+v", got)
 	}
 }

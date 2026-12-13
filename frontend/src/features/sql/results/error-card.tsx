@@ -2,7 +2,7 @@ import { useState } from "react"
 import type { StatementResult } from "@/api"
 import { Button } from "@/shared/ui/button"
 import { strings } from "@/shared/strings"
-import { lineAndColumn } from "../byte-offset"
+import { byteLength, lineAndColumn } from "../byte-offset"
 
 const text = strings.sql
 
@@ -18,16 +18,22 @@ export function errorText(error: NonNullable<StatementResult["error"]>) {
 export function ErrorCard({
   error,
   sql,
+  before = "",
 }: {
   error: NonNullable<StatementResult["error"]>
   // The script that was run, to turn the position into a line and a column.
   sql: string
+  // The editor's text before it, so that the line is one of the editor.
+  before?: string
 }) {
   const [copied, setCopied] = useState(false)
   const title =
     error.position >= 0
       ? (() => {
-          const { line, column } = lineAndColumn(sql, error.position)
+          const { line, column } = lineAndColumn(
+            before + sql,
+            byteLength(before) + error.position,
+          )
           return text.queryFailedAt(line, column)
         })()
       : text.queryFailed

@@ -13,3 +13,5 @@ export function GetPage(arg1:string,arg2:number,arg3:number):Promise<query.Page>
 export function OpenSession(arg1:string,arg2:string):Promise<string>;
 
 export function Run(arg1:string,arg2:string,arg3:query.Request):Promise<query.Result>;
+
+export function Statements(arg1:string):Promise<Array<query.Statement>>;

@@ -19,6 +19,7 @@ vi.mock("@/api", async (importOriginal) => ({
     cancel: vi.fn(),
     getPage: vi.fn(),
     newRunId: vi.fn(),
+    statements: vi.fn(),
   },
 }))
 
@@ -87,6 +88,10 @@ beforeEach(() => {
   vi.mocked(query.newRunId).mockImplementation(() => `run-${++n}`)
   vi.mocked(query.openSession).mockResolvedValue("session-1")
   vi.mocked(query.cancel).mockResolvedValue()
+  // The tests of what is shown run their script whole.
+  vi.mocked(query.statements).mockImplementation(async (script) => [
+    { sql: script, start: 0, end: new TextEncoder().encode(script).length },
+  ])
 })
 
 describe("QueryPane", () => {
@@ -634,5 +639,36 @@ describe("a tab that belongs to a connection", () => {
     expect(
       await screen.findByText(/connection was deleted/),
     ).toBeInTheDocument()
+  })
+})
+
+describe("what runs", () => {
+  const script = "select 1;\nselect 2;"
+
+  function renderScript() {
+    vi.mocked(query.run).mockResolvedValue(ran([]))
+    vi.mocked(query.statements).mockResolvedValue([
+      { sql: "select 1", start: 0, end: 8 },
+      { sql: "select 2", start: 10, end: 18 },
+    ] as never)
+    return renderPane(script)
+  }
+  const sent = () => vi.mocked(query.run).mock.calls[0]?.[2]
+
+  it("is the statement at the cursor", async () => {
+    const user = renderScript()
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await waitFor(() => expect(sent()).toBe("select 1"))
+  })
+
+  it("is everything with Shift", async () => {
+    const user = renderScript()
+    screen.getByRole("button", { name: /^Run/ }).focus()
+
+    await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}")
+
+    await waitFor(() => expect(sent()).toBe(script))
   })
 })
