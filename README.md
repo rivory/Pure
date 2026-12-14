@@ -64,7 +64,7 @@ The sidebar shows the tables and views of one schema, with their columns. Choose
 - Cmd/Ctrl+Enter runs the statement at the cursor, or the selection. Cmd/Ctrl+Shift+Enter runs the selection, or the whole script.
 - A script stops at the first error. The error is underlined in the editor, and the result card offers "Go to line".
 - An `UPDATE` or `DELETE` without `WHERE`, a `TRUNCATE` or a `DROP` asks for confirmation first and lists the statements.
-- Type `BEGIN` to open a transaction. While one is open, the tab shows **Commit** and **Rollback**. Closing the tab asks first and rolls back. A commit is final.
+- Press **Begin**, or run `BEGIN`, to open a transaction. While one is open, the tab shows **Commit** and **Rollback**, how many statements ran and for how long, and a list of everything run in it. Closing the tab asks first and rolls back. A commit is final.
 - Completion offers tables, columns, aliases and schemas. **Format** (or the "Format query" command) tidies the SQL with `sql-formatter`, and leaves the text alone if the result would differ beyond spacing and letter case.
 - Tabs and their text are kept across restarts. Results are not.
 
@@ -72,7 +72,10 @@ The sidebar shows the tables and views of one schema, with their columns. Choose
 
 - The first 500 rows come with the run; later pages are read from the server (25 to 500 rows per page).
 - Click a column header to sort ascending, then descending, then the server's order. The rows are sorted in Go, so the query does not run again.
-- Right-click a result to copy a value, a row or a column name. **Expand** shows a long value in full.
+- Columns resize by dragging the edge of their header; double-click it to fit. **Expand** shows a long value in full.
+- **Find** searches every row kept, not only the page on screen. Enter and Shift+Enter step through the matches.
+- Select rows with click, Shift+click and Cmd/Ctrl+click. **Copy** writes the selection or the whole result as CSV, JSON or `INSERT` statements; Cmd/Ctrl+C copies the selection as tab-separated text.
+- Right-click a result to copy a value, a row, a row as SQL or a column name.
 - Results are capped at 50,000 rows and 64 MB in total. Server notices appear under **Messages**. Cancel stops a run; if the connection drops, **Reconnect** opens a new session.
 
 ### Keyboard shortcuts
@@ -156,8 +159,9 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 
 - [x] Connections: add, edit, delete and switch; URL paste; TLS modes up to verify-full; keychain or session passwords
 - [x] First run, schema tree with completion, query tabs with their own sessions, transactions, guards and paging
-- [x] Results: sorting in Go, column widths, notices, error marks in the editor; command palette and shortcuts
-- [ ] **Results and transactions (S4, S5):** find in results, copy as CSV, JSON and INSERT, a Begin button, isolation levels, read-only and production flags, a statement timeout per connection
+- [x] Results: sorting and find in Go, column widths, row selection, copy as CSV, JSON and INSERT, notices, error marks in the editor; command palette and shortcuts
+- [x] Transactions: a Begin button, and the list of what a transaction holds
+- [ ] **Transactions and safety (S5):** isolation levels, read-only and production flags, a statement timeout per connection
 - [ ] **History and objects (S6, S7, S8):** query history and saved queries (with folders), a structure tab and a `CREATE TABLE` view, functions, sequences and extensions in the tree, EXPLAIN with a plan viewer, export to a file
 - [ ] **Editing with review (S9):** staged cell edits and row deletes, reviewed with before and after values and applied in one transaction; read-only tables without a primary key
 - [ ] **Relations and connections (R, 3b):** a relations map from the foreign keys, an SSH tunnel, duplicate and test from the connection manager
