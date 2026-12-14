@@ -136,6 +136,43 @@ describe("tabs store", () => {
     })
   })
 
+  describe("reopenTab", () => {
+    it("brings back the last closed tab, with its text, under a new id", () => {
+      getState().openTab({ database: "shop", queryText: "select 2" })
+      getState().closeTab("2")
+
+      getState().reopenTab()
+
+      expect(getState().tabs.at(-1)).toMatchObject({
+        id: "2",
+        database: "shop",
+        queryText: "select 2",
+      })
+      expect(getState().activeTabId).toBe("2")
+      expect(getState().closed).toEqual([])
+    })
+
+    it("does not remember an empty tab, and does nothing with none", () => {
+      getState().addTab()
+      getState().closeTab("2")
+
+      getState().reopenTab()
+
+      expect(getState().tabs).toHaveLength(1)
+    })
+
+    it("remembers what Start fresh closes", () => {
+      getState().updateQueryTab("1", { queryText: "select 1" })
+
+      getState().startFresh()
+      getState().reopenTab()
+
+      expect(
+        getState().tabs.map((t) => t.kind === "query" && t.queryText),
+      ).toEqual(["", "select 1"])
+    })
+  })
+
   describe("updateQueryTab", () => {
     it("stores the text of one tab", () => {
       getState().addTab()

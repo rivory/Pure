@@ -3,11 +3,10 @@ import { QueryPane } from "@/features/sql/query-pane"
 import { RestoredBanner } from "@/features/sql/restored-banner"
 import { useConnections } from "@/features/connections/queries"
 import { connectionKey } from "@/features/connections/connection-key"
-import { closeTabSession } from "@/features/sql/run-controller"
+import { closeNow, requestCloseTab } from "@/features/sql/close-tab"
 import { useSessionStore } from "@/features/sql/session-store"
 import { TxCloseDialog } from "@/features/sql/tx-close-dialog"
 import { useTabsStore, type Tab } from "@/features/sql/tabs-store"
-import { useState } from "react"
 import { Plus, X } from "lucide-react"
 import { Button } from "@/shared/ui/button"
 import { assertNever } from "@/shared/lib/assert-never"
@@ -23,26 +22,11 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
   const activeTabId = useTabsStore((s) => s.activeTabId)
   const setActive = useTabsStore((s) => s.setActive)
   const addTab = useTabsStore((s) => s.addTab)
-  const closeTab = useTabsStore((s) => s.closeTab)
+  const closingTabId = useTabsStore((s) => s.closingTabId)
+  const askClose = useTabsStore((s) => s.askClose)
   const runs = useSessionStore((s) => s.runs)
   const { data: connections } = useConnections()
-  // The tab the user is asked about: it has a transaction that is not finished.
-  const [closing, setClosing] = useState<Tab | null>(null)
-
-  // Closing a tab ends its session; a transaction in it is rolled back, so the
-  // user is asked first.
-  function requestClose(tab: Tab) {
-    if (runs[tab.id]?.txStatus && runs[tab.id].txStatus !== "idle") {
-      setClosing(tab)
-      return
-    }
-    finishClose(tab)
-  }
-  function finishClose(tab: Tab) {
-    setClosing(null)
-    closeTab(tab.id)
-    void closeTabSession(tab.id)
-  }
+  const closing = tabs.find((t) => t.id === closingTabId)
   const connectionName = (tabId: string) => {
     const tab = tabs.find((t) => t.id === tabId)
     const key =
@@ -86,7 +70,7 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
                   size="icon"
                   aria-label={strings.sql.closeTab(tab.title)}
                   className="size-6 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
-                  onClick={() => requestClose(tab)}
+                  onClick={() => requestCloseTab(tab.id)}
                 >
                   <X className="h-3 w-3" />
                 </Button>
@@ -112,8 +96,8 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
       ))}
       <TxCloseDialog
         tabTitle={closing?.title ?? null}
-        onKeep={() => setClosing(null)}
-        onRollback={() => closing && finishClose(closing)}
+        onKeep={() => askClose(null)}
+        onRollback={() => closing && closeNow(closing.id)}
       />
     </Tabs.Root>
   )

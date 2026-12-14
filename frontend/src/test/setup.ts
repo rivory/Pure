@@ -32,3 +32,8 @@ Element.prototype.scrollIntoView = () => undefined
 afterEach(() => {
   cleanup()
 })
+
+// jsdom measures no text. CodeMirror asks for the rectangles of a range when it
+// scrolls something into view.
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+Range.prototype.getBoundingClientRect = () => new DOMRect()

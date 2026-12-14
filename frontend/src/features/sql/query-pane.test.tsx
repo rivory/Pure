@@ -672,3 +672,36 @@ describe("what runs", () => {
     await waitFor(() => expect(sent()).toBe(script))
   })
 })
+
+describe("an error in the editor", () => {
+  const script = "select 1,\n  nope"
+
+  async function fail() {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({
+          error: {
+            code: "DB",
+            sqlState: "42703",
+            message: 'column "nope" does not exist',
+            position: 12,
+          },
+        }),
+      ]),
+    )
+    const user = renderPane(script)
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    await screen.findByRole("button", { name: "Go to line 2" })
+    return user
+  }
+  const underlined = () =>
+    document.querySelector(".cm-lintRange-error")?.textContent
+
+  it("is underlined, and Go to line puts the focus there", async () => {
+    const user = await fail()
+
+    expect(underlined()).toBe("nope")
+    await user.click(screen.getByRole("button", { name: "Go to line 2" }))
+    expect(document.querySelector(".cm-content")).toHaveFocus()
+  })
+})

@@ -3,11 +3,14 @@ import {
   PanelLeft,
   Plus,
   PlugZap,
+  RotateCcw,
   Settings,
   SunMoon,
+  X,
 } from "lucide-react"
 import { useUiStore } from "@/app/ui-store"
 import { useThemeStore } from "@/features/settings/theme-store"
+import { requestCloseTab } from "@/features/sql/close-tab"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import { strings } from "@/shared/strings"
 import type { Command } from "./registry"
@@ -25,6 +28,27 @@ export const appCommands: readonly Command[] = [
     icon: Plus,
     shortcut: { key: "t" },
     run: () => useTabsStore.getState().addTab(),
+  },
+  // Enabled with one tab too, where it does nothing: the key must not reach
+  // the window and close it.
+  {
+    id: "tabs.close",
+    group: "tabs",
+    title: strings.commands.closeTab.title,
+    keywords: strings.commands.closeTab.keywords,
+    icon: X,
+    shortcut: { key: "w" },
+    run: () => requestCloseTab(useTabsStore.getState().activeTabId),
+  },
+  {
+    id: "tabs.reopen",
+    group: "tabs",
+    title: strings.commands.reopenTab.title,
+    keywords: strings.commands.reopenTab.keywords,
+    icon: RotateCcw,
+    shortcut: { key: "t", shift: true },
+    enabled: () => useTabsStore.getState().closed.length > 0,
+    run: () => useTabsStore.getState().reopenTab(),
   },
   {
     id: "connections.switch",

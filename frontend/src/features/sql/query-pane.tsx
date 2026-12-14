@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import CodeMirror, { type EditorView } from "@uiw/react-codemirror"
 import { startCompletion } from "@codemirror/autocomplete"
+import { linter } from "@codemirror/lint"
 import { Prec } from "@codemirror/state"
 import { keymap } from "@codemirror/view"
 import type { model } from "@/api"
@@ -14,6 +15,7 @@ import { toastError } from "@/shared/toast"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Kbd } from "@/shared/ui/kbd"
+import { errorMark, goToMark, useErrorMark } from "./error-mark"
 import { GuardDialog } from "./guard-dialog"
 import { LostBanner } from "./lost-banner"
 import { cancelTab, endTx, reconnect, runTab } from "./run-controller"
@@ -23,6 +25,10 @@ import { useSessionStore, useTabRun } from "./session-store"
 import { useSqlLanguage } from "./use-sql-language"
 
 const text = strings.sql
+// Marks come from the server's errors, not from a linter; this keeps them across
+// the editor's reconfigurations.
+const marks = linter(null)
+
 const runKey = isMac ? text.runKeyMac : text.runKeyOther
 const runAllKey = isMac ? text.runAllKeyMac : text.runAllKeyOther
 
@@ -159,6 +165,9 @@ export function QueryPane({
   const latest = useRef({ queryText, connectionUUID, running, runDatabase })
   latest.current = { queryText, connectionUUID, running, runDatabase }
   const editor = useRef<EditorView | null>(null)
+  const [view, setView] = useState<EditorView | null>(null)
+  const mark = errorMark(queryText, run)
+  useErrorMark(view, mark)
 
   // Runs the selection when there is one. Without, "current" is the statement at
   // the cursor and "all" the whole text. A Part is a run repeated.
@@ -261,9 +270,10 @@ export function QueryPane({
           autoFocus={autoFocus}
           height="200px"
           placeholder={text.editorPlaceholder}
-          extensions={[language, editorKeys.current]}
-          onCreateEditor={(view) => {
-            editor.current = view
+          extensions={[language, marks, editorKeys.current]}
+          onCreateEditor={(created) => {
+            editor.current = created
+            setView(created)
           }}
           onChange={setQueryText}
           theme={theme === "dark" ? "dark" : "light"}
@@ -323,6 +333,11 @@ export function QueryPane({
         <ResultView
           tabId={tabId}
           run={run}
+          goToError={
+            view && mark
+              ? { line: mark.line, go: () => goToMark(view, mark) }
+              : undefined
+          }
           onRunAgain={() => void start({ sql: run.sql, before: run.sqlBefore })}
         />
       </div>

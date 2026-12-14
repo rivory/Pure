@@ -114,6 +114,11 @@ export const strings = {
       view: "View",
     },
     newTab: { title: "New query tab", keywords: ["add", "editor", "open"] },
+    closeTab: { title: "Close tab", keywords: ["remove", "editor"] },
+    reopenTab: {
+      title: "Reopen closed tab",
+      keywords: ["restore", "undo", "editor"],
+    },
     switchConnection: {
       title: "Switch connection",
       keywords: ["database", "server", "change", "pick"],
@@ -375,6 +380,7 @@ export const strings = {
     queryFailed: "Query failed",
     queryFailedAt: (line: number, column: number) =>
       `Query failed on line ${line}, column ${column}`,
+    goToLine: (line: number) => `Go to line ${line}`,
     copyError: "Copy error",
     copiedError: "Copied",
     cancelledAfter: (seconds: number) => `Cancelled after ${seconds} s`,
