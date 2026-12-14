@@ -1,6 +1,7 @@
 import { defaultFilter } from "cmdk"
 import { useMemo, useRef } from "react"
 import { useUiStore } from "@/app/ui-store"
+import { browseTable } from "@/features/schema/schema-tree"
 import { useSaveStore } from "@/features/sql/save-query"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import {
@@ -14,6 +15,7 @@ import {
   CommandShortcut,
 } from "@/shared/ui/command"
 import { Kbd } from "@/shared/ui/kbd"
+import { isMac } from "@/shared/lib/platform"
 import { strings } from "@/shared/strings"
 import {
   listSections,
@@ -23,6 +25,8 @@ import {
 import { HISTORY_VALUE, HistoryGroup, useHistory } from "./history-group"
 import { SAVED_VALUE, SavedGroup, useSaved } from "./saved-group"
 import { COMMAND_PREFIX, formatShortcut } from "./shortcut"
+import type { FoundRelation } from "./find-relations"
+import { TABLE_VALUE, TableGroup, tableValue, useTables } from "./table-group"
 
 // The button of the top bar that opens the palette has data-palette-trigger.
 // When the palette closes and the element that had the focus before is gone or
@@ -103,6 +107,25 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
   const kept = useSaved(query.trim(), !commandsOnly)
   const showHistory = found.entries.length > 0 && !commandsOnly
   const showSaved = kept.entries.length > 0 && !commandsOnly
+  const tables = useTables(query.trim(), !commandsOnly)
+  const showTables = tables.entries.length > 0
+
+  function openTable(entry: FoundRelation, browse: boolean) {
+    const { connection, database } = tables
+    if (!connection) return
+    onRun(() => {
+      if (browse && entry.canSelect) {
+        browseTable(connection, database, entry.schema, entry.name)
+      } else {
+        useTabsStore.getState().openTable({
+          connectionId: connection,
+          database,
+          schema: entry.schema,
+          table: entry.name,
+        })
+      }
+    })
+  }
 
   function run(command: Cmd) {
     onRun(() => {
@@ -117,8 +140,21 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
   return (
     <Command
       label={strings.palette.label}
+      // Alt+Enter on a table browses its rows instead.
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || !e.altKey) return
+        const value = e.currentTarget
+          .querySelector('[cmdk-item][data-selected="true"]')
+          ?.getAttribute("data-value")
+        const entry = tables.entries.find((t) => tableValue(t) === value)
+        if (!entry) return
+        e.preventDefault()
+        openTable(entry, true)
+      }}
       filter={(value, search, keywords) =>
-        value.startsWith(HISTORY_VALUE) || value.startsWith(SAVED_VALUE)
+        value.startsWith(TABLE_VALUE) ||
+        value.startsWith(HISTORY_VALUE) ||
+        value.startsWith(SAVED_VALUE)
           ? 1
           : defaultFilter(value, search.replace(/^>\s*/, ""), keywords)
       }
@@ -134,6 +170,12 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
       />
       <CommandList aria-label={strings.palette.list}>
         <CommandEmpty>{strings.palette.empty}</CommandEmpty>
+        {showTables && (
+          <TableGroup
+            entries={tables.entries}
+            onOpen={(entry) => openTable(entry, false)}
+          />
+        )}
         {showSaved && (
           <SavedGroup
             entries={kept.entries}
@@ -174,7 +216,7 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
             }
           />
         )}
-        {(commandsOnly || (found.none && kept.none)) &&
+        {(commandsOnly || (!showTables && found.none && kept.none)) &&
           sections.map((section) => (
             <CommandGroup key={section.id} heading={section.label}>
               {section.commands.map((command) => {
@@ -221,10 +263,15 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
         </span>
         <span className="flex items-center gap-1">
           <Kbd>↵</Kbd>{" "}
-          {showHistory || showSaved
+          {showTables || showHistory || showSaved
             ? strings.palette.hintOpen
             : strings.palette.hintRun}
         </span>
+        {showTables && (
+          <span className="flex items-center gap-1">
+            <Kbd>{isMac ? "⌥↵" : "Alt ↵"}</Kbd> {strings.palette.hintBrowse}
+          </span>
+        )}
         <span className="flex items-center gap-1">
           <Kbd>esc</Kbd> {strings.palette.hintClose}
         </span>

@@ -25,6 +25,7 @@ vi.mock("@/api", async (importOriginal) => ({
   saved: { search: vi.fn(), save: vi.fn(), remove: vi.fn() },
   query: {
     run: vi.fn(),
+    newRunId: () => "run",
     openSession: vi.fn(),
     closeSession: vi.fn(),
     closeAllSessions: vi.fn(),
@@ -86,7 +87,7 @@ describe("command palette", () => {
     expect(input()).toHaveFocus()
     expect(input()).toHaveAttribute(
       "placeholder",
-      "Search past queries, or type > for commands",
+      "Search tables and queries, or type > for commands",
     )
     const dialog = palette()!
     expect(within(dialog).getByText("Tabs")).toBeInTheDocument()
@@ -484,5 +485,66 @@ describe("saved queries", () => {
 
     await waitFor(() => expect(savedApi.remove).toHaveBeenCalledWith(7))
     await waitFor(() => expect(active()).not.toHaveProperty("savedId", 7))
+  })
+})
+
+describe("tables in the palette", () => {
+  async function search() {
+    vi.mocked(connections.list).mockResolvedValue([saved])
+    vi.mocked(schema.getSnapshot).mockResolvedValue(
+      makeSnapshot([
+        {
+          name: "public",
+          tables: [
+            { name: "orders", columns: ["id", "email"] },
+            { name: "late_orders", kind: "view" },
+          ],
+        },
+      ]),
+    )
+    vi.mocked(query.openSession).mockResolvedValue("s")
+    vi.mocked(query.run).mockResolvedValue({
+      statements: [],
+      skipped: 0,
+      txStatus: "idle",
+      durationMs: 0,
+    } as never)
+    useConnectionStore.getState().select(connectionKey(saved))
+    const user = await renderApp()
+    await openWithKeys(user)
+    return user
+  }
+  const activeTab = () => {
+    const { tabs, activeTabId } = useTabsStore.getState()
+    return tabs.find((t) => t.id === activeTabId)!
+  }
+
+  it("are found by name or column, and open their structure", async () => {
+    const user = await search()
+
+    await user.type(input(), "email")
+    await waitFor(() =>
+      expect(optionNames()).toEqual([
+        expect.stringMatching(/public\.orders.*column email/),
+      ]),
+    )
+    await user.keyboard("{Enter}")
+
+    await waitFor(() => expect(palette()).toBeNull())
+    expect(activeTab()).toMatchObject({ kind: "table", table: "orders" })
+  })
+
+  it("are browsed with Alt+Enter, names that start with the text first", async () => {
+    const user = await search()
+
+    await user.type(input(), "orders")
+    await waitFor(() => expect(options()).toHaveLength(2))
+    await user.keyboard("{Alt>}{Enter}{/Alt}")
+
+    await waitFor(() => expect(palette()).toBeNull())
+    expect(activeTab()).toMatchObject({
+      kind: "query",
+      queryText: 'select * from "public"."orders" limit 100;',
+    })
   })
 })
