@@ -55,13 +55,15 @@ export function browseTable(
   void runTab(id, connectionUUID, sql, false, database)
 }
 
-// A row's name as it is typed in SQL: a table outside public with its schema.
+// A row's name as it is typed in SQL: a table or an object outside public with
+// its schema, a function without its argument types.
 function sqlName(row: TreeRow): string {
   const quoted = (name: string) =>
     needsQuotes(name) ? `"${name.replaceAll('"', '""')}"` : name
-  return row.kind === "relation" && row.schema !== "public"
-    ? `${quoted(row.schema)}.${quoted(row.label)}`
-    : quoted(row.label)
+  const name = row.name ?? row.label
+  return row.kind !== "column" && row.schema !== "public"
+    ? `${quoted(row.schema)}.${quoted(name)}`
+    : quoted(name)
 }
 
 // The tables and columns of one database, with a filter and a menu for Refresh
@@ -251,7 +253,7 @@ export function SchemaTree({ database }: { database: string }) {
             <ContextMenuTrigger>
               <div
                 onContextMenu={(e) => {
-                  // Only a table or a column has a menu.
+                  // Only a row has a menu.
                   if (!(e.target as Element).closest("[data-row-id]"))
                     e.preventDefault()
                 }}
@@ -286,7 +288,8 @@ export function SchemaTree({ database }: { database: string }) {
                       style={{ paddingLeft: 8 + row.depth * 12 }}
                       className={cn(
                         "group flex h-7 cursor-default items-center gap-2 rounded-md pr-2 text-sm outline-none hover:bg-ps-raise focus-visible:ring-2 focus-visible:ring-ps-link",
-                        row.kind === "column" && "text-xs text-ps-text2",
+                        (row.kind === "column" || row.kind === "object") &&
+                          "text-xs text-ps-text2",
                         !row.canSelect && "opacity-50",
                       )}
                     >

@@ -14,7 +14,7 @@ import (
 // and information_schema leaves out whatever the role does not own.
 //
 // All of it goes in one batch inside one read-only repeatable read transaction,
-// so it is one round trip and the five answers agree with each other.
+// so it is one round trip and the six answers agree with each other.
 
 // notInternal leaves out the schemas that are never shown: TOAST and the
 // temporary schemas of other sessions.
@@ -75,7 +75,43 @@ const (
 		JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE c.relkind IN ('r', 'p', 'm') AND ` + notInternal + `
 		ORDER BY i.indrelid, ic.relname`
+
+	// objectsSQL lists functions, procedures, aggregates, sequences and enum
+	// types outside the system schemas. Members of extensions are left out,
+	// and so are the sequences of identity columns, which belong to their
+	// column; those of serial columns are listed.
+	objectsSQL = `
+		SELECT * FROM (
+			SELECT n.nspname::text, p.proname::text,
+			       CASE p.prokind WHEN 'f' THEN 'function' WHEN 'p' THEN 'procedure' ELSE 'aggregate' END,
+			       ARRAY(SELECT format_type(u.t, NULL) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY u(t, o) ORDER BY u.o),
+			       CASE p.prokind WHEN 'f' THEN 1 WHEN 'p' THEN 2 ELSE 3 END
+			FROM pg_proc p
+			JOIN pg_namespace n ON n.oid = p.pronamespace
+			WHERE p.prokind IN ('f', 'p', 'a') AND ` + userSchema + `
+			  AND NOT EXISTS (SELECT 1 FROM pg_depend d
+			                  WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+			UNION ALL
+			SELECT n.nspname::text, c.relname::text, 'sequence', ARRAY[]::text[], 4
+			FROM pg_class c
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE c.relkind = 'S' AND ` + userSchema + `
+			  AND NOT EXISTS (SELECT 1 FROM pg_depend d
+			                  WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype IN ('e', 'i'))
+			UNION ALL
+			SELECT n.nspname::text, t.typname::text, 'enum', ARRAY[]::text[], 5
+			FROM pg_type t
+			JOIN pg_namespace n ON n.oid = t.typnamespace
+			WHERE t.typtype = 'e' AND ` + userSchema + `
+			  AND NOT EXISTS (SELECT 1 FROM pg_depend d
+			                  WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e')
+		) o
+		ORDER BY 1, 5, 2, 4`
 )
+
+// userSchema keeps the schemas of objectsSQL to those that are not system
+// ones: pg_catalog alone has thousands of functions.
+const userSchema = notInternal + ` AND NOT (n.nspname ~ '^pg_' OR n.nspname = 'information_schema')`
 
 var constraintKinds = map[string]string{
 	"p": ConstraintPrimary,
@@ -107,7 +143,7 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // read only
 
 	var batch pgx.Batch
-	for _, q := range []string{schemasSQL, relationsSQL, columnsSQL, constraintsSQL, indexesSQL} {
+	for _, q := range []string{schemasSQL, relationsSQL, columnsSQL, constraintsSQL, indexesSQL, objectsSQL} {
 		batch.Queue(q)
 	}
 	results := tx.SendBatch(ctx, &batch)
@@ -130,7 +166,7 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 	bySchema := map[string]int{}
 	for _, r := range schemaRows {
 		bySchema[r.Name] = len(snap.Schemas)
-		snap.Schemas = append(snap.Schemas, Schema{Name: r.Name, System: r.System, Relations: []Relation{}})
+		snap.Schemas = append(snap.Schemas, Schema{Name: r.Name, System: r.System, Relations: []Relation{}, Objects: []SchemaObject{}})
 	}
 
 	// Relations, found again by oid for the rows that follow.
@@ -271,6 +307,32 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 		if rel := relation(r.OID); rel != nil {
 			rel.Indexes = append(rel.Indexes, Index{Name: r.Name, Unique: r.Unique, Primary: r.Primary, Definition: r.Definition})
 		}
+	}
+
+	// Functions, sequences and enum types.
+	rows, err = results.Query()
+	if err != nil {
+		return nil, err
+	}
+	type objectRow struct {
+		Schema, Name, Kind string
+		Args               []string
+		Rank               int32
+	}
+	objectRows, err := pgx.CollectRows(rows, pgx.RowToStructByPos[objectRow])
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range objectRows {
+		si, ok := bySchema[r.Schema]
+		if !ok {
+			continue
+		}
+		o := SchemaObject{Name: r.Name, Kind: r.Kind}
+		if len(r.Args) > 0 {
+			o.Args = r.Args
+		}
+		snap.Schemas[si].Objects = append(snap.Schemas[si].Objects, o)
 	}
 
 	if err := results.Close(); err != nil {

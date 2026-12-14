@@ -547,10 +547,27 @@ export namespace schema {
 		    return a;
 		}
 	}
+	export class SchemaObject {
+	    name: string;
+	    kind: string;
+	    args?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SchemaObject(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.args = source["args"];
+	    }
+	}
 	export class Schema {
 	    name: string;
 	    system: boolean;
 	    relations: Relation[];
+	    objects: SchemaObject[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Schema(source);
@@ -561,6 +578,7 @@ export namespace schema {
 	        this.name = source["name"];
 	        this.system = source["system"];
 	        this.relations = this.convertValues(source["relations"], Relation);
+	        this.objects = this.convertValues(source["objects"], SchemaObject);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -581,6 +599,7 @@ export namespace schema {
 		    return a;
 		}
 	}
+	
 	export class Snapshot {
 	    database: string;
 	    // Go type: time
