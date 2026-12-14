@@ -22,6 +22,11 @@ import { ResizeHandle } from "./resize-handle"
 
 const text = strings.sql
 
+export type Mark = "match" | "current"
+
+const reveal = (cell: HTMLElement | null) =>
+  cell?.scrollIntoView({ block: "nearest", inline: "nearest" })
+
 // Says that a column can be sorted, faintly, and which way it is.
 function SortMark({ desc }: { desc: boolean | undefined }) {
   const Icon = desc === undefined ? ChevronsUpDown : desc ? ArrowDown : ArrowUp
@@ -47,6 +52,7 @@ export function RowsTable({
   firstRow = 0,
   sort,
   onSort,
+  mark,
 }: {
   set: ResultSet
   // The rows to show: the ones that came with the run, then the loaded pages.
@@ -56,6 +62,9 @@ export function RowsTable({
   // The column the rows are ordered by, and the click that changes it.
   sort?: { column: number; desc: boolean }
   onSort: (column: number) => void
+  // Whether a cell, by the number of its row among all of them, matches the
+  // search, and is the match gone to.
+  mark?: (row: number, column: number) => Mark | undefined
 }) {
   // The value shown whole, when a cell was expanded.
   const [expanded, setExpanded] = useState<Expanded | null>(null)
@@ -168,28 +177,37 @@ export function RowsTable({
                   <td className="h-7 border-b border-ps-line px-3 text-right text-ps-muted">
                     {firstRow + r + 1}
                   </td>
-                  {row.map((cell, c) => (
-                    <td
-                      key={c}
-                      data-column={c}
-                      onContextMenu={() => setTarget({ column: c, row })}
-                      className={cn(
-                        "h-7 whitespace-nowrap border-b border-ps-line px-3",
-                        isNumericType(set.columns[c]?.typeName ?? "") &&
-                          "text-right",
-                      )}
-                    >
-                      <div {...box(c)}>
-                        <Cell
-                          value={cell}
-                          typeName={set.columns[c]?.typeName ?? ""}
-                          column={set.columns[c]?.name ?? ""}
-                          row={firstRow + r + 1}
-                          onExpand={setExpanded}
-                        />
-                      </div>
-                    </td>
-                  ))}
+                  {row.map((cell, c) => {
+                    const found = mark?.(firstRow + r, c)
+                    return (
+                      <td
+                        key={c}
+                        data-column={c}
+                        data-found={found}
+                        // Brought into sight when it is the one gone to.
+                        ref={found === "current" ? reveal : undefined}
+                        onContextMenu={() => setTarget({ column: c, row })}
+                        className={cn(
+                          "h-7 whitespace-nowrap border-b border-ps-line px-3",
+                          isNumericType(set.columns[c]?.typeName ?? "") &&
+                            "text-right",
+                          found && "bg-ps-warn/20",
+                          found === "current" &&
+                            "outline outline-2 -outline-offset-2 outline-ps-warn",
+                        )}
+                      >
+                        <div {...box(c)}>
+                          <Cell
+                            value={cell}
+                            typeName={set.columns[c]?.typeName ?? ""}
+                            column={set.columns[c]?.name ?? ""}
+                            row={firstRow + r + 1}
+                            onExpand={setExpanded}
+                          />
+                        </div>
+                      </td>
+                    )
+                  })}
                   <td aria-hidden className="border-b border-ps-line" />
                 </tr>
               ))}

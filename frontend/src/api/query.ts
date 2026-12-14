@@ -2,6 +2,7 @@ import {
   Cancel,
   CloseAllSessions,
   CloseSession,
+  Find,
   GetPage,
   GetSortedPage,
   OpenSession,
@@ -81,6 +82,17 @@ export function getSortedPage(
   desc: boolean,
 ): Promise<query.Page> {
   return call(() => GetSortedPage(resultId, offset, limit, column, desc))
+}
+
+// find lists the cells of a result set holding a text, over every row kept.
+// column and desc are the sort on screen, column -1 for none.
+export function find(
+  resultId: string,
+  needle: string,
+  column: number,
+  desc: boolean,
+): Promise<query.Found> {
+  return call(() => Find(resultId, needle, column, desc))
 }
 
 // cancel stops the run with this ID. Once the run has ended it rejects with

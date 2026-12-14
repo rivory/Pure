@@ -20,6 +20,7 @@ vi.mock("@/api", async (importOriginal) => ({
     cancel: vi.fn(),
     getPage: vi.fn(),
     getSortedPage: vi.fn(),
+    find: vi.fn(),
     newRunId: vi.fn(),
     statements: vi.fn(),
   },
@@ -889,5 +890,62 @@ describe("sorting a result", () => {
     expect(header).not.toHaveAttribute("aria-sort")
     expect(query.getSortedPage).toHaveBeenCalledTimes(2)
     expect(query.run).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("find in a result", () => {
+  async function search(matches: { row: number; column: number }[]) {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({
+          set: set([
+            ["1", "ann"],
+            ["2", "anna"],
+          ]),
+        }),
+      ]),
+    )
+    vi.mocked(query.find).mockResolvedValue({
+      matches,
+      more: false,
+    } as unknown as Awaited<ReturnType<typeof query.find>>)
+    const user = renderPane("select id, name from users")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    const box = await screen.findByRole("textbox", { name: "Find in results" })
+    await user.type(box, "ann")
+    return { user, box }
+  }
+  const cell = (name: string) => screen.getByRole("cell", { name })
+
+  it("counts the matches and steps through them, round the end", async () => {
+    const { user } = await search([
+      { row: 0, column: 1 },
+      { row: 1, column: 1 },
+    ])
+
+    await screen.findByText("1 of 2")
+    expect(query.find).toHaveBeenLastCalledWith("set-1", "ann", -1, false)
+    expect(cell("ann")).toHaveAttribute("data-found", "current")
+    expect(cell("anna")).toHaveAttribute("data-found", "match")
+
+    await user.keyboard("{Enter}")
+    expect(screen.getByText("2 of 2")).toBeInTheDocument()
+    expect(cell("anna")).toHaveAttribute("data-found", "current")
+
+    await user.keyboard("{Enter}")
+    expect(screen.getByText("1 of 2")).toBeInTheDocument()
+
+    await user.keyboard("{Shift>}{Enter}{/Shift}")
+    expect(screen.getByText("2 of 2")).toBeInTheDocument()
+
+    await user.keyboard("{Escape}")
+    expect(cell("ann")).not.toHaveAttribute("data-found")
+  })
+
+  it("says when nothing matches", async () => {
+    await search([])
+
+    expect(await screen.findByText("No matches")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Next match" })).toBeNull()
   })
 })

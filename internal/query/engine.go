@@ -55,6 +55,13 @@ func (e *Engine) GetPage(resultID string, offset, limit int) (Page, error) {
 	return e.results.page(resultID, offset, limit)
 }
 
+// Find looks for a text in every row kept of a result set, without regard to
+// case. The rows are numbered as GetSortedPage orders them for the same column,
+// or as GetPage does when column is -1.
+func (e *Engine) Find(resultID, needle string, column int, desc bool) (Found, error) {
+	return e.results.find(resultID, needle, column, desc)
+}
+
 // GetSortedPage is GetPage with the rows in the order of one column.
 func (e *Engine) GetSortedPage(resultID string, offset, limit, column int, desc bool) (Page, error) {
 	return e.results.sortedPage(resultID, offset, limit, column, desc)

@@ -48,6 +48,7 @@ type queryService interface {
 	Session(id string) (*query.Session, bool)
 	GetPage(resultID string, offset, limit int) (query.Page, error)
 	GetSortedPage(resultID string, offset, limit, column int, desc bool) (query.Page, error)
+	Find(resultID, needle string, column int, desc bool) (query.Found, error)
 	// Close closes every session.
 	Close()
 }
@@ -393,6 +394,17 @@ func (a *QueryAPI) GetSortedPage(resultID string, offset int, limit int, column 
 	}
 
 	return page, nil
+}
+
+// Find lists the cells of a result set that hold a text, over every row kept.
+// column and desc are the sort on screen, column -1 for none.
+func (a *QueryAPI) Find(resultID string, needle string, column int, desc bool) (query.Found, error) {
+	found, err := a.svc().Find(resultID, needle, column, desc)
+	if err != nil {
+		return query.Found{}, fail("Find", err)
+	}
+
+	return found, nil
 }
 
 // Cancel stops the run with the given ID. A run that ended already is a

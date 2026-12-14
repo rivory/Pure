@@ -8,6 +8,8 @@ export function CloseAllSessions():Promise<void>;
 
 export function CloseSession(arg1:string):Promise<void>;
 
+export function Find(arg1:string,arg2:string,arg3:number,arg4:boolean):Promise<query.Found>;
+
 export function GetPage(arg1:string,arg2:number,arg3:number):Promise<query.Page>;
 
 export function GetSortedPage(arg1:string,arg2:number,arg3:number,arg4:number,arg5:boolean):Promise<query.Page>;

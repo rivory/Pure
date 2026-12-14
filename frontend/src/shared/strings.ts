@@ -389,6 +389,13 @@ export const strings = {
       `Query failed on line ${line}, column ${column}`,
     resizeColumn: (column: string) => `Resize column ${column}`,
     sortedHere: "Sorted here, not in the query.",
+    find: "Find",
+    findLabel: "Find in results",
+    findCount: (at: number, total: number, more: boolean) =>
+      `${at} of ${total}${more ? "+" : ""}`,
+    noMatches: "No matches",
+    findPrev: "Previous match",
+    findNext: "Next match",
     dontShowAgain: "OK, don't show again",
     closeNotice: "Close",
     expand: "Expand",

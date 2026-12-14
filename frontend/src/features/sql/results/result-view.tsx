@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { cn } from "@/shared/lib/utils"
 import { isMac } from "@/shared/lib/platform"
 import { strings } from "@/shared/strings"
@@ -10,7 +10,8 @@ import type { ResultSet } from "@/api"
 import { ErrorCard, type GoToError } from "./error-card"
 import { collectNotices, NoticesTable } from "./notices-table"
 import { RowsFooter } from "./rows-footer"
-import { RowsTable } from "./rows-table"
+import { RowsTable, type Mark } from "./rows-table"
+import { FindBar, useFind } from "./find"
 import { showSortNotice } from "./sort-notice"
 import { StatementList, statementSummary } from "./statement-list"
 
@@ -120,7 +121,10 @@ function ResultHeader({
   noticeCount,
   view,
   onView,
+  children,
 }: {
+  // At the right end of the line.
+  children?: ReactNode
   hint: string
   noticeCount: number
   view: "rows" | "messages"
@@ -151,6 +155,7 @@ function ResultHeader({
         </div>
       )}
       <span className="text-xs text-ps-muted">{hint}</span>
+      {children}
     </div>
   )
 }
@@ -160,10 +165,12 @@ function SetView({
   tabId,
   run,
   set,
+  mark,
 }: {
   tabId: string
   run: TabRun
   set: ResultSet
+  mark: (row: number, column: number) => Mark | undefined
 }) {
   const size = run.pageSize
   const index = run.pageIndex[set.id] ?? 0
@@ -186,6 +193,7 @@ function SetView({
         rows={rows}
         firstRow={start}
         sort={sort}
+        mark={mark}
         onSort={(column) => {
           // Not for the click that takes the sort away.
           if (sort?.column !== column || !sort.desc) showSortNotice()
@@ -216,11 +224,22 @@ function Done({
 }) {
   const [view, setView] = useState<"rows" | "messages">("rows")
   const result = run.result
-  if (!result) return null
-  const statements = result.statements
+  const statements = result?.statements ?? []
   const failed = statements.find((s) => s.error)
   const notices = collectNotices(statements)
   const showMessages = view === "messages" && notices.length > 0
+  // The rows on screen: of the one statement, or of the last one that has any.
+  const lastSet = [...statements].reverse().find((s) => s.set)?.set
+  const shownSet = showMessages
+    ? undefined
+    : statements.length === 1
+      ? statements[0].set
+      : failed
+        ? undefined
+        : lastSet
+  const find = useFind(tabId, shownSet)
+  const findBar = shownSet && shownSet.rowCount > 0 && <FindBar find={find} />
+  if (!result) return null
 
   // One statement: its rows, its summary, or its error.
   if (statements.length === 1) {
@@ -246,7 +265,9 @@ function Done({
           noticeCount={notices.length}
           view={view}
           onView={setView}
-        />
+        >
+          {findBar}
+        </ResultHeader>
         {showMessages ? (
           <NoticesTable notices={notices} />
         ) : only.error ? (
@@ -257,14 +278,13 @@ function Done({
             goTo={goToError}
           />
         ) : set ? (
-          <SetView tabId={tabId} run={run} set={set} />
+          <SetView tabId={tabId} run={run} set={set} mark={find.mark} />
         ) : null}
       </>
     )
   }
 
   // Several statements: one row each, and the rows of the last one that has any.
-  const lastSet = [...statements].reverse().find((s) => s.set)?.set
   return (
     <>
       <ResultHeader
@@ -280,7 +300,9 @@ function Done({
         noticeCount={notices.length}
         view={view}
         onView={setView}
-      />
+      >
+        {findBar}
+      </ResultHeader>
       {showMessages ? (
         <NoticesTable notices={notices} />
       ) : (
@@ -312,7 +334,7 @@ function Done({
             </>
           )}
           {!failed && lastSet && (
-            <SetView tabId={tabId} run={run} set={lastSet} />
+            <SetView tabId={tabId} run={run} set={lastSet} mark={find.mark} />
           )}
         </>
       )}

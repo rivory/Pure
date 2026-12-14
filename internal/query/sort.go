@@ -177,21 +177,28 @@ func orderOf(rows [][]any, column int, kind sortKind, desc bool) []int {
 	return order
 }
 
-// sortedPage returns rows [offset, offset+limit) of a set in the order of one of
-// its columns. The last order asked for is kept with the set.
-func (s *resultStore) sortedPage(id string, offset, limit, column int, desc bool) (Page, error) {
+// noColumn asks for the rows in the order they were read.
+const noColumn = -1
+
+// ordered returns the rows of a set, with their order by a column, or a nil order
+// for noColumn. The last order asked for is kept with the set.
+func (s *resultStore) ordered(id string, column int, desc bool) ([][]any, []int, error) {
 	s.mu.Lock()
 	e := s.sets[id]
 	if e == nil {
 		s.mu.Unlock()
-		return Page{}, discarded()
+		return nil, nil, discarded()
 	}
 	s.clock++
 	e.used = s.clock
 	rows, order := e.rows, e.order
+	if column == noColumn {
+		s.mu.Unlock()
+		return rows, nil, nil
+	}
 	if column < 0 || column >= len(e.types) {
 		s.mu.Unlock()
-		return Page{}, apperr.New(apperr.CodeValidation, "That column is not in the result.")
+		return nil, nil, apperr.New(apperr.CodeValidation, "That column is not in the result.")
 	}
 	kind := kindOf(e.types[column])
 	if e.orderColumn != column || e.orderDesc != desc {
@@ -205,6 +212,19 @@ func (s *resultStore) sortedPage(id string, offset, limit, column int, desc bool
 		s.mu.Lock()
 		e.order, e.orderColumn, e.orderDesc = order, column, desc
 		s.mu.Unlock()
+	}
+	return rows, order, nil
+}
+
+// sortedPage returns rows [offset, offset+limit) of a set in the order of one of
+// its columns.
+func (s *resultStore) sortedPage(id string, offset, limit, column int, desc bool) (Page, error) {
+	if column == noColumn {
+		return Page{}, apperr.New(apperr.CodeValidation, "That column is not in the result.")
+	}
+	rows, order, err := s.ordered(id, column, desc)
+	if err != nil {
+		return Page{}, err
 	}
 
 	total := len(rows)
