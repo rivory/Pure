@@ -61,7 +61,10 @@ export function ErrorCard({
       className="fr-in m-4 flex flex-col gap-2 rounded-xl border border-ps-err p-4"
     >
       <span className="font-medium text-ps-err">{title}</span>
-      <pre className="whitespace-pre-wrap font-mono text-sm text-ps-text">
+      <pre
+        data-native-menu
+        className="whitespace-pre-wrap font-mono text-sm text-ps-text"
+      >
         {errorText(error)}
       </pre>
       <span className="flex gap-2">

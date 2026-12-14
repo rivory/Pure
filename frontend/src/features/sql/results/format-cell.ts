@@ -84,6 +84,17 @@ export function describeCell(value: unknown, typeName: string): Shown {
     : { text: written }
 }
 
+// A value as it goes to the clipboard: whole, and as the database wrote it.
+export function copyText(value: unknown, typeName: string): string {
+  if (value === null || value === undefined) return "NULL"
+  if (typeof value === "string") {
+    // The mark and the size of a cut bytea are not part of the value.
+    return typeName === "bytea" ? value.replace(/…\d+$/, "…") : value
+  }
+  if (Array.isArray(value) && !isJson(typeName)) return arrayText(value)
+  return typeof value === "object" ? JSON.stringify(value) : String(value)
+}
+
 // The name of a type as SQL writes it: the server calls an array of text _text.
 export function typeLabel(typeName: string): string {
   return typeName.startsWith("_") ? `${typeName.slice(1)}[]` : typeName

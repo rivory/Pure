@@ -3,10 +3,18 @@ import { MoreHorizontal } from "lucide-react"
 import { toAppError } from "@/api"
 import { useConnectionStore } from "@/features/connections/store"
 import { runTab } from "@/features/sql/run-controller"
+import { needsQuotes } from "@/features/sql/schema-namespace"
 import { useTabsStore } from "@/features/sql/tabs-store"
+import { copy } from "@/shared/lib/copy"
 import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/shared/ui/context-menu"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -46,6 +54,15 @@ export function browseTable(
   void runTab(id, connectionUUID, sql, false, database)
 }
 
+// A row's name as it is typed in SQL: a table outside public with its schema.
+function sqlName(row: TreeRow): string {
+  const quoted = (name: string) =>
+    needsQuotes(name) ? `"${name.replaceAll('"', '""')}"` : name
+  return row.kind === "relation" && row.schema !== "public"
+    ? `${quoted(row.schema)}.${quoted(row.label)}`
+    : quoted(row.label)
+}
+
 // The tables and columns of one database, with a filter and a menu for Refresh
 // and the system schemas. `database` is "" for the connection's own.
 export function SchemaTree({ database }: { database: string }) {
@@ -81,6 +98,8 @@ export function SchemaTree({ database }: { database: string }) {
 
   const [focusId, setFocusId] = useState<string | null>(null)
   const treeRef = useRef<HTMLDivElement>(null)
+  // The row that was right-clicked.
+  const [menuRow, setMenuRow] = useState<TreeRow | null>(null)
   const current = rows.find((r) => r.id === focusId) ?? rows[0]
 
   const focusRow = (id: string) => {
@@ -216,54 +235,86 @@ export function SchemaTree({ database }: { database: string }) {
               : text.empty(schema || database)}
           </p>
         ) : (
-          <div
-            ref={treeRef}
-            role="tree"
-            aria-label={text.treeLabel}
-            onKeyDown={onKeyDown}
-          >
-            {rows.map((row) =>
-              row.kind === "more" ? (
-                <p key={row.id} className="p-2 text-xs text-ps-muted">
-                  {text.moreRows(row.hidden ?? 0)}
-                </p>
-              ) : (
-                <div
-                  key={row.id}
-                  role="treeitem"
-                  data-row-id={row.id}
-                  aria-level={row.depth + 1}
-                  aria-expanded={row.hasChildren ? row.open : undefined}
-                  aria-label={row.kind === "column" ? undefined : row.label}
-                  title={
-                    row.kind === "relation" && !row.canSelect
-                      ? text.cannotRead
-                      : undefined
-                  }
-                  tabIndex={row.id === current?.id ? 0 : -1}
-                  onFocus={() => setFocusId(row.id)}
-                  onClick={() => row.hasChildren && toggle(scope, row.id)}
-                  onDoubleClick={() => browse(row)}
-                  style={{ paddingLeft: 8 + row.depth * 12 }}
-                  className={cn(
-                    "flex h-7 cursor-default items-center gap-2 rounded-md pr-2 text-sm outline-none hover:bg-ps-raise focus-visible:ring-2 focus-visible:ring-ps-link",
-                    row.kind === "column" && "text-xs text-ps-text2",
-                    !row.canSelect && "opacity-50",
-                  )}
+          <ContextMenu>
+            <ContextMenuTrigger>
+              <div
+                onContextMenu={(e) => {
+                  // Only a table or a column has a menu.
+                  if (!(e.target as Element).closest("[data-row-id]"))
+                    e.preventDefault()
+                }}
+                ref={treeRef}
+                role="tree"
+                aria-label={text.treeLabel}
+                onKeyDown={onKeyDown}
+              >
+                {rows.map((row) =>
+                  row.kind === "more" ? (
+                    <p key={row.id} className="p-2 text-xs text-ps-muted">
+                      {text.moreRows(row.hidden ?? 0)}
+                    </p>
+                  ) : (
+                    <div
+                      key={row.id}
+                      role="treeitem"
+                      data-row-id={row.id}
+                      aria-level={row.depth + 1}
+                      aria-expanded={row.hasChildren ? row.open : undefined}
+                      aria-label={row.kind === "column" ? undefined : row.label}
+                      title={
+                        row.kind === "relation" && !row.canSelect
+                          ? text.cannotRead
+                          : undefined
+                      }
+                      tabIndex={row.id === current?.id ? 0 : -1}
+                      onContextMenu={() => setMenuRow(row)}
+                      onFocus={() => setFocusId(row.id)}
+                      onClick={() => row.hasChildren && toggle(scope, row.id)}
+                      onDoubleClick={() => browse(row)}
+                      style={{ paddingLeft: 8 + row.depth * 12 }}
+                      className={cn(
+                        "flex h-7 cursor-default items-center gap-2 rounded-md pr-2 text-sm outline-none hover:bg-ps-raise focus-visible:ring-2 focus-visible:ring-ps-link",
+                        row.kind === "column" && "text-xs text-ps-text2",
+                        !row.canSelect && "opacity-50",
+                      )}
+                    >
+                      <span className="w-3 flex-none text-ps-muted" aria-hidden>
+                        {row.hasChildren ? (row.open ? "⌄" : "›") : ""}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {row.label}
+                      </span>
+                      {row.detail && (
+                        <span className="flex-none font-mono text-xs text-ps-muted">
+                          {row.detail}
+                        </span>
+                      )}
+                    </div>
+                  ),
+                )}
+              </div>
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+              {menuRow?.kind === "relation" && (
+                <ContextMenuItem
+                  disabled={!menuRow.canSelect}
+                  onSelect={() => browse(menuRow)}
                 >
-                  <span className="w-3 flex-none text-ps-muted" aria-hidden>
-                    {row.hasChildren ? (row.open ? "⌄" : "›") : ""}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate">{row.label}</span>
-                  {row.detail && (
-                    <span className="flex-none font-mono text-xs text-ps-muted">
-                      {row.detail}
-                    </span>
-                  )}
-                </div>
-              ),
-            )}
-          </div>
+                  {text.selectRows}
+                </ContextMenuItem>
+              )}
+              {menuRow && (
+                <ContextMenuItem
+                  onSelect={() => void copy(sqlName(menuRow), text.copiedName)}
+                >
+                  {text.copyName}
+                </ContextMenuItem>
+              )}
+              <ContextMenuItem onSelect={() => refresh.mutate()}>
+                {text.refresh}
+              </ContextMenuItem>
+            </ContextMenuContent>
+          </ContextMenu>
         )}
       </div>
 

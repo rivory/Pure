@@ -748,3 +748,34 @@ describe("a value too long for its cell", () => {
     expect(dialog).toHaveTextContent('"plan": "pro"')
   })
 })
+
+describe("the right-click menu of a result", () => {
+  async function openMenu(on: string) {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([statement({ set: set([["ann", null]]) })]),
+    )
+    const user = renderPane("select name, note from users")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    await user.pointer({
+      keys: "[MouseRight]",
+      target: await screen.findByRole("cell", { name: on }),
+    })
+    return user
+  }
+
+  it("copies the value of the cell", async () => {
+    const user = await openMenu("ann")
+
+    await user.click(screen.getByRole("menuitem", { name: "Copy value" }))
+
+    expect(await navigator.clipboard.readText()).toBe("ann")
+  })
+
+  it("copies the row with tabs between the values", async () => {
+    const user = await openMenu("ann")
+
+    await user.click(screen.getByRole("menuitem", { name: "Copy row" }))
+
+    expect(await navigator.clipboard.readText()).toBe("ann\tNULL")
+  })
+})

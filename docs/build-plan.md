@@ -234,6 +234,7 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
 - Done when: 100,000 rows scroll smoothly and the renderers have unit tests.
 - **Plan:** the owner kept the pager (so no virtual scrolling: a page has at most 500 rows). PRs: cells by type; sort and find over all kept rows, done in Go; row details; copy as CSV, JSON and INSERT (the source table's name when all columns come from one, else `table_name`).
 - **Built (cells):** uuid shortened with a copy button; `''` and NULL muted; JSON compact with Expand; arrays as `{a,b}` and their types as `text[]`; bytea with its size (the backend now sends it for a cut value); long and multi-line text cut with Expand. Expand opens a dialog, not the canvas's popover.
+- **Built (right-click):** the app's own menus on a result (Copy value, Copy row, Copy column name) and on the schema tree (Select rows, Copy name, Refresh). The system menu stays only in the SQL editor, in text fields and on selected text in an error or an expanded value; elsewhere right-click does nothing. They are the dropdown menu opened at the pointer, so there is no new dependency. This also removes Inspect Element from the rest of the window under `wails dev`.
 
 ### Stage S5: transactions and safety UX (S to M)
 - Transaction indicator with Commit and Rollback, write confirmations, the read-only and production flags, and reconnect when the connection drops.

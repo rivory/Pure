@@ -1,6 +1,6 @@
 import { Copy } from "lucide-react"
 import { strings } from "@/shared/strings"
-import { toastSuccess } from "@/shared/toast"
+import { copy } from "@/shared/lib/copy"
 import { Button } from "@/shared/ui/button"
 import {
   Dialog,
@@ -18,15 +18,6 @@ export interface Expanded {
   column: string
   row: number
   value: string
-}
-
-async function copy(value: string, done: string) {
-  try {
-    await navigator.clipboard.writeText(value)
-    toastSuccess(done)
-  } catch {
-    // No clipboard: the value is on screen.
-  }
 }
 
 const small = "h-5 px-1.5 font-sans text-xs text-ps-muted"
@@ -114,7 +105,10 @@ export function ValueDialog({
             {text.valueDescription}
           </DialogDescription>
         </DialogHeader>
-        <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words font-mono text-xs">
+        <pre
+          data-native-menu
+          className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words font-mono text-xs"
+        >
           {expanded?.value}
         </pre>
         <DialogFooter>

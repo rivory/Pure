@@ -473,3 +473,16 @@
 [data-motion="full"] .ps-prog::after {
   animation: ps-run 1.4s var(--ps-ease) infinite;
 }
+
+/* Right-click: Wails reads this. The system menu stays only where there is text
+   to edit or select (cut, copy, paste); the rest has the app's own menus, or
+   none. */
+body {
+  --default-contextmenu: hide;
+}
+.cm-editor,
+input,
+textarea,
+[data-native-menu] {
+  --default-contextmenu: auto;
+}

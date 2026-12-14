@@ -21,7 +21,7 @@ const RESERVED = new Set(
   union unique user using variadic verbose when where window with`.split(/\s+/),
 )
 
-const needsQuotes = (name: string) =>
+export const needsQuotes = (name: string) =>
   !/^[a-z_][a-z0-9_$]*$/.test(name) || RESERVED.has(name)
 
 function option(name: string, type: string, detail?: string): Completion {
