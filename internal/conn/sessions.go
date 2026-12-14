@@ -2,6 +2,7 @@ package conn
 
 import (
 	"context"
+	"strconv"
 	"sync"
 	"time"
 
@@ -24,6 +25,8 @@ const cancelDelay = 5 * time.Second
 type Session struct {
 	// Conn is the connection. Only one goroutine uses it at a time.
 	Conn *pgx.Conn
+	// Production: the connection is marked as one, see model.Connection.
+	Production bool
 
 	svc      *Service
 	id       uuid.UUID
@@ -82,6 +85,10 @@ func (c *Service) OpenSession(ctx context.Context, id, database string, onNotice
 	if err != nil {
 		return nil, err
 	}
+	// Only query tabs: reading the schema is not to be cut short.
+	if conn.StatementTimeout > 0 {
+		config.RuntimeParams["statement_timeout"] = strconv.Itoa(conn.StatementTimeout) + "s"
+	}
 	config.ConnectTimeout = connectTimeout
 	config.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
 	config.StatementCacheCapacity = 0
@@ -97,12 +104,13 @@ func (c *Service) OpenSession(ctx context.Context, id, database string, onNotice
 	}
 
 	s := &Session{
-		Conn:     pg,
-		svc:      c,
-		id:       conn.Uuid,
-		database: database,
-		settings: poolSettings(conn, database),
-		done:     make(chan struct{}),
+		Conn:       pg,
+		Production: conn.Production,
+		svc:        c,
+		id:         conn.Uuid,
+		database:   database,
+		settings:   poolSettings(conn, database),
+		done:       make(chan struct{}),
 	}
 	c.sessionsMu.Lock()
 	if c.sessionsClosed {

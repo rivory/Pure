@@ -30,6 +30,9 @@ export namespace model {
 	    sslMode: string;
 	    sslRootCert: string;
 	    savePassword: boolean;
+	    readOnly: boolean;
+	    production: boolean;
+	    statementTimeout: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Connection(source);
@@ -48,6 +51,9 @@ export namespace model {
 	        this.sslMode = source["sslMode"];
 	        this.sslRootCert = source["sslRootCert"];
 	        this.savePassword = source["savePassword"];
+	        this.readOnly = source["readOnly"];
+	        this.production = source["production"];
+	        this.statementTimeout = source["statementTimeout"];
 	    }
 	}
 	export class Tab {

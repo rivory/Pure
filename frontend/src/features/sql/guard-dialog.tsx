@@ -18,10 +18,13 @@ const text = strings.sql
 // Enter runs nothing. `detail` is those lines; null keeps the dialog closed.
 export function GuardDialog({
   detail,
+  production,
   onCancel,
   onRun,
 }: {
   detail: string | null
+  // The connection is marked as production.
+  production: boolean
   onCancel: () => void
   onRun: () => void
 }) {
@@ -43,7 +46,9 @@ export function GuardDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{text.confirmTitle}</DialogTitle>
+          <DialogTitle>
+            {production ? text.confirmProductionTitle : text.confirmTitle}
+          </DialogTitle>
           <DialogDescription>{text.confirmBody}</DialogDescription>
         </DialogHeader>
         <pre className="max-h-60 overflow-auto whitespace-pre-wrap rounded-lg border border-ps-line bg-ps-bg px-4 py-3 font-mono text-sm text-ps-text">

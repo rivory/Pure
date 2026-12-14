@@ -41,6 +41,9 @@ const (
 	// or DELETE without WHERE, TRUNCATE, DROP). Nothing ran. Ask the user, and
 	// run again with Confirmed set. The detail says which statements.
 	CodeConfirmRequired = "CONFIRM_REQUIRED"
+	// CodeConfirmProduction: like CodeConfirmRequired, for a script that writes
+	// on a connection marked as production.
+	CodeConfirmProduction = "CONFIRM_PRODUCTION"
 	// CodePermissionDenied: the role may not read this (SQLSTATE 42501).
 	CodePermissionDenied = "PERMISSION_DENIED"
 )

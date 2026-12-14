@@ -32,8 +32,12 @@ type Connection struct {
 	// SavePassword says that the password is in the keychain. When false it
 	// lasts for the session only.
 	SavePassword bool
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ReadOnly     bool
+	Production   bool
+	// StatementTimeout is in seconds, 0 for none.
+	StatementTimeout int
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 // Store is a handle to the application database. It is safe for concurrent
@@ -79,7 +83,7 @@ func (s *Store) Close() error {
 // ListConnections returns all connections in the order they were first saved.
 func (s *Store) ListConnections(ctx context.Context) ([]Connection, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, type, host, port, username, database, ssl_mode, ssl_root_cert, save_password, created_at, updated_at
+		SELECT id, name, type, host, port, username, database, ssl_mode, ssl_root_cert, save_password, read_only, statement_timeout, production, created_at, updated_at
 		FROM connections ORDER BY seq`)
 	if err != nil {
 		return nil, err
@@ -92,7 +96,7 @@ func (s *Store) ListConnections(ctx context.Context) ([]Connection, error) {
 			c                  Connection
 			createdAt, updated string
 		)
-		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.Host, &c.Port, &c.Username, &c.Database, &c.SSLMode, &c.SSLRootCert, &c.SavePassword, &createdAt, &updated); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.Host, &c.Port, &c.Username, &c.Database, &c.SSLMode, &c.SSLRootCert, &c.SavePassword, &c.ReadOnly, &c.StatementTimeout, &c.Production, &createdAt, &updated); err != nil {
 			return nil, err
 		}
 		if c.CreatedAt, err = parseTime(createdAt); err != nil {
@@ -135,8 +139,8 @@ func upsertConnection(ctx context.Context, ex execer, c Connection, now time.Tim
 	}
 
 	_, err := ex.ExecContext(ctx, `
-		INSERT INTO connections (id, seq, name, type, host, port, username, database, ssl_mode, ssl_root_cert, save_password, created_at, updated_at)
-		VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM connections), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO connections (id, seq, name, type, host, port, username, database, ssl_mode, ssl_root_cert, save_password, read_only, statement_timeout, production, created_at, updated_at)
+		VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM connections), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			type = excluded.type,
@@ -147,8 +151,11 @@ func upsertConnection(ctx context.Context, ex execer, c Connection, now time.Tim
 			ssl_mode = excluded.ssl_mode,
 			ssl_root_cert = excluded.ssl_root_cert,
 			save_password = excluded.save_password,
+			read_only = excluded.read_only,
+			statement_timeout = excluded.statement_timeout,
+			production = excluded.production,
 			updated_at = excluded.updated_at`,
-		c.ID, c.Name, c.Type, c.Host, c.Port, c.Username, c.Database, c.SSLMode, c.SSLRootCert, c.SavePassword, formatTime(c.CreatedAt), formatTime(now))
+		c.ID, c.Name, c.Type, c.Host, c.Port, c.Username, c.Database, c.SSLMode, c.SSLRootCert, c.SavePassword, c.ReadOnly, c.StatementTimeout, c.Production, formatTime(c.CreatedAt), formatTime(now))
 	if err != nil {
 		return fmt.Errorf("save connection %s: %w", c.ID, err)
 	}
