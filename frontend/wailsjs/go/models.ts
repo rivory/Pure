@@ -326,6 +326,8 @@ export namespace query {
 	    txStatus: string;
 	    durationMs: number;
 	    schemaChanged: boolean;
+	    txStatements: number;
+	    txStartedAt: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Result(source);
@@ -338,6 +340,8 @@ export namespace query {
 	        this.txStatus = source["txStatus"];
 	        this.durationMs = source["durationMs"];
 	        this.schemaChanged = source["schemaChanged"];
+	        this.txStatements = source["txStatements"];
+	        this.txStartedAt = source["txStartedAt"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

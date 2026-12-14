@@ -324,7 +324,13 @@ export const strings = {
     editorPlaceholder: "Write SQL, then press Run",
     noConnection: "Select a connection to run SQL.",
     autoCommit: "Auto-commit",
-    txOpen: "Transaction open",
+    begin: "Begin",
+    txOpen: (statements: number, age: string) =>
+      `Transaction, ${
+        statements === 0
+          ? "no statements yet"
+          : `${statements} ${statements === 1 ? "statement" : "statements"}`
+      }${age && statements > 0 ? `, ${age}` : ""}`,
     txFailed: "Failed. Roll back to continue.",
     txHint: "Press Rollback to continue.",
     tabsNotSaved: "Your tabs could not be saved",

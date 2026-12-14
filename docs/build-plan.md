@@ -245,6 +245,7 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
 ### Stage S5: transactions and safety UX (S to M)
 - Transaction indicator with Commit and Rollback, write confirmations, the read-only and production flags, and reconnect when the connection drops.
 - Done when: tests cover a dropped connection and a failed transaction.
+- **Built (Begin):** a Begin button beside "Auto-commit"; the badge of an open transaction says how many statements ran in it and for how long, as on the canvas. The session counts them (`followTx` in `internal/query/session.go`): a failed statement is not counted, and COMMIT AND CHAIN starts a new count.
 
 ### Stage S6: history and saved queries (M)
 - Query history per connection, searchable in the Cmd+K palette. Saved queries with folders.

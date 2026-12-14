@@ -37,7 +37,11 @@ export interface TabRun {
   lost: { hadTx: boolean; connectionKey: string; database: string } | null
   reconnecting: boolean
   // Commit or Rollback was pressed and the server has not answered.
-  txAction: "commit" | "rollback" | null
+  txAction: "begin" | "commit" | "rollback" | null
+  // The statements run in the open transaction, and when it began (Unix
+  // milliseconds); 0 when there is none.
+  txStatements: number
+  txStartedAt: number
   // Why the last Commit or Rollback failed.
   txError: string | null
   // How many times the tab has committed a change of the structure, so the
@@ -86,6 +90,8 @@ export const emptyRun: TabRun = {
   lost: null,
   reconnecting: false,
   txAction: null,
+  txStatements: 0,
+  txStartedAt: 0,
   txError: null,
   ddlCommits: 0,
   pages: {},

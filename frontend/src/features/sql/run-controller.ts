@@ -71,6 +71,19 @@ function sessionLost(
   }
 }
 
+// Where a run left the session's transaction.
+function transaction(result: {
+  txStatus: string
+  txStatements: number
+  txStartedAt: number
+}): Partial<TabRun> {
+  return {
+    txStatus: result.txStatus as TxStatus,
+    txStatements: result.txStatements,
+    txStartedAt: result.txStartedAt,
+  }
+}
+
 // runTab runs the script on the tab's session, opening it on the first run on
 // the connection given. The tab keeps that connection, even if the user selects
 // another one later.
@@ -113,7 +126,7 @@ export async function runTab(
       pageIndex: {},
       sort: {},
       selection: {},
-      txStatus: result.txStatus as TxStatus,
+      ...transaction(result),
       runId: null,
       ...(result.schemaChanged
         ? { ddlCommits: get(tabId).ddlCommits + 1 }
@@ -144,6 +157,44 @@ export async function runTab(
   }
 }
 
+// beginTx opens a transaction on the tab's session, opening the session first if
+// the tab has none yet.
+export async function beginTx(
+  tabId: string,
+  connectionUUID: string,
+  database = "",
+): Promise<void> {
+  const { phase, txAction, txStatus } = get(tabId)
+  if (phase === "running" || txAction || txStatus !== "idle") return
+
+  patch(tabId, { txAction: "begin", txError: null, lost: null })
+  try {
+    const sessionId = await ensureSession(tabId, connectionUUID, database)
+    const runId = query.newRunId()
+    patch(tabId, { runId })
+    const result = await query.run(sessionId, runId, "BEGIN", true)
+    patch(tabId, {
+      txAction: null,
+      txError: result.statements[0]?.error?.message ?? null,
+      ...transaction(result),
+      runId: null,
+    })
+  } catch (e) {
+    const error = toAppError(e)
+    patch(tabId, {
+      txAction: null,
+      runId: null,
+      ...(lostSession(error)
+        ? {
+            phase: "failed" as const,
+            error,
+            ...sessionLost(false, connectionUUID, database),
+          }
+        : { txError: error.message }),
+    })
+  }
+}
+
 // endTx commits or rolls back the tab's open transaction. The editor's text and
 // the result on screen stay as they are.
 export async function endTx(
@@ -163,7 +214,7 @@ export async function endTx(
     patch(tabId, {
       txAction: null,
       txError: failure,
-      txStatus: result.txStatus as TxStatus,
+      ...transaction(result),
       runId: null,
       ...(result.schemaChanged
         ? { ddlCommits: get(tabId).ddlCommits + 1 }

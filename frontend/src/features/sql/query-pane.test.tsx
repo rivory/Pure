@@ -310,7 +310,7 @@ describe("QueryPane", () => {
     const user = renderPane("begin")
 
     await user.click(screen.getByRole("button", { name: /^Run/ }))
-    expect(await screen.findByText("Transaction open")).toBeInTheDocument()
+    expect(await screen.findByText(/^Transaction, /)).toBeInTheDocument()
 
     vi.mocked(query.run).mockResolvedValueOnce(
       ran(
@@ -1145,5 +1145,38 @@ describe("selecting rows of a result", () => {
         [{ from: 3, to: 3 }],
       ),
     )
+  })
+})
+
+describe("the Begin button", () => {
+  it("opens a transaction, and counts what runs in it", async () => {
+    const tx = (statements: number) =>
+      ran([statement()], {
+        txStatus: "in_transaction",
+        txStatements: statements,
+        txStartedAt: Date.now(),
+      })
+    vi.mocked(query.run).mockResolvedValueOnce(tx(0))
+    const user = renderPane("select 1")
+
+    await user.click(screen.getByRole("button", { name: "Begin" }))
+
+    expect(
+      await screen.findByText("Transaction, no statements yet"),
+    ).toBeInTheDocument()
+    expect(query.run).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      "BEGIN",
+      true,
+    )
+    expect(screen.queryByRole("button", { name: "Begin" })).toBeNull()
+
+    vi.mocked(query.run).mockResolvedValueOnce(tx(2))
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    expect(
+      await screen.findByText("Transaction, 2 statements, 0s"),
+    ).toBeInTheDocument()
   })
 })
