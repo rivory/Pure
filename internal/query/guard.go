@@ -191,6 +191,54 @@ func matching(t []token, i, hi int) int {
 	return hi
 }
 
+// NotReads finds the statements of a script that are not clearly a read, for a
+// production connection to ask about. Opening and ending a transaction are not
+// asked about. Like Dangers it reads the words only: a function called by a
+// SELECT can still write.
+func NotReads(stmts []Statement) []Danger {
+	var out []Danger
+	for i, st := range stmts {
+		if !isRead(tokens(st.SQL)) {
+			out = append(out, Danger{Index: i, Reason: "is not a read, and this connection is production"})
+		}
+	}
+	return out
+}
+
+func isRead(t []token) bool {
+	if len(t) > 0 && t[0].word == "EXPLAIN" {
+		start, runs := explainTarget(t)
+		if !runs {
+			return true
+		}
+		t = t[start:]
+	}
+	for len(t) > 0 && t[0].word == "(" { // (SELECT ...) UNION ...
+		t = t[1:]
+	}
+	if len(t) == 0 {
+		return true
+	}
+	switch t[0].word {
+	case "SHOW", "BEGIN", "START", "COMMIT", "END", "ROLLBACK", "ABORT", "SAVEPOINT", "RELEASE":
+		return true
+	case "SELECT", "WITH", "VALUES", "TABLE":
+		for i, tk := range t {
+			switch tk.word {
+			case "INTO", "INSERT", "DELETE", "MERGE":
+				return false
+			case "UPDATE":
+				// FOR UPDATE and FOR NO KEY UPDATE only lock.
+				if i == 0 || (t[i-1].word != "FOR" && t[i-1].word != "KEY") {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return false
+}
+
 // confirmDetail is the lines of the CONFIRM_REQUIRED error.
 func confirmDetail(dangers []Danger) string {
 	lines := make([]string, len(dangers))

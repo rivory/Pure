@@ -68,6 +68,11 @@ function defaultValues(
     // A verify connection saved without a certificate uses the system's roots.
     useSystemRoots: mode === "edit" && isVerifyMode(sslMode) && !sslRootCert,
     savePassword: mode === "add" ? true : (connection?.savePassword ?? false),
+    readOnly: connection?.readOnly ?? false,
+    production: connection?.production ?? false,
+    statementTimeout: connection?.statementTimeout
+      ? String(connection.statementTimeout)
+      : "",
   }
 }
 
@@ -219,7 +224,8 @@ export function ConnectionForm({
   const [advancedOpen, setAdvancedOpen] = useState(
     mode === "edit" && (sslMode !== "" || connection?.savePassword === false),
   )
-  const advancedError = errors.sslRootCert !== undefined
+  const advancedError =
+    errors.sslRootCert !== undefined || errors.statementTimeout !== undefined
   useEffect(() => {
     if (advancedError) setAdvancedOpen(true)
   }, [advancedError])
@@ -279,6 +285,9 @@ export function ConnectionForm({
       // the system's roots are meant.
       sslRootCert: verifies && !values.useSystemRoots ? values.sslRootCert : "",
       savePassword: keychain && values.savePassword,
+      readOnly: values.readOnly,
+      production: values.production,
+      statementTimeout: values.statementTimeout,
     })
     onSubmit(saved, values.password)
   })
@@ -469,6 +478,52 @@ export function ConnectionForm({
           </span>
         </label>
       )}
+      <label className="flex items-center gap-2 text-sm">
+        <span>{text.statementTimeout}</span>
+        <input
+          inputMode="numeric"
+          className="w-20 rounded-md border border-ps-line bg-transparent px-2 py-1"
+          aria-invalid={errors.statementTimeout !== undefined}
+          {...register("statementTimeout")}
+        />
+      </label>
+      <p
+        className={
+          errors.statementTimeout
+            ? "text-sm text-ps-err"
+            : "text-sm text-ps-text2"
+        }
+      >
+        {errors.statementTimeout?.message ?? text.statementTimeoutHint}
+      </p>
+    </div>
+  )
+
+  // What protects a database, in sight rather than under Advanced.
+  const safety = (
+    <div className={cn("grid gap-3", stacked && "col-span-2")}>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-ps-accent"
+          {...register("production")}
+        />
+        <span>
+          {text.production}
+          <span className="block text-ps-text2">{text.productionHint}</span>
+        </span>
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-ps-accent"
+          {...register("readOnly")}
+        />
+        <span>
+          {text.readOnly}
+          <span className="block text-ps-text2">{text.readOnlyHint}</span>
+        </span>
+      </label>
     </div>
   )
 
@@ -478,7 +533,10 @@ export function ConnectionForm({
     return (
       <form onSubmit={submit} noValidate className="grid gap-3">
         {urlField}
-        <div className="grid grid-cols-2 gap-3">{fields}</div>
+        <div className="grid grid-cols-2 gap-3">
+          {fields}
+          {safety}
+        </div>
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
           <CollapsibleContent>
             <div
@@ -527,6 +585,7 @@ export function ConnectionForm({
       <div className="grid gap-4 py-4">
         {urlField}
         {fields}
+        {safety}
 
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
           <CollapsibleTrigger asChild>

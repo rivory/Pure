@@ -1,5 +1,6 @@
 import { useEffect } from "react"
 import { findByShortcut, useCommandRegistry } from "@/app/commands/registry"
+import { COMMAND_PREFIX } from "@/app/commands/shortcut"
 import { useUiStore } from "@/app/ui-store"
 
 // A modal dialog other than the palette is open: the window behind it is not
@@ -11,14 +12,15 @@ const ANY_DIALOG_OPEN =
 
 // The keyboard shortcuts of the whole window, from one listener. Cmd on macOS
 // and Ctrl elsewhere both work. (The sidebar adds its own Cmd/Ctrl+B.)
-//   Cmd/Ctrl+K  show or hide the command palette
-//   any other   the shortcut of a registered command, for example Cmd/Ctrl+T
+//   Cmd/Ctrl+P  show or hide the palette, to search
+//   with Shift  the same, for commands
+//   any other   the shortcut of a registered command, for example Cmd/Ctrl+N
 //               for a new query tab
 //
 // The listener is on the window and runs after the target has had the key, so
 // it works while the focus is in the SQL editor. CodeMirror only calls
 // preventDefault for the keys it binds, and never stops the event. On macOS it
-// binds Ctrl+K (delete to the end of the line) and Ctrl+T (transpose); a key
+// binds Ctrl+P (line up) and Ctrl+N (line down), so those move the cursor; a key
 // the editor has handled is left alone here.
 export function useShortcuts() {
   useEffect(() => {
@@ -26,13 +28,14 @@ export function useShortcuts() {
       if (e.defaultPrevented || e.repeat) return
       if (!e.metaKey && !e.ctrlKey) return
 
-      if (e.key.toLowerCase() === "k" && !e.shiftKey && !e.altKey) {
+      // Also keeps Cmd/Ctrl+P from printing the window.
+      if (e.key.toLowerCase() === "p" && !e.altKey) {
+        e.preventDefault()
         // The palette searches the app, which Welcome does not show yet.
         if (useUiStore.getState().view !== "app") return
         // Not over another dialog; over the palette itself it closes it.
         if (document.querySelector(OTHER_DIALOG_OPEN)) return
-        e.preventDefault()
-        useUiStore.getState().togglePalette()
+        useUiStore.getState().togglePalette(e.shiftKey ? COMMAND_PREFIX : "")
         return
       }
 

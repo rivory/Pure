@@ -1,5 +1,8 @@
+import { defaultFilter } from "cmdk"
 import { useMemo, useRef } from "react"
 import { useUiStore } from "@/app/ui-store"
+import { useSaveStore } from "@/features/sql/save-query"
+import { useTabsStore } from "@/features/sql/tabs-store"
 import {
   Command,
   CommandDialog,
@@ -17,7 +20,9 @@ import {
   useCommandRegistry,
   type Command as Cmd,
 } from "./registry"
-import { formatShortcut } from "./shortcut"
+import { HISTORY_VALUE, HistoryGroup, useHistory } from "./history-group"
+import { SAVED_VALUE, SavedGroup, useSaved } from "./saved-group"
+import { COMMAND_PREFIX, formatShortcut } from "./shortcut"
 
 // The button of the top bar that opens the palette has data-palette-trigger.
 // When the palette closes and the element that had the focus before is gone or
@@ -25,8 +30,8 @@ import { formatShortcut } from "./shortcut"
 // to that button.
 const PALETTE_TRIGGER = "[data-palette-trigger]"
 
-// The command palette: a modal over the window, opened by Cmd/Ctrl+K and by the
-// search button of the top bar.
+// The palette: a modal over the window, opened by Cmd/Ctrl+P (with Shift, for
+// commands) and by the search button of the top bar.
 //
 // Running a command closes the palette first and runs the command after Radix
 // has taken the focus trap down and the focus is back where it was. A command
@@ -36,7 +41,7 @@ export function CommandPalette() {
   const open = useUiStore((s) => s.paletteOpen)
   const setOpen = useUiStore((s) => s.setPaletteOpen)
   const opener = useRef<HTMLElement | null>(null)
-  const pending = useRef<Cmd | null>(null)
+  const pending = useRef<(() => void) | null>(null)
 
   function restoreFocus() {
     const target =
@@ -48,14 +53,9 @@ export function CommandPalette() {
   }
 
   function runPending() {
-    const command = pending.current
+    const action = pending.current
     pending.current = null
-    if (!command) return
-    try {
-      command.run()
-    } catch (error) {
-      console.error(`Command ${command.id} failed`, error)
-    }
+    action?.()
   }
 
   return (
@@ -79,8 +79,8 @@ export function CommandPalette() {
       }}
     >
       <PaletteBody
-        onRun={(command) => {
-          pending.current = command
+        onRun={(action) => {
+          pending.current = action
           setOpen(false)
         }}
       />
@@ -90,53 +90,129 @@ export function CommandPalette() {
 
 // The input, the list and the hints. It is mounted when the palette opens, so
 // the search starts empty and `enabled` is read afresh every time.
-function PaletteBody({ onRun }: { onRun: (command: Cmd) => void }) {
+//
+// As in VS Code, text that starts with ">" finds commands; any other searches
+// the past queries, and offers commands when there is none to show.
+function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
   const commands = useCommandRegistry((s) => s.commands)
   const sections = useMemo(() => listSections(commands), [commands])
+  const query = useUiStore((s) => s.paletteQuery)
+  const setQuery = useUiStore((s) => s.setPaletteQuery)
+  const commandsOnly = query.startsWith(COMMAND_PREFIX)
+  const found = useHistory(query.trim(), !commandsOnly)
+  const kept = useSaved(query.trim(), !commandsOnly)
+  const showHistory = found.entries.length > 0 && !commandsOnly
+  const showSaved = kept.entries.length > 0 && !commandsOnly
+
+  function run(command: Cmd) {
+    onRun(() => {
+      try {
+        command.run()
+      } catch (error) {
+        console.error(`Command ${command.id} failed`, error)
+      }
+    })
+  }
 
   return (
-    <Command label={strings.palette.label}>
-      <CommandInput placeholder={strings.palette.placeholder} />
+    <Command
+      label={strings.palette.label}
+      filter={(value, search, keywords) =>
+        value.startsWith(HISTORY_VALUE) || value.startsWith(SAVED_VALUE)
+          ? 1
+          : defaultFilter(value, search.replace(/^>\s*/, ""), keywords)
+      }
+    >
+      <CommandInput
+        value={query}
+        onValueChange={setQuery}
+        placeholder={
+          commandsOnly
+            ? strings.palette.placeholder
+            : strings.palette.searchPlaceholder
+        }
+      />
       <CommandList aria-label={strings.palette.list}>
         <CommandEmpty>{strings.palette.empty}</CommandEmpty>
-        {sections.map((section) => (
-          <CommandGroup key={section.id} heading={section.label}>
-            {section.commands.map((command) => {
-              const Icon = command.icon
-              const shortcut = command.shortcut ?? command.shortcutHint
-              return (
-                <CommandItem
-                  key={command.id}
-                  // The id is the value, so two commands with the same title
-                  // are not taken for one. What the user types is matched
-                  // against the title, the group and the keywords.
-                  value={command.id}
-                  keywords={[
-                    command.title,
-                    section.label,
-                    ...(command.keywords ?? []),
-                  ]}
-                  onSelect={() => onRun(command)}
-                >
-                  {Icon && <Icon aria-hidden="true" />}
-                  <span className="min-w-0 flex-1 truncate">
-                    {command.title}
-                  </span>
-                  {command.hint && (
-                    <span className="shrink-0 text-ps-muted">
-                      {command.hint}
-                    </span>
-                  )}
-                  {shortcut && (
-                    <CommandShortcut className={command.hint ? "ml-0" : ""}>
-                      {formatShortcut(shortcut)}
-                    </CommandShortcut>
-                  )}
-                </CommandItem>
+        {showSaved && (
+          <SavedGroup
+            entries={kept.entries}
+            onDelete={(entry) =>
+              onRun(() => useSaveStore.setState({ deleting: entry }))
+            }
+            onOpen={(entry) =>
+              onRun(() => {
+                const tabs = useTabsStore.getState()
+                // One tab per saved query: two would overwrite each other.
+                const open = tabs.tabs.find(
+                  (t) => t.kind === "query" && t.savedId === entry.id,
+                )
+                if (open) return tabs.setActive(open.id)
+                tabs.openTab({
+                  connectionId: entry.connectionId,
+                  database: "",
+                  queryText: entry.sql,
+                  title: entry.name,
+                  savedId: entry.id,
+                })
+              })
+            }
+          />
+        )}
+        {showHistory && (
+          <HistoryGroup
+            entries={found.entries}
+            onOpen={(entry) =>
+              onRun(() =>
+                // It opens beside what is being typed, and does not run.
+                useTabsStore.getState().openTab({
+                  connectionId: found.connection ?? undefined,
+                  database: entry.database,
+                  queryText: entry.sql,
+                }),
               )
-            })}
-          </CommandGroup>
-        ))}
+            }
+          />
+        )}
+        {(commandsOnly || (found.none && kept.none)) &&
+          sections.map((section) => (
+            <CommandGroup key={section.id} heading={section.label}>
+              {section.commands.map((command) => {
+                const Icon = command.icon
+                const shortcut = command.shortcut ?? command.shortcutHint
+                return (
+                  <CommandItem
+                    key={command.id}
+                    // The id is the value, so two commands with the same title
+                    // are not taken for one. What the user types is matched
+                    // against the title, the group and the keywords.
+                    value={command.id}
+                    keywords={[
+                      command.title,
+                      section.label,
+                      ...(command.keywords ?? []),
+                    ]}
+                    onSelect={() => run(command)}
+                  >
+                    {Icon && <Icon aria-hidden="true" />}
+                    <span className="min-w-0 flex-1 truncate">
+                      {command.title}
+                    </span>
+                    {command.hint && (
+                      <span className="shrink-0 text-ps-muted">
+                        {command.hint}
+                      </span>
+                    )}
+                    {shortcut && (
+                      <CommandShortcut className={command.hint ? "ml-0" : ""}>
+                        {formatShortcut(shortcut)}
+                      </CommandShortcut>
+                    )}
+                  </CommandItem>
+                )
+              })}
+            </CommandGroup>
+          ))}
       </CommandList>
       <div className="flex flex-none flex-wrap gap-4 border-t border-ps-line px-5 py-2 text-xs leading-4 text-ps-muted">
         <span className="flex items-center gap-1">
@@ -144,7 +220,10 @@ function PaletteBody({ onRun }: { onRun: (command: Cmd) => void }) {
           <Kbd>↓</Kbd> {strings.palette.hintMove}
         </span>
         <span className="flex items-center gap-1">
-          <Kbd>↵</Kbd> {strings.palette.hintRun}
+          <Kbd>↵</Kbd>{" "}
+          {showHistory || showSaved
+            ? strings.palette.hintOpen
+            : strings.palette.hintRun}
         </span>
         <span className="flex items-center gap-1">
           <Kbd>esc</Kbd> {strings.palette.hintClose}

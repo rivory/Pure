@@ -357,10 +357,10 @@ describe("FirstRun", () => {
   it("keeps the palette closed, and opens Settings with Cmd+,", async () => {
     const { user } = renderFirstRun()
 
-    await user.keyboard("{Meta>}k{/Meta}")
+    await user.keyboard("{Meta>}p{/Meta}")
     expect(useUiStore.getState().paletteOpen).toBe(false)
 
-    await user.keyboard("{Meta>}t{/Meta}") // New tab: not registered here
+    await user.keyboard("{Meta>}n{/Meta}") // New tab: not registered here
     await user.keyboard("{Meta>},{/Meta}")
     expect(await screen.findByText("Settings")).toBeInTheDocument()
     expect(useUiStore.getState().settingsOpen).toBe(true)

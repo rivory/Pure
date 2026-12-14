@@ -19,6 +19,14 @@ const portSchema = z
       .max(65535, messages.portInvalid),
   )
 
+// Seconds, typed in a text field like the port. Empty means no limit.
+const timeoutSchema = z
+  .string()
+  .trim()
+  .regex(/^\d*$/, messages.timeoutInvalid)
+  .transform(Number)
+  .pipe(z.number().int().max(86400, messages.timeoutInvalid))
+
 // The values of the connection form. `useSystemRoots` lives in the form only: it
 // says that a verify mode is meant to use the roots of the system, so no
 // certificate is needed.
@@ -35,6 +43,9 @@ export const connectionFormSchema = z
     sslRootCert: z.string(),
     useSystemRoots: z.boolean(),
     savePassword: z.boolean(),
+    readOnly: z.boolean(),
+    production: z.boolean(),
+    statementTimeout: timeoutSchema,
   })
   .superRefine((values, ctx) => {
     if (!isVerifyMode(values.sslMode)) return

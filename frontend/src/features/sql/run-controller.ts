@@ -55,7 +55,12 @@ async function ensureSession(
 // Whether the error means the session is gone (the connection was deleted, the
 // server dropped it), as opposed to a refusal of this script.
 function lostSession(error: AppError): boolean {
-  return !["VALIDATION", "BUSY", "CONFIRM_REQUIRED"].includes(error.code)
+  return ![
+    "VALIDATION",
+    "BUSY",
+    "CONFIRM_REQUIRED",
+    "CONFIRM_PRODUCTION",
+  ].includes(error.code)
 }
 
 // What a tab forgets when its connection is lost, with what the banner needs to
@@ -169,7 +174,8 @@ export async function runTab(
     })
   } catch (e) {
     const error = toAppError(e)
-    if (error.code === "CONFIRM_REQUIRED") {
+    const production = error.code === "CONFIRM_PRODUCTION"
+    if (production || error.code === "CONFIRM_REQUIRED") {
       // Back to what the tab showed before: the dialog asks, nothing ran.
       patch(tabId, {
         phase: before.phase,
@@ -177,7 +183,12 @@ export async function runTab(
         error: before.error,
         sql: before.sql,
         sqlBefore: before.sqlBefore,
-        needsConfirm: { sql, before: textBefore, detail: error.detail ?? "" },
+        needsConfirm: {
+          sql,
+          before: textBefore,
+          detail: error.detail ?? "",
+          production,
+        },
       })
       return
     }

@@ -247,9 +247,15 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
 - Done when: tests cover a dropped connection and a failed transaction.
 - **Built (Begin):** a Begin button beside "Auto-commit"; the badge of an open transaction says how many statements ran in it and for how long, as on the canvas. The session counts them (`followTx` in `internal/query/session.go`): a failed statement is not counted, and COMMIT AND CHAIN starts a new count.
 - **Built (transaction list):** asked for by the owner; not on the canvas. While a transaction is open, a table above the result lists every statement run in it since it began, failed ones too, so it can be read before Commit (the last 500). It empties on Commit, Rollback or a lost connection. A rollback to a savepoint is listed like any statement and does not mark what it undid.
+- **Dropped (isolation and read-only transactions):** built as a menu beside Begin, then removed by the owner: read only belongs to the connection. Both can still be typed (`BEGIN ISOLATION LEVEL SERIALIZABLE READ ONLY`).
+- **Built (connection safety):** a connection can be read only (every session starts with `default_transaction_read_only`, schema reads included) and can have a statement timeout for query tabs. Read only, recommended for production, is shown with Production when adding a connection; the timeout is under Advanced. Read only is a guard against mistakes, not a permission. Changing either closes the open sessions of the connection.
+- **Built (production):** a connection marked Production asks before running anything that is not clearly a read, `DO` and `CALL` included; Begin, Commit and Rollback do not ask. It reads the words of the statement, so a function called by a `SELECT` can still write.
 
 ### Stage S6: history and saved queries (M)
 - Query history per connection, searchable in the Cmd+K palette. Saved queries with folders.
+- **Built (history):** every run from a query tab is kept per connection, failed and cancelled ones too, the last 1,000; Begin, Commit and Rollback are not. Passwords written in the SQL are masked, and scripts over 100 KB are not kept. It is searched in the palette, where Enter opens the query in a new tab and runs nothing. Not built: the History sidebar tab of the canvas, and history of a deleted connection.
+- **Built (shortcuts):** the owner wants VS Code's keys. Cmd+P searches and Cmd+Shift+P (or ">") finds commands, replacing Cmd+K; Cmd+N is a new query tab, replacing Cmd+T; Shift+Option+F formats. The canvas still shows Cmd+K.
+- **Built (saved queries):** Cmd+S saves a tab under a name for its connection, and writes back to it afterwards; Cmd+Shift+S saves a copy under another name. They are found with Cmd+P by name or SQL, one tab per saved query, and deleted there after a question. Not built: folders, renaming, undo of a delete and the Saved sidebar tab of the canvas.
 
 ### Stage S7: structure, DDL and more objects (M)
 - The structure tab, a `CREATE TABLE` view of a table, and views, materialized views, functions, sequences and extensions in the tree, plus schema search in the palette.

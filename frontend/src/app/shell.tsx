@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react"
+import { SaveDialogs } from "@/features/sql/save-dialogs"
 import { CommandPalette } from "@/app/commands/palette"
 import { PaletteConnectionDialogs } from "@/app/connection-dialogs"
 import { AppSidebar } from "@/app/sidebar"
@@ -93,6 +94,7 @@ export function Shell() {
         </SidebarInset>
       </SidebarProvider>
       <CommandPalette />
+      <SaveDialogs />
       <PaletteConnectionDialogs />
       <PasswordPromptDialog />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />

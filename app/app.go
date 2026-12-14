@@ -41,6 +41,8 @@ type App struct {
 	Connections *ConnectionsAPI
 	Schema      *SchemaAPI
 	Query       *QueryAPI
+	History     *HistoryAPI
+	Saved       *SavedAPI
 	Tabs        *TabsAPI
 	Window      *WindowAPI
 	Settings    *SettingsAPI
@@ -102,7 +104,9 @@ func newApp(paths config.Paths) *App {
 
 	a.Connections = &ConnectionsAPI{base: a.baseContext, svc: func() connectionService { return a.current().conns }, files: wailsFiles{}}
 	a.Schema = &SchemaAPI{base: a.baseContext, svc: func() schemaService { return a.current().schema }}
-	a.Query = &QueryAPI{base: a.baseContext, svc: func() queryService { return a.current().query }, runs: a.jobs}
+	a.History = &HistoryAPI{base: a.baseContext, store: a.historyStore}
+	a.Query = &QueryAPI{base: a.baseContext, svc: func() queryService { return a.current().query }, runs: a.jobs, history: a.History}
+	a.Saved = &SavedAPI{base: a.baseContext, store: a.savedStore}
 	a.Tabs = &TabsAPI{base: a.baseContext, store: a.tabStore}
 	a.Window = &WindowAPI{base: a.baseContext, rt: wailsWindow{}}
 	a.Settings = &SettingsAPI{}
@@ -119,6 +123,36 @@ func (a *App) current() services {
 
 // tabStore is the local storage, or why there is none.
 func (a *App) tabStore() (tabStore, error) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	switch {
+	case a.store != nil:
+		return a.store, nil
+	case a.startErr != nil:
+		return nil, a.startErr
+	}
+
+	return nil, errNotStarted
+}
+
+// savedStore is the local storage, or why there is none.
+func (a *App) savedStore() (savedStore, error) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	switch {
+	case a.store != nil:
+		return a.store, nil
+	case a.startErr != nil:
+		return nil, a.startErr
+	}
+
+	return nil, errNotStarted
+}
+
+// historyStore is the local storage, or why there is none.
+func (a *App) historyStore() (historyStore, error) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 

@@ -17,6 +17,9 @@ const (
 	Mysql    ConnectionType = "mysql"
 )
 
+// MaxStatementTimeout is the longest statement timeout, in seconds: a day.
+const MaxStatementTimeout = 24 * 60 * 60
+
 // DefaultDatabase is the database a connection points at when none is set.
 const DefaultDatabase = "postgres"
 
@@ -55,6 +58,15 @@ type Connection struct {
 	// false it is asked for again in each session. It can only be true on a
 	// computer with a keychain: the service turns it off elsewhere.
 	SavePassword bool `json:"savePassword"`
+	// ReadOnly starts every session of the connection read only. It guards
+	// against mistakes, it is not a permission: SQL can turn it off.
+	ReadOnly bool `json:"readOnly"`
+	// Production makes a query tab ask before running anything that is not
+	// clearly a read.
+	Production bool `json:"production"`
+	// StatementTimeout stops a statement of a query tab after that many
+	// seconds. 0 leaves the server's setting.
+	StatementTimeout int `json:"statementTimeout"`
 	// Password is never sent to or received from the frontend. It is filled
 	// from the secrets store just before a DSN is built.
 	Password string `json:"-"`
@@ -74,6 +86,9 @@ func (c Connection) LogValue() slog.Value {
 		slog.String("sslMode", c.SSLMode),
 		slog.Bool("hasRootCert", c.SSLRootCert != ""),
 		slog.Bool("savePassword", c.SavePassword),
+		slog.Bool("readOnly", c.ReadOnly),
+		slog.Bool("production", c.Production),
+		slog.Int("statementTimeout", c.StatementTimeout),
 	)
 }
 
@@ -111,6 +126,9 @@ func ResolveSSLMode(mode, host string) (string, error) {
 
 // Validate reports a setting the connection cannot be used with.
 func (c Connection) Validate() error {
+	if c.StatementTimeout < 0 || c.StatementTimeout > MaxStatementTimeout {
+		return invalidf("the statement timeout is from 0 to %d seconds", MaxStatementTimeout)
+	}
 	mode, err := ResolveSSLMode(c.SSLMode, c.Host)
 	if err != nil {
 		return err

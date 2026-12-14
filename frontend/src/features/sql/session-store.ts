@@ -32,7 +32,12 @@ export interface TabRun {
   error: AppError | null
   // The script that needs the user's yes (an UPDATE without WHERE, for
   // example), with the lines that say why.
-  needsConfirm: { sql: string; before: string; detail: string } | null
+  needsConfirm: {
+    sql: string
+    before: string
+    detail: string
+    production: boolean
+  } | null
   // Set when the connection was lost: the banner offers to reconnect.
   lost: { hadTx: boolean; connectionKey: string; database: string } | null
   reconnecting: boolean

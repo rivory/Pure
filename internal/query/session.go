@@ -3,6 +3,7 @@ package query
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -173,6 +174,12 @@ func newSession(e *Engine, cs *conn.Session, id string) *Session {
 // ID identifies the session to the frontend.
 func (s *Session) ID() string { return s.id }
 
+// Connection is the saved connection the session is of, and the database it is
+// on.
+func (s *Session) Connection() (id, database string) {
+	return s.cs.ConnectionID().String(), s.cs.Database()
+}
+
 // TxStatus is the state after the last run.
 func (s *Session) TxStatus() TxStatus {
 	s.mu.Lock()
@@ -287,9 +294,7 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 	}
 
 	if !req.Confirmed {
-		if dangers := Dangers(stmts); len(dangers) > 0 {
-			e := apperr.New(apperr.CodeConfirmRequired, "This script changes or removes data in bulk.")
-			e.Detail = confirmDetail(dangers)
+		if e := s.needsConfirm(stmts); e != nil {
 			return nil, e
 		}
 	}
@@ -324,6 +329,35 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 	s.tx = res.TxStatus
 	s.mu.Unlock()
 	return res, nil
+}
+
+// needsConfirm is the question to ask before the statements run, or nil. A
+// production connection asks about everything that is not a read, and says why
+// the bulk ones are worse.
+func (s *Session) needsConfirm(stmts []Statement) error {
+	dangers := Dangers(stmts)
+	code, message := apperr.CodeConfirmRequired, "This script changes or removes data in bulk."
+	if s.cs.Production {
+		if writes := NotReads(stmts); len(writes) > 0 {
+			code, message = apperr.CodeConfirmProduction, "This script writes to a production database."
+			listed := map[int]bool{}
+			for _, d := range dangers {
+				listed[d.Index] = true
+			}
+			for _, w := range writes {
+				if !listed[w.Index] {
+					dangers = append(dangers, w)
+				}
+			}
+			slices.SortStableFunc(dangers, func(a, b Danger) int { return a.Index - b.Index })
+		}
+	}
+	if len(dangers) == 0 {
+		return nil
+	}
+	e := apperr.New(code, message)
+	e.Detail = confirmDetail(dangers)
+	return e
 }
 
 // followTx keeps count of the open transaction through the statement just run,

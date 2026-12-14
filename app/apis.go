@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"pureSQL/internal/apperr"
 	"pureSQL/internal/model"
@@ -297,6 +298,8 @@ type QueryAPI struct {
 	base func() context.Context
 	svc  func() queryService
 	runs runTracker
+	// history keeps what was run; nil keeps nothing.
+	history *HistoryAPI
 }
 
 // OpenSession opens a connection for a tab on a database of the saved
@@ -348,7 +351,12 @@ func (a *QueryAPI) Run(sessionID string, runID string, request query.Request) (*
 		return nil, fail("Run", apperr.New(apperr.CodeNotFound, "This tab has no connection open. Open it again."))
 	}
 
+	started := time.Now()
 	res, err := s.Run(ctx, request)
+	if a.history != nil {
+		connUUID, database := s.Connection()
+		a.history.record(connUUID, database, request.SQL, started, res, err)
+	}
 	if err != nil {
 		return nil, fail("Run", err)
 	}

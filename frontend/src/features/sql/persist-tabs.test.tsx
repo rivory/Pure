@@ -30,6 +30,7 @@ const saved = (over: Partial<SavedTab>): SavedTab => ({
   queryText: "",
   txOpen: false,
   active: false,
+  savedId: 0,
   ...over,
 })
 

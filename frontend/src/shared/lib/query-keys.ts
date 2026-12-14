@@ -14,4 +14,9 @@ export const queryKeys = {
   // The structure of one database; "" is the connection's own database.
   snapshot: (connectionKey: string | null, database: string) =>
     ["schema", connectionKey, "snapshot", database] as const,
+  // The past runs of a connection that hold a text.
+  history: (connectionKey: string | null, needle: string) =>
+    ["history", connectionKey, needle] as const,
+  saved: (connectionKey: string | null, needle: string) =>
+    ["saved", connectionKey, needle] as const,
 }

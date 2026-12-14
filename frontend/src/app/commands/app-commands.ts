@@ -4,6 +4,7 @@ import {
   Plus,
   PlugZap,
   RotateCcw,
+  Save,
   Settings,
   SunMoon,
   X,
@@ -11,6 +12,7 @@ import {
 import { useUiStore } from "@/app/ui-store"
 import { useThemeStore } from "@/features/settings/theme-store"
 import { requestCloseTab } from "@/features/sql/close-tab"
+import { saveTab } from "@/features/sql/save-query"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import { strings } from "@/shared/strings"
 import type { Command } from "./registry"
@@ -26,7 +28,7 @@ export const appCommands: readonly Command[] = [
     title: strings.commands.newTab.title,
     keywords: strings.commands.newTab.keywords,
     icon: Plus,
-    shortcut: { key: "t" },
+    shortcut: { key: "n" },
     run: () => useTabsStore.getState().addTab(),
   },
   // Enabled with one tab too, where it does nothing: the key must not reach
@@ -49,6 +51,24 @@ export const appCommands: readonly Command[] = [
     shortcut: { key: "t", shift: true },
     enabled: () => useTabsStore.getState().closed.length > 0,
     run: () => useTabsStore.getState().reopenTab(),
+  },
+  {
+    id: "tabs.save",
+    group: "tabs",
+    title: strings.commands.save.title,
+    keywords: strings.commands.save.keywords,
+    icon: Save,
+    shortcut: { key: "s" },
+    run: () => void saveTab(),
+  },
+  {
+    id: "tabs.saveAs",
+    group: "tabs",
+    title: strings.commands.saveAs.title,
+    keywords: strings.commands.saveAs.keywords,
+    icon: Save,
+    shortcut: { key: "s", shift: true },
+    run: () => void saveTab(true),
   },
   {
     id: "connections.switch",
