@@ -1172,3 +1172,32 @@ describe("the statements of a transaction", () => {
     await waitFor(() => expect(log()).toBeNull())
   })
 })
+
+describe("beginning with options", () => {
+  it("sends the level and read only, and says so while open", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([statement({ command: "BEGIN" })], {
+        txStatus: "in_transaction",
+        txStartedAt: Date.now(),
+        txStatements: 0,
+      }),
+    )
+    const user = renderPane("select 1")
+
+    await user.click(screen.getByRole("button", { name: "Begin with options" }))
+    await user.click(
+      screen.getByRole("menuitemcheckbox", { name: "Read only" }),
+    )
+    await user.click(screen.getByRole("menuitem", { name: "Serializable" }))
+
+    expect(
+      await screen.findByText("serializable, read only"),
+    ).toBeInTheDocument()
+    expect(query.run).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      "BEGIN ISOLATION LEVEL SERIALIZABLE READ ONLY",
+      true,
+    )
+  })
+})

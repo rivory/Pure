@@ -323,6 +323,13 @@ export const strings = {
     noConnection: "Select a connection to run SQL.",
     autoCommit: "Auto-commit",
     begin: "Begin",
+    beginOptions: "Begin with options",
+    readOnly: "Read only",
+    levels: {
+      readCommitted: "Read committed",
+      repeatableRead: "Repeatable read",
+      serializable: "Serializable",
+    },
     txLog: "Statements of the transaction",
     txLogDropped: (count: number) => `${count} earlier statements not listed.`,
     txOpen: (statements: number, age: string) =>

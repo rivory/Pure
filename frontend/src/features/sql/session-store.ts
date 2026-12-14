@@ -42,6 +42,8 @@ export interface TabRun {
   // milliseconds); 0 when there is none.
   txStatements: number
   txStartedAt: number
+  // How the Begin button opened the transaction, "" for the server's default.
+  txMode: string
   // The statements of the open transaction, and how many of the first ones were
   // let go to keep the list short.
   txLog: TxLogEntry[]
@@ -103,6 +105,7 @@ export const emptyRun: TabRun = {
   txAction: null,
   txStatements: 0,
   txStartedAt: 0,
+  txMode: "",
   txLog: [],
   txLogDropped: 0,
   txError: null,

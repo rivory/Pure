@@ -70,6 +70,7 @@ function sessionLost(
     connectionKey: null,
     txStatus: "idle",
     ...noLog,
+    txMode: "",
     lost: { hadTx, connectionKey, database },
   }
 }
@@ -161,6 +162,10 @@ export async function runTab(
       sort: {},
       selection: {},
       ...nextTxLog(get(tabId), result, sql),
+      ...(!result.txStartedAt ||
+      result.statements.some((s) => s.txBegan && s.command !== "COMMIT")
+        ? { txMode: "" }
+        : {}),
       ...transaction(result),
       runId: null,
       ...(result.schemaChanged
@@ -192,12 +197,25 @@ export async function runTab(
   }
 }
 
+// What a transaction can be begun with, beyond the server's own settings.
+export interface TxOptions {
+  level?: "REPEATABLE READ" | "SERIALIZABLE"
+  readOnly?: boolean
+}
+
+export function beginSql({ level, readOnly }: TxOptions = {}): string {
+  return ["BEGIN", level && `ISOLATION LEVEL ${level}`, readOnly && "READ ONLY"]
+    .filter(Boolean)
+    .join(" ")
+}
+
 // beginTx opens a transaction on the tab's session, opening the session first if
 // the tab has none yet.
 export async function beginTx(
   tabId: string,
   connectionUUID: string,
   database = "",
+  options: TxOptions = {},
 ): Promise<void> {
   const { phase, txAction, txStatus } = get(tabId)
   if (phase === "running" || txAction || txStatus !== "idle") return
@@ -207,11 +225,15 @@ export async function beginTx(
     const sessionId = await ensureSession(tabId, connectionUUID, database)
     const runId = query.newRunId()
     patch(tabId, { runId })
-    const result = await query.run(sessionId, runId, "BEGIN", true)
+    const result = await query.run(sessionId, runId, beginSql(options), true)
+    const mode = [options.level?.toLowerCase(), options.readOnly && "read only"]
+      .filter(Boolean)
+      .join(", ")
     patch(tabId, {
       txAction: null,
       txError: result.statements[0]?.error?.message ?? null,
       ...transaction(result),
+      txMode: result.txStatus === "idle" ? "" : mode,
       runId: null,
     })
   } catch (e) {
@@ -249,7 +271,7 @@ export async function endTx(
     patch(tabId, {
       txAction: null,
       txError: failure,
-      ...(result.txStatus === "idle" ? noLog : {}),
+      ...(result.txStatus === "idle" ? { ...noLog, txMode: "" } : {}),
       ...transaction(result),
       runId: null,
       ...(result.schemaChanged

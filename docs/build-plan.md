@@ -247,6 +247,7 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
 - Done when: tests cover a dropped connection and a failed transaction.
 - **Built (Begin):** a Begin button beside "Auto-commit"; the badge of an open transaction says how many statements ran in it and for how long, as on the canvas. The session counts them (`followTx` in `internal/query/session.go`): a failed statement is not counted, and COMMIT AND CHAIN starts a new count.
 - **Built (transaction list):** asked for by the owner; not on the canvas. While a transaction is open, a table above the result lists every statement run in it since it began, failed ones too, so it can be read before Commit (the last 500). It empties on Commit, Rollback or a lost connection. A rollback to a savepoint is listed like any statement and does not mark what it undid.
+- **Built (isolation):** an arrow beside Begin offers Read committed, Repeatable read and Serializable, and a Read only check. The mode is written beside the badge. A plain Begin leaves the server's default.
 
 ### Stage S6: history and saved queries (M)
 - Query history per connection, searchable in the Cmd+K palette. Saved queries with folders.
