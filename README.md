@@ -1,165 +1,177 @@
-# README
+<div align="center">
 
-## Overview 
+# pureSQL
 
-Pure is a graphical user interface (GUI) designed to help users create, access, query, and edit relational databases. With a powerful AI assistant integrated into the application, you can generate SQL queries based on human-readable descriptions, making it easier to interact with databases without needing to write complex queries manually. Additionally, users can save queries to their personal collection for future use.
+**A desktop SQL client for PostgreSQL, built with [Wails](https://wails.io) (Go and React).**
 
-## Features
+[![CI](https://github.com/rivory/Pure/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rivory/Pure/actions/workflows/ci.yml)
+![Go](https://img.shields.io/badge/go-1.26%2B-00ADD8?logo=go&logoColor=white)
+![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
+![Status](https://img.shields.io/badge/status-in%20development-orange)
 
-- Graphical User Interface (GUI): Easy-to-use interface for managing and interacting with relational databases.
-- AI-Powered Query Generation: Provide a natural language description, and the AI assistant will generate the corresponding SQL query for you.
-- Query Collection: Save your queries for quick access and reuse in future database interactions.
-- Database Connectivity: Supports connecting to multiple types of relational databases (e.g., MySQL, PostgreSQL, SQLite).
-- Real-time Results: View query results instantly within the interface.
+</div>
 
+---
 
+## What it is
 
-## Installation 
+pureSQL connects to a PostgreSQL server, shows its schemas and tables, and runs SQL in tabs. Each tab has its own database session, so a transaction can span several runs. The Go side keeps the connections, passwords and sessions; the React side is the window.
 
+- **PostgreSQL only.** No other database is supported.
+- **No AI yet.** The Ask AI switch is shown and disabled. The [build plan](docs/build-plan.md) describes the phases.
+- **Guards, not a security boundary.** Confirmations for bulk writes help avoid mistakes. What a session may do is decided by the database role it connects as.
+- **Passwords stay out of files, logs and the window.** A saved password goes to the system keychain; otherwise it is kept in memory for the session.
 
-### Prerequisites 
+## Install
 
+There is no release build yet, so build from source.
 
-## Contribute
+| | |
+|---|---|
+| **Go** | 1.26 or newer (`go.mod`) |
+| **Wails CLI** | v2.17.1, the version in `go.mod` |
+| **Node.js** | 22 (CI). The frontend tests need 22.19 or newer |
+| **Platforms** | macOS, Windows and Linux (CI builds all three) |
+| **Linux packages** | `build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev`; build with `-tags webkit2_41` |
 
-### Technologies used 
+```sh
+git clone https://github.com/rivory/Pure.git
+cd Pure
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+cd frontend && npm ci && cd ..
+wails dev                             # run in development mode
+```
 
-- **App**: Wails (Go for backend, HTML/CSS/JS for frontend)
-- **AI assistant**: Ollama
-- **Database support**: PostgreSQL
+`wails build` writes a packaged app to `build/bin/`. The Go package embeds `frontend/dist`, so `go test` and `go vet` need that directory; `scripts/check.sh` creates a placeholder for it.
 
+## Usage
 
-### Installation
+### Connecting
 
-Before running the project, make sure you have the following installed:
+Welcome opens when no connection is saved. Paste a `postgres://` URL, or fill in host, port, user, password and database. The connection is tested before it is saved. Advanced holds:
 
-Go (for backend development with Wails)
-Node.js (for frontend development)
-Wails (for building and running the Wails application)
-A compatible database (e.g., PostgreSQL) with the correct drivers or connection configuration.
+- **SSL mode**: automatic (prefer for a local host, require otherwise), disable, prefer, require, verify-ca or verify-full. The verify modes take a root certificate, or the system's trusted certificates.
+- **Save the password**: offered only when the computer has a keychain.
 
-#### Step 1: Run the Application
+A saved connection whose password is unknown asks for it when activated. SSH tunnels are not built yet.
 
-To run in live development mode using wails:
+### Browsing the schema
 
-```bash
+The sidebar shows the tables and views of one schema, with their columns. Choose the database and the schema in the selects; the filter searches the chosen schema. The **⋯** menu refreshes the structure and shows system schemas. Double-click a table, or press Alt+Enter, to open a tab with `select * from "schema"."table" limit 100;` and run it.
+
+### Running SQL
+
+- Cmd/Ctrl+Enter runs the statement at the cursor, or the selection. Cmd/Ctrl+Shift+Enter runs the selection, or the whole script.
+- A script stops at the first error. The error is underlined in the editor, and the result card offers "Go to line".
+- An `UPDATE` or `DELETE` without `WHERE`, a `TRUNCATE` or a `DROP` asks for confirmation first and lists the statements.
+- Type `BEGIN` to open a transaction. While one is open, the tab shows **Commit** and **Rollback**. Closing the tab asks first and rolls back. A commit is final.
+- Completion offers tables, columns, aliases and schemas. **Format** (or the "Format query" command) tidies the SQL with `sql-formatter`, and leaves the text alone if the result would differ beyond spacing and letter case.
+- Tabs and their text are kept across restarts. Results are not.
+
+### Results
+
+- The first 500 rows come with the run; later pages are read from the server (25 to 500 rows per page).
+- Click a column header to sort ascending, then descending, then the server's order. The rows are sorted in Go, so the query does not run again.
+- Right-click a result to copy a value, a row or a column name. **Expand** shows a long value in full.
+- Results are capped at 50,000 rows and 64 MB in total. Server notices appear under **Messages**. Cancel stops a run; if the connection drops, **Reconnect** opens a new session.
+
+### Keyboard shortcuts
+
+Cmd is the modifier on macOS, Ctrl elsewhere.
+
+| Shortcut | Action |
+|---|---|
+| Cmd/Ctrl+K | Command palette |
+| Cmd/Ctrl+, | Settings (theme, motion) |
+| Cmd/Ctrl+B | Show or hide the sidebar |
+| Cmd/Ctrl+T | New query tab |
+| Cmd/Ctrl+W | Close the tab (never the last one) |
+| Cmd/Ctrl+Shift+T | Reopen the last closed tab that had text |
+| Cmd/Ctrl+Enter | Run the statement at the cursor, or the selection |
+| Cmd/Ctrl+Shift+Enter | Run the selection, or the whole script |
+| Cmd/Ctrl+. | Cancel the run |
+| Alt+Esc | Start completion in the editor |
+
+## Development
+
+### Running and debugging
+
+```sh
 wails dev
 ```
 
-This will run a Vite development server that will provide very fast hot reload of your frontend changes. If you want to develop in a browser
-and have access to your Go methods, there is also a dev server that runs on <http://localhost:34115>.
+Vite reloads the frontend on every save, and the Go side prints to the terminal.
 
-##### Debugging
-
-- **Web inspector in the app window.** Under `wails dev`, right-click in the SQL editor or a text field and choose **Inspect Element** (macOS shortcut: `Cmd+Option+I`). It has the console, network, React state in the elements tree and the sources with breakpoints. A packaged build has no inspector unless you build it with `wails build -debug` (or `-devtools`).
-- **Browser with the Go methods.** Open <http://localhost:34115> in Chrome or Safari while `wails dev` runs. It is the same frontend, with hot reload, the browser's own dev tools, and the Go calls available. The window features that only exist in the desktop shell (the native title bar, file dialogs) do not work there.
-- **Call a Go method by hand.** In the console of either one, the bound methods are on `window.go.app`, for example `window.go.app.SchemaAPI.GetSnapshot`. They return promises, and a failure is a JSON string with a `code`. Paste one line at a time, and use `.then` rather than top-level `await`, which some consoles (Safari) do not accept over several lines:
+- **Web inspector.** Under `wails dev`, right-click in the SQL editor or a text field and choose **Inspect Element** (`Cmd+Option+I` on macOS). A packaged build has no inspector unless built with `wails build -debug`.
+- **Browser.** Open <http://localhost:34115> while `wails dev` runs: the same frontend, with the Go calls. Window features of the desktop shell do not work there.
+- **Calling a Go method.** Bound methods are on `window.go.app` and return promises. Paste one line at a time:
 
   ```js
   window.go.app.ConnectionsAPI.ListConnections().then(cs => { window.id = cs[0].uuid; console.log(cs.map(c => c.name)) })
-  window.go.app.SchemaAPI.ListDatabaseNames(window.id).then(console.log)
   window.go.app.SchemaAPI.GetSnapshot(window.id, "", false).then(s => { window.snap = s; console.log(s) })
-  window.go.app.SchemaAPI.GetSnapshot(window.id, "no_such_db", false).catch(e => console.log(String(e)))
   ```
 
-  The second argument of `GetSnapshot` is the database (`""` is the connection's own) and the third reads it again when `true`.
+- **Bound methods changed.** Run `wails generate module`, then `git checkout frontend/wailsjs/runtime` (it only changes file modes).
+- **Logs.** `pureSQL.log` (JSON lines) sits next to the database. Passwords never reach it.
 
-  The list of methods is `frontend/wailsjs/go/app/*.d.ts`. Run `wails generate module` after you add or change a bound method, and `git checkout frontend/wailsjs/runtime` afterwards (it only changes file modes).
-- **Go logs.** `wails dev` prints the Go side in the terminal. The app also writes `pureSQL.log` next to its database: `~/Library/Application Support/pureSQL/` on macOS. Passwords never reach it.
-- **Reload the frontend.** Vite reloads on every save. To reload by hand, use the browser tab at `localhost:34115` (`Cmd+R`) or right-click in the SQL editor, then **Reload**, in the app window. A reload forgets the tabs' sessions, and the app closes the ones it left behind on the server when the window loads again.
-- **Reset the state.** See "Start from a fresh install" below to see the Welcome screen again.
+### Tests and checks
 
-##### Tests and checks
-
-```bash
+```sh
 nvm use 22                                  # the frontend tests need Node 22.19 or newer
 PURESQL_TEST_PORT=5432 PURESQL_TEST_PASSWORD=1234 scripts/check.sh
 ```
 
-`scripts/check.sh` is what CI runs: Go vet, gofmt and tests, the frontend lint, format, typecheck, tests and build, and the site check. Without `PURESQL_TEST_PORT` the tests that need PostgreSQL are skipped. Point it at a throwaway server, because the tests create and drop databases and roles. To run one frontend test file: `cd frontend && npx vitest run src/features/sql`.
+`scripts/check.sh` runs what CI runs: gofmt, `go mod tidy -diff`, `go vet`, `go test -race`, the frontend lint, format check, tests, build, and the website check. Without `PURESQL_TEST_PORT` the PostgreSQL tests are skipped. `PURESQL_TEST_HOST` (default `127.0.0.1`) and `PURESQL_TEST_USER` (default `postgres`) select the server. The tests create and drop databases and roles, so use a throwaway server.
 
+- One frontend test file: `cd frontend && npx vitest run src/features/sql`. Fuzz the splitter: `go test -run=^$ -fuzz=FuzzSplit ./internal/query`
 
-#### Step 2: Set up a database
+To start a test server in Docker, and load the sample data in `dump.sql`:
 
-1. **Create a Database**: Set up your database (e.g.,PostgreSQL) by creating a new database for the project.
-
-```bash
+```sh
 docker run -d -P -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD="1234" --name pg postgres:alpine
-```
-
-2. **Load Test Data**: To make testing easier, the project includes a dump.sql file that contains sample data for your database. You can import this dump into your database by running the following command:
-
-```bash
 docker exec -i pg psql -U postgres < dump.sql
 ```
 
-#### Start from a fresh install (see the Welcome screen)
+### Starting from a fresh install
 
-The Welcome screen (the first-run flow) only shows when there is no saved connection. To see it again, move the app's data folder aside, which holds the SQLite database of saved connections (`pureSQL.db`) and the log. Quit the app first.
+Welcome shows when no connection is saved. To see it again, quit the app and move its data folder aside. The folder holds `pureSQL.db` (saved connections and tabs) and `pureSQL.log`.
 
-| System  | Data folder                                  |
-| ------- | -------------------------------------------- |
-| macOS   | `~/Library/Application Support/pureSQL`      |
-| Linux   | `~/.config/pureSQL`                          |
-| Windows | `%AppData%\pureSQL`                          |
+| System | Data folder |
+|---|---|
+| macOS | `~/Library/Application Support/pureSQL` |
+| Linux | `~/.config/pureSQL` |
+| Windows | `%AppData%\pureSQL` |
 
-```bash
-# macOS: move it aside, run, and put it back afterwards
-mv ~/Library/Application\ Support/pureSQL ~/Library/Application\ Support/pureSQL.bak
-wails dev
-# when you are done: quit the app, then
-rm -rf ~/Library/Application\ Support/pureSQL
-mv ~/Library/Application\ Support/pureSQL.bak ~/Library/Application\ Support/pureSQL
-```
+On macOS, for example: `mv ~/Library/Application\ Support/pureSQL ~/Library/Application\ Support/pureSQL.bak`, run `wails dev`, then quit the app, delete the new folder and move the backup back. Saved passwords stay in the keychain (service `pureSQL`).
 
-Passwords saved in the system keychain stay (the service is called `pureSQL`). A new connection gets a new id, so the old entries are not used by it. Remove them in Keychain Access (macOS) if you want a fully clean start. Connections whose password is not saved never leave an entry.
+### Contributing
 
-#### Step 3: Build the Application (Optional)
-
-To build a redistributable, production mode package:
-
-```bash
-wails build
-```
-
-
-## Contributing
-We welcome contributions! If you have ideas for improvements, bug fixes, or new features, feel free to fork the repository and submit a pull request.
-
-
-### Steps to Contribute:
-
-1. Fork the repository.
-2. Clone your forked repository locally.
-3. Create a new branch for your changes.
-4. Implement your changes and test them.
-5. Submit a pull request with a detailed description of your changes. 
-
-### Frontend Contributions:
-
-If your pull request involves changes to the frontend (UI/UX), **please include screenshots or GIFs** demonstrating the changes you made. This helps reviewers quickly understand the visual impact of the changes and ensures consistency with the overall design.
-
-The frontend is using shadcn ui components library <https://ui.shadcn.com/docs/components>
-
-To add new ui components
-
-```bash
-npx shadcn@latest add button
-```
-
-## License
-This project is licensed under the MIT License - see the LICENSE file for details.
+1. Branch from `main`. Changes reach `main` only through pull requests.
+2. Run `scripts/check.sh` before opening the pull request.
+3. For UI changes, read [`docs/design-canvas.md`](docs/design-canvas.md) first, and attach screenshots or a short recording.
 
 ## Roadmap
-### Planned Features
-- Advanced Query Templates: Offer users a set of pre-built query templates for common use cases (e.g., aggregations, joins, etc.).
-- Query Optimization Suggestions: Provide AI-driven suggestions to optimize SQL queries for performance.
-- Database Schema Visualization: Add a feature to visualize the structure of the database (tables, columns, relationships).
-- Cross-Database Compatibility: Extend support to other databases like MySQL, SQLite, Microsoft SQL Server, Oracle, and MongoDB.
-- Query History: Track and display the user's query history for easy access to previously run queries.
-- Export Query Results: Allow users to export query results in various formats (CSV, JSON, etc.).
 
+Stage names follow the [build plan](docs/build-plan.md). Checked items are built.
 
-### Future Improvements
-- Collaboration Features: Allow multiple users to collaborate on database queries and share saved queries with teammates.
-- Customizable Themes: Provide users with the ability to choose or create custom themes for the UI.
+- [x] Connections: add, edit, delete and switch; URL paste; TLS modes up to verify-full; keychain or session passwords
+- [x] First run, schema tree with completion, query tabs with their own sessions, transactions, guards and paging
+- [x] Results: sorting in Go, column widths, notices, error marks in the editor; command palette and shortcuts
+- [ ] **Results and transactions (S4, S5):** find in results, row details, copy as CSV, JSON and INSERT, a Begin button, isolation levels, read-only and production flags, a statement timeout per connection
+- [ ] **History and objects (S6, S7, S8):** query history and saved queries (with folders), a structure tab and a `CREATE TABLE` view, functions, sequences and extensions in the tree, EXPLAIN with a plan viewer, export to a file
+- [ ] **Editing with review (S9):** staged cell edits and row deletes, reviewed with before and after values and applied in one transaction; read-only tables without a primary key
+- [ ] **Relations and connections (R, 3b):** a relations map from the foreign keys, an SSH tunnel, duplicate and test from the connection manager
+- [ ] **Polish (P):** Windows and Linux builds run by hand (CI only builds them), a screen-reader pass, performance on large databases
+- [ ] **AI phase (A0 to A5):** model spike, AI guard (read-only transactions, escape-attempt tests), Ask AI engine and screens, linear workflows, a library and external providers
+
+### Not planned
+
+Databases other than PostgreSQL, creating and importing tables, branching workflows, and AI inside the SQL editor (the last two are parked in [`docs/ideas.md`](docs/ideas.md)).
+
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes to `main`, on every pull request and weekly. It builds the app on macOS, Linux and Windows (`go test`, `go vet`, gofmt, `wails build`), lints and tests the frontend, builds and checks the website, runs the backend tests against PostgreSQL 17, and scans for vulnerabilities (`npm audit`, `govulncheck`).
+
+## Acknowledgements
+
+Built on [Wails](https://wails.io), [pgx](https://github.com/jackc/pgx), [CodeMirror](https://codemirror.net), [shadcn/ui](https://ui.shadcn.com) and [sql-formatter](https://github.com/sql-formatter-org/sql-formatter).
