@@ -615,3 +615,34 @@ export namespace schema {
 
 }
 
+export namespace store {
+	
+	export class HistoryEntry {
+	    id: number;
+	    connectionId: string;
+	    database: string;
+	    sql: string;
+	    startedAt: number;
+	    durationMs: number;
+	    rows: number;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HistoryEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.connectionId = source["connectionId"];
+	        this.database = source["database"];
+	        this.sql = source["sql"];
+	        this.startedAt = source["startedAt"];
+	        this.durationMs = source["durationMs"];
+	        this.rows = source["rows"];
+	        this.error = source["error"];
+	    }
+	}
+
+}
+

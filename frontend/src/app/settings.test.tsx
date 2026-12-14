@@ -81,7 +81,7 @@ describe("Query tabs from the keyboard", () => {
     renderWithProviders(<App />)
     expect(editorHasFocus()).toBe(false)
 
-    await user.keyboard("{Meta>}t{/Meta}")
+    await user.keyboard("{Meta>}n{/Meta}")
 
     await waitFor(() => expect(editorHasFocus()).toBe(true))
     expect(useTabsStore.getState().focusTabId).toBeNull()

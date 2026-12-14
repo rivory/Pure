@@ -253,6 +253,8 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
 
 ### Stage S6: history and saved queries (M)
 - Query history per connection, searchable in the Cmd+K palette. Saved queries with folders.
+- **Built (history):** every run from a query tab is kept per connection, failed and cancelled ones too, the last 1,000; Begin, Commit and Rollback are not. Passwords written in the SQL are masked, and scripts over 100 KB are not kept. It is searched in the palette, where Enter opens the query in a new tab and runs nothing. Not built: the History sidebar tab of the canvas, and history of a deleted connection.
+- **Built (shortcuts):** the owner wants VS Code's keys. Cmd+P searches and Cmd+Shift+P (or ">") finds commands, replacing Cmd+K; Cmd+N is a new query tab, replacing Cmd+T; Shift+Option+F formats. The canvas still shows Cmd+K.
 
 ### Stage S7: structure, DDL and more objects (M)
 - The structure tab, a `CREATE TABLE` view of a table, and views, materialized views, functions, sequences and extensions in the tree, plus schema search in the palette.

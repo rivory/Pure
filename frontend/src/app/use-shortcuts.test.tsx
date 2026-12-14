@@ -26,10 +26,10 @@ beforeEach(() => {
 })
 
 describe("useShortcuts", () => {
-  it("Cmd+T adds a tab through the registry and keeps the browser from handling the key", () => {
+  it("Cmd+N adds a tab through the registry and keeps the browser from handling the key", () => {
     render(<Harness />)
 
-    const prevented = press({ key: "t", metaKey: true })
+    const prevented = press({ key: "n", metaKey: true })
 
     expect(prevented).toBe(true)
     expect(useTabsStore.getState().tabs.map((t) => t.title)).toEqual([
@@ -42,7 +42,7 @@ describe("useShortcuts", () => {
   it("Ctrl+T adds a tab too", () => {
     render(<Harness />)
 
-    press({ key: "t", ctrlKey: true })
+    press({ key: "n", ctrlKey: true })
 
     expect(useTabsStore.getState().tabs).toHaveLength(2)
   })
@@ -80,21 +80,21 @@ describe("useShortcuts", () => {
     expect(run).not.toHaveBeenCalled()
   })
 
-  it("Cmd+K and Ctrl+K toggle the palette", () => {
+  it("Cmd+P and Ctrl+K toggle the palette", () => {
     render(<Harness />)
 
-    expect(press({ key: "k", metaKey: true })).toBe(true)
+    expect(press({ key: "p", metaKey: true })).toBe(true)
     expect(useUiStore.getState().paletteOpen).toBe(true)
 
-    press({ key: "k", ctrlKey: true })
+    press({ key: "p", ctrlKey: true })
     expect(useUiStore.getState().paletteOpen).toBe(false)
   })
 
   it("ignores the keys without Cmd or Ctrl, and other keys with them", () => {
     render(<Harness />)
 
-    press({ key: "t" })
-    press({ key: "k" })
+    press({ key: "n" })
+    press({ key: "p" })
     press({ key: "x", metaKey: true })
     press({ key: "t", metaKey: true, shiftKey: true })
 
@@ -105,8 +105,8 @@ describe("useShortcuts", () => {
   it("ignores a held key", () => {
     render(<Harness />)
 
-    press({ key: "t", metaKey: true, repeat: true })
-    press({ key: "k", metaKey: true, repeat: true })
+    press({ key: "n", metaKey: true, repeat: true })
+    press({ key: "p", metaKey: true, repeat: true })
 
     expect(useTabsStore.getState().tabs).toHaveLength(1)
     expect(useUiStore.getState().paletteOpen).toBe(false)
@@ -118,8 +118,8 @@ describe("useShortcuts", () => {
     document.body.append(input)
     input.addEventListener("keydown", (e) => e.preventDefault())
 
-    press({ key: "t", ctrlKey: true, bubbles: true }, input)
-    press({ key: "k", ctrlKey: true, bubbles: true }, input)
+    press({ key: "n", ctrlKey: true, bubbles: true }, input)
+    press({ key: "p", ctrlKey: true, bubbles: true }, input)
 
     expect(useTabsStore.getState().tabs).toHaveLength(1)
     expect(useUiStore.getState().paletteOpen).toBe(false)
@@ -138,12 +138,12 @@ describe("useShortcuts", () => {
       return dialog
     }
 
-    it("Cmd+T and Cmd+K do nothing behind another dialog", () => {
+    it("Cmd+N and Cmd+P do nothing behind another dialog", () => {
       render(<Harness />)
       const dialog = openDialog()
 
-      const prevented = press({ key: "t", metaKey: true })
-      press({ key: "k", metaKey: true })
+      const prevented = press({ key: "n", metaKey: true })
+      press({ key: "p", metaKey: true })
 
       expect(prevented).toBe(false)
       expect(useTabsStore.getState().tabs).toHaveLength(1)
@@ -155,21 +155,21 @@ describe("useShortcuts", () => {
       render(<Harness />)
       const dialog = openDialog({ "data-state": "closed" })
 
-      press({ key: "t", metaKey: true })
+      press({ key: "n", metaKey: true })
 
       expect(useTabsStore.getState().tabs).toHaveLength(2)
       dialog.remove()
     })
 
-    it("the palette itself still closes with Cmd+K, but runs no other shortcut", () => {
+    it("the palette itself still closes with Cmd+P, but runs no other shortcut", () => {
       render(<Harness />)
       useUiStore.getState().setPaletteOpen(true)
       const palette = openDialog({ "data-command-palette": "" })
 
-      press({ key: "t", metaKey: true })
+      press({ key: "n", metaKey: true })
       expect(useTabsStore.getState().tabs).toHaveLength(1)
 
-      press({ key: "k", metaKey: true })
+      press({ key: "p", metaKey: true })
       expect(useUiStore.getState().paletteOpen).toBe(false)
       palette.remove()
     })
@@ -179,8 +179,8 @@ describe("useShortcuts", () => {
     const { unmount } = render(<Harness />)
     unmount()
 
-    press({ key: "t", metaKey: true })
-    press({ key: "k", metaKey: true })
+    press({ key: "n", metaKey: true })
+    press({ key: "p", metaKey: true })
 
     expect(useTabsStore.getState().tabs).toHaveLength(1)
     expect(useUiStore.getState().paletteOpen).toBe(false)

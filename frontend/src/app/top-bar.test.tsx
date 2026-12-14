@@ -43,7 +43,7 @@ describe("TopBar", () => {
 
     expect(screen.getByRole("button", { name: "SQL" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Ask AI" })).toBeInTheDocument()
-    expect(searchButton()).toHaveTextContent(/⌘K|Ctrl K/)
+    expect(searchButton()).toHaveTextContent(/⌘P|Ctrl P/)
   })
 
   it("a click on the search button opens the palette, not an inline field", async () => {
