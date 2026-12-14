@@ -6,7 +6,7 @@ import { copy } from "@/shared/lib/copy"
 import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
-import { createTable } from "./ddl"
+import { createTable, createView } from "./ddl"
 
 const text = strings.structure
 
@@ -40,8 +40,14 @@ export function StructureView({ target }: { target: Target }) {
     )
   }
   const isTable = rel.kind === "table" || rel.kind === "partitioned"
-  const shown = isTable ? view : "overview"
-  const ddl = isTable ? createTable(schema, rel) : ""
+  const isView = rel.kind === "view" || rel.kind === "matview"
+  const hasDdl = isTable || (isView && !!rel.definition)
+  const shown = hasDdl ? view : "overview"
+  const ddl = isTable
+    ? createTable(schema, rel)
+    : hasDdl
+      ? createView(schema, rel)
+      : ""
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -60,18 +66,18 @@ export function StructureView({ target }: { target: Target }) {
         >
           {text.browse}
         </Button>
-        {isTable && (
+        {hasDdl && (
           <Button
             type="button"
             size="sm"
             variant="outline"
             onClick={() => void copy(ddl, text.copied)}
           >
-            {text.copyDdl}
+            {text.copyDdl(rel.kind)}
           </Button>
         )}
       </div>
-      {isTable && (
+      {hasDdl && (
         <div className="flex flex-none gap-1 px-4 pt-2">
           {(["overview", "ddl"] as const).map((v) => (
             <button
@@ -204,6 +210,14 @@ function Overview({
         head={[text.name, text.definition]}
         rows={(rel.constraints ?? []).map((c) => [c.name, c.definition])}
       />
+      {rel.definition && (
+        <section aria-label={text.definition} className="mb-6">
+          <h3 className="mb-1 text-sm font-medium">{text.definition}</h3>
+          <pre className="rounded-md border border-ps-line px-4 py-3 font-mono text-xs whitespace-pre-wrap">
+            {rel.definition}
+          </pre>
+        </section>
+      )}
     </>
   )
 }

@@ -21,7 +21,18 @@ const target = {
 beforeEach(() => {
   vi.mocked(schema.getSnapshot).mockResolvedValue(
     makeSnapshot([
-      { name: "public", tables: [{ name: "orders", columns: ["id", "note"] }] },
+      {
+        name: "public",
+        tables: [
+          { name: "orders", columns: ["id", "note"] },
+          {
+            name: "open_orders",
+            kind: "view",
+            columns: ["id"],
+            definition: "SELECT id\n   FROM orders\n  WHERE open",
+          },
+        ],
+      },
     ]),
   )
 })
@@ -44,6 +55,27 @@ describe("the structure of a table", () => {
 
     expect(
       await screen.findByText("public.old no longer exists."),
+    ).toBeInTheDocument()
+  })
+})
+
+describe("the structure of a view", () => {
+  it("shows its SELECT, and writes it as CREATE VIEW", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <StructureView target={{ ...target, table: "open_orders" }} />,
+    )
+
+    expect(
+      await screen.findByRole("region", { name: "Definition" }),
+    ).toHaveTextContent("WHERE open")
+    expect(
+      screen.getByRole("button", { name: "Copy CREATE VIEW" }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "DDL" }))
+
+    expect(
+      screen.getByText(/CREATE VIEW public\.open_orders AS/),
     ).toBeInTheDocument()
   })
 })

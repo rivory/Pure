@@ -505,6 +505,7 @@ export namespace schema {
 	    parent?: string;
 	    rows?: number;
 	    canSelect: boolean;
+	    definition?: string;
 	    columns: Column[];
 	    constraints: Constraint[];
 	    indexes: Index[];
@@ -522,6 +523,7 @@ export namespace schema {
 	        this.parent = source["parent"];
 	        this.rows = source["rows"];
 	        this.canSelect = source["canSelect"];
+	        this.definition = source["definition"];
 	        this.columns = this.convertValues(source["columns"], Column);
 	        this.constraints = this.convertValues(source["constraints"], Constraint);
 	        this.indexes = this.convertValues(source["indexes"], Index);

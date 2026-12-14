@@ -3,6 +3,7 @@ package schema
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -118,11 +119,22 @@ func TestSnapshotReadsTheStructure(t *testing.T) {
 		}
 	}
 
-	if k := relation(t, snap, "shop", "big_orders").Kind; k != KindView {
-		t.Errorf("view kind = %q", k)
+	view := relation(t, snap, "shop", "big_orders")
+	if view.Kind != KindView {
+		t.Errorf("view kind = %q", view.Kind)
 	}
-	if k := relation(t, snap, "shop", "daily").Kind; k != KindMatView {
-		t.Errorf("matview kind = %q", k)
+	if d := view.Definition; !strings.HasPrefix(d, "SELECT") || !strings.Contains(d, "total > 100") || strings.HasSuffix(d, ";") {
+		t.Errorf("view definition = %q", d)
+	}
+	daily := relation(t, snap, "shop", "daily")
+	if daily.Kind != KindMatView {
+		t.Errorf("matview kind = %q", daily.Kind)
+	}
+	if d := daily.Definition; !strings.Contains(d, "count(*) AS n") {
+		t.Errorf("matview definition = %q", d)
+	}
+	if orders.Definition != "" {
+		t.Errorf("a table has a definition: %q", orders.Definition)
 	}
 
 	odd := relation(t, snap, "public", "Mixed Case")

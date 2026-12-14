@@ -342,7 +342,12 @@ export const strings = {
       foreign: "foreign table",
     } as Record<string, string>,
     browse: "Browse rows",
-    copyDdl: "Copy CREATE TABLE",
+    copyDdl: (kind: string) =>
+      kind === "view"
+        ? "Copy CREATE VIEW"
+        : kind === "matview"
+          ? "Copy CREATE MATERIALIZED VIEW"
+          : "Copy CREATE TABLE",
     copied: "Copied the statement.",
     overview: "Overview",
     ddl: "DDL",

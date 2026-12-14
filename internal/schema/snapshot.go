@@ -45,7 +45,11 @@ type Relation struct {
 	Rows *int64 `json:"rows"`
 	// CanSelect is false when the role may not read the relation. It is still
 	// listed, so the tree matches what \dt would show.
-	CanSelect   bool         `json:"canSelect"`
+	CanSelect bool `json:"canSelect"`
+	// Definition is the SELECT of a view or materialized view, as
+	// pg_get_viewdef prints it, without the closing semicolon. Empty for the
+	// other kinds.
+	Definition  string       `json:"definition,omitempty"`
 	Columns     []Column     `json:"columns"`
 	Constraints []Constraint `json:"constraints"`
 	Indexes     []Index      `json:"indexes"`
