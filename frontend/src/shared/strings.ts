@@ -389,6 +389,11 @@ export const strings = {
       `Query failed on line ${line}, column ${column}`,
     resizeColumn: (column: string) => `Resize column ${column}`,
     sortedHere: "Sorted here, not in the query.",
+    rowDetails: "Row details",
+    closeRowDetails: "Close row details",
+    rowTitle: (number: number) => `Row ${number}`,
+    copyField: (column: string) => `Copy ${column}`,
+    resultRows: "Result rows",
     find: "Find",
     findLabel: "Find in results",
     findCount: (at: number, total: number, more: boolean) =>

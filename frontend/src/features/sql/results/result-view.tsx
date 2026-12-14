@@ -9,6 +9,7 @@ import type { TabRun } from "../session-store"
 import type { ResultSet } from "@/api"
 import { ErrorCard, type GoToError } from "./error-card"
 import { collectNotices, NoticesTable } from "./notices-table"
+import { RowDetailsButton } from "./row-panel"
 import { RowsFooter } from "./rows-footer"
 import { RowsTable, type Mark } from "./rows-table"
 import { FindBar, useFind } from "./find"
@@ -238,7 +239,12 @@ function Done({
         ? undefined
         : lastSet
   const find = useFind(tabId, shownSet)
-  const findBar = shownSet && shownSet.rowCount > 0 && <FindBar find={find} />
+  const tools = shownSet && shownSet.rowCount > 0 && (
+    <>
+      <FindBar find={find} />
+      <RowDetailsButton />
+    </>
+  )
   if (!result) return null
 
   // One statement: its rows, its summary, or its error.
@@ -266,7 +272,7 @@ function Done({
           view={view}
           onView={setView}
         >
-          {findBar}
+          {tools}
         </ResultHeader>
         {showMessages ? (
           <NoticesTable notices={notices} />
@@ -301,7 +307,7 @@ function Done({
         view={view}
         onView={setView}
       >
-        {findBar}
+        {tools}
       </ResultHeader>
       {showMessages ? (
         <NoticesTable notices={notices} />
