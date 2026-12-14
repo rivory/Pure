@@ -1157,6 +1157,9 @@ describe("the statements of a transaction", () => {
       expect(within(log()!).getAllByRole("row")).toHaveLength(3),
     )
     expect(log()).toHaveTextContent("1 row inserted")
+    // With no rows to show under it, it has the whole area to itself.
+    expect(log()).toHaveClass("flex-1")
+    expect(screen.queryByText(/^1 row inserted · /)).toBeNull()
 
     vi.mocked(query.run).mockResolvedValueOnce(
       ran([statement({ command: "COMMIT" })], {

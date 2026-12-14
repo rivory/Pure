@@ -67,7 +67,14 @@ export function ResultView(props: ResultViewProps) {
   const logged = run.txStatus !== "idle" && run.txLog.length > 0
   return (
     <>
-      {logged && <TxLog entries={run.txLog} dropped={run.txLogDropped} />}
+      {logged && (
+        <TxLog
+          entries={run.txLog}
+          dropped={run.txLogDropped}
+          // It takes all the room, unless the run has rows to show under it.
+          fill={!run.result?.statements.some((s) => s.set)}
+        />
+      )}
       <ResultBody {...props} logged={logged} />
     </>
   )
@@ -282,6 +289,8 @@ function Done({
     </>
   )
   if (!result) return null
+  // The list above already says what was done: nothing to add under it.
+  if (logged && notices.length === 0 && !failed && !shownSet) return null
 
   // One statement: its rows, its summary, or its error.
   if (statements.length === 1) {
