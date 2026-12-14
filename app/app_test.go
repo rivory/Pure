@@ -82,7 +82,7 @@ func (f fakeQuery) GetSortedPage(string, int, int, int, bool) (query.Page, error
 	return query.Page{}, nil
 }
 
-func (f fakeQuery) Copy(string, string, string, int, bool) (query.Copied, error) {
+func (f fakeQuery) Copy(string, string, string, int, bool, []query.Span) (query.Copied, error) {
 	return query.Copied{}, nil
 }
 
@@ -270,7 +270,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&QueryAPI{}, "CloseAllSessions", " -> error"},
 		{&QueryAPI{}, "Run", "string,string,query.Request -> *query.Result,error"},
 		{&QueryAPI{}, "GetPage", "string,int,int -> query.Page,error"},
-		{&QueryAPI{}, "CopyResult", "string,string,string,int,bool -> query.Copied,error"},
+		{&QueryAPI{}, "CopyResult", "string,string,string,int,bool,[]query.Span -> query.Copied,error"},
 		{&QueryAPI{}, "Find", "string,string,int,bool -> query.Found,error"},
 		{&QueryAPI{}, "GetSortedPage", "string,int,int,int,bool -> query.Page,error"},
 		{&QueryAPI{}, "Cancel", "string -> error"},

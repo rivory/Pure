@@ -14,6 +14,32 @@ import (
 // The whole of a result set as text for the clipboard. It is written here
 // because the screen only holds the page it shows.
 
+// Span is a run of rows, To included, numbered in the order asked for.
+type Span struct {
+	From int `json:"from"`
+	To   int `json:"to"`
+}
+
+// picked lists the rows the spans name, all of them when there is none.
+func picked(total int, spans []Span) ([]int, error) {
+	if len(spans) == 0 {
+		spans = []Span{{From: 0, To: total - 1}}
+	}
+	rows := []int{}
+	next := 0
+	for _, s := range spans {
+		// In order and apart, so no row is written twice.
+		if total > 0 && (s.From < next || s.To < s.From || s.To >= total) {
+			return nil, apperr.New(apperr.CodeValidation, "Those rows are not in the result.")
+		}
+		for at := s.From; at <= s.To; at++ {
+			rows = append(rows, at)
+		}
+		next = s.To + 1
+	}
+	return rows, nil
+}
+
 // Copied is a result written as text.
 type Copied struct {
 	Text string `json:"text"`
@@ -22,7 +48,7 @@ type Copied struct {
 	Cut int `json:"cut"`
 }
 
-func (s *resultStore) copy(id, format, table string, column int, desc bool) (Copied, error) {
+func (s *resultStore) copy(id, format, table string, column int, desc bool, spans []Span) (Copied, error) {
 	rows, order, err := s.ordered(id, column, desc)
 	if err != nil {
 		return Copied{}, err
@@ -37,14 +63,18 @@ func (s *resultStore) copy(id, format, table string, column int, desc bool) (Cop
 		return Copied{}, discarded()
 	}
 
-	out := Copied{Rows: len(rows)}
-	row := func(at int) []any {
-		if order != nil {
-			return rows[order[at]]
-		}
-		return rows[at]
+	positions, err := picked(len(rows), spans)
+	if err != nil {
+		return Copied{}, err
 	}
-	for at := range rows {
+	out := Copied{Rows: len(positions)}
+	row := func(i int) []any {
+		if order != nil {
+			return rows[order[positions[i]]]
+		}
+		return rows[positions[i]]
+	}
+	for at := range positions {
 		for c, v := range row(at) {
 			if _, cut := wholeBytea(v, columns[c].TypeName); cut {
 				out.Cut++
@@ -55,13 +85,15 @@ func (s *resultStore) copy(id, format, table string, column int, desc bool) (Cop
 	var b strings.Builder
 	switch format {
 	case "csv":
-		writeCSV(&b, columns, len(rows), row)
+		writeCSV(&b, columns, len(positions), row)
 	case "json":
-		writeJSON(&b, columns, len(rows), row)
+		writeJSON(&b, columns, len(positions), row)
 	case "insert":
-		writeInserts(&b, table, columns, len(rows), row)
+		writeInserts(&b, table, columns, len(positions), row)
+	case "tsv":
+		writeTSV(&b, columns, len(positions), row)
 	default:
-		return Copied{}, apperr.New(apperr.CodeValidation, "A result is copied as csv, json or insert.")
+		return Copied{}, apperr.New(apperr.CodeValidation, "A result is copied as csv, json, insert or tsv.")
 	}
 	out.Text = b.String()
 	return out, nil
@@ -110,6 +142,29 @@ func arrayLiteral(list []any) string {
 		}
 	}
 	return "{" + strings.Join(parts, ",") + "}"
+}
+
+// writeTSV writes rows as a spreadsheet pastes them: no header, a tab between
+// the values, and quotes around those that hold one, or a line break.
+func writeTSV(b *strings.Builder, columns []Column, n int, row func(int) []any) {
+	for at := range n {
+		if at > 0 {
+			b.WriteByte('\n')
+		}
+		for i, v := range row(at) {
+			if i > 0 {
+				b.WriteByte('\t')
+			}
+			s := "NULL"
+			if v != nil {
+				s = plain(v, columns[i].TypeName)
+			}
+			if strings.ContainsAny(s, "\t\r\n") {
+				s = `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+			}
+			b.WriteString(s)
+		}
+	}
 }
 
 // writeCSV writes NULL as nothing and the empty string as "", as COPY does.

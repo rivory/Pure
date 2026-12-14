@@ -8,7 +8,7 @@ export function CloseAllSessions():Promise<void>;
 
 export function CloseSession(arg1:string):Promise<void>;
 
-export function CopyResult(arg1:string,arg2:string,arg3:string,arg4:number,arg5:boolean):Promise<query.Copied>;
+export function CopyResult(arg1:string,arg2:string,arg3:string,arg4:number,arg5:boolean,arg6:Array<query.Span>):Promise<query.Copied>;
 
 export function Find(arg1:string,arg2:string,arg3:number,arg4:boolean):Promise<query.Found>;
 

@@ -4,12 +4,13 @@ import { isMac } from "@/shared/lib/platform"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Skeleton } from "@/shared/ui/skeleton"
-import { setPageSize, showPage, toggleSort } from "../run-controller"
+import { select, setPageSize, showPage, toggleSort } from "../run-controller"
 import type { TabRun } from "../session-store"
 import type { ResultSet } from "@/api"
 import { ErrorCard, type GoToError } from "./error-card"
 import { collectNotices, NoticesTable } from "./notices-table"
-import { CopyResultMenu } from "./copy-result-menu"
+import { CopyResultMenu, useCopyRows } from "./copy-result-menu"
+import { selectedCount } from "./selection"
 import { RowDetailsButton } from "./row-panel"
 import { RowsFooter } from "./rows-footer"
 import { RowsTable, type Mark } from "./rows-table"
@@ -180,6 +181,7 @@ function SetView({
   const end = Math.min(start + size, set.rowCount)
   const page = run.pages[set.id]
   const sort = run.sort[set.id]
+  const copyRows = useCopyRows(tabId, set)
   // The first rows came with the run; a page beyond them, or of sorted rows, was
   // asked for.
   const local = !sort && end <= set.rows.length
@@ -196,6 +198,13 @@ function SetView({
         firstRow={start}
         sort={sort}
         mark={mark}
+        selection={run.selection[set.id]}
+        onSelect={(rows) => select(tabId, set.id, rows)}
+        onGoTo={(row) => {
+          const to = Math.floor(row / size)
+          if (to !== index) void showPage(tabId, set, to)
+        }}
+        onCopy={(format, spans) => void copyRows(format, spans)}
         onSort={(column) => {
           // Not for the click that takes the sort away.
           if (sort?.column !== column || !sort.desc) showSortNotice()
@@ -240,6 +249,8 @@ function Done({
         ? undefined
         : lastSet
   const find = useFind(tabId, shownSet)
+  const selected = selectedCount(shownSet && run.selection[shownSet.id])
+  const selectedHint = selected > 0 ? ` · ${text.rowsSelected(selected)}` : ""
   const tools = shownSet && shownSet.rowCount > 0 && (
     <>
       <FindBar find={find} />
@@ -269,7 +280,7 @@ function Done({
     return (
       <>
         <ResultHeader
-          hint={hint}
+          hint={hint + selectedHint}
           noticeCount={notices.length}
           view={view}
           onView={setView}
@@ -297,13 +308,14 @@ function Done({
     <>
       <ResultHeader
         hint={
-          failed
+          (failed
             ? text.multiFailHint(
                 statements.length - 1,
                 statements.length + result.skipped,
                 result.durationMs,
               )
-            : text.multiHint(statements.length, result.durationMs)
+            : text.multiHint(statements.length, result.durationMs)) +
+          selectedHint
         }
         noticeCount={notices.length}
         view={view}

@@ -6,26 +6,26 @@ import { Button } from "@/shared/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu"
 import { useSessionStore } from "../session-store"
 import { useTabsStore } from "../tabs-store"
+import { selectedCount, type Span } from "./selection"
 import { sourceTable } from "./source-table"
 
 const text = strings.sql
 
 const FORMATS = ["csv", "json", "insert"] as const
 
-// Copies every row kept of a result set, not only the page on screen, in the
-// order it is shown in.
-export function CopyResultMenu({
-  tabId,
-  set,
-}: {
-  tabId: string
-  set: ResultSet
-}) {
+export type CopyFormat = (typeof FORMATS)[number] | "tsv"
+
+// Puts rows of a result set on the clipboard, those of the spans or all that are
+// kept, in the order they are shown in.
+export function useCopyRows(tabId: string, set: ResultSet) {
   const connectionKey = useSessionStore(
     (s) => s.runs[tabId]?.connectionKey ?? null,
   )
@@ -36,7 +36,7 @@ export function CopyResultMenu({
   })
   const { data: snapshot } = useSnapshotFor(connectionKey, database)
 
-  const copyAs = async (format: (typeof FORMATS)[number]) => {
+  return async (format: CopyFormat, spans: Span[]) => {
     try {
       const copied = await query.copyResult(
         set.id,
@@ -44,6 +44,7 @@ export function CopyResultMenu({
         sourceTable(snapshot, set.columns),
         sort?.column ?? -1,
         sort?.desc ?? false,
+        spans,
       )
       await clipboard.setText(copied.text)
       toastSuccess(text.copiedResult(copied.rows, text.copyAs[format]))
@@ -56,6 +57,29 @@ export function CopyResultMenu({
       )
     }
   }
+}
+
+// Copies the rows selected, or every row kept of a result set, not only the page
+// on screen.
+export function CopyResultMenu({
+  tabId,
+  set,
+}: {
+  tabId: string
+  set: ResultSet
+}) {
+  const copyRows = useCopyRows(tabId, set)
+  const selection = useSessionStore((s) => s.runs[tabId]?.selection[set.id])
+
+  const formats = (spans: Span[]) =>
+    FORMATS.map((format) => (
+      <DropdownMenuItem
+        key={format}
+        onSelect={() => void copyRows(format, spans)}
+      >
+        {text.copyAs[format]}
+      </DropdownMenuItem>
+    ))
 
   return (
     <DropdownMenu>
@@ -69,11 +93,25 @@ export function CopyResultMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {FORMATS.map((format) => (
-          <DropdownMenuItem key={format} onSelect={() => void copyAs(format)}>
-            {text.copyAs[format]}
-          </DropdownMenuItem>
-        ))}
+        {selection ? (
+          <>
+            <DropdownMenuGroup
+              aria-label={text.copySelection(selectedCount(selection))}
+            >
+              <DropdownMenuLabel>
+                {text.copySelection(selectedCount(selection))}
+              </DropdownMenuLabel>
+              {formats(selection.spans)}
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup aria-label={text.copyWhole}>
+              <DropdownMenuLabel>{text.copyWhole}</DropdownMenuLabel>
+              {formats([])}
+            </DropdownMenuGroup>
+          </>
+        ) : (
+          formats([])
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

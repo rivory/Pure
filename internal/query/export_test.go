@@ -20,7 +20,7 @@ func TestCopyWritesEveryRowInTheOrderAsked(t *testing.T) {
 	)
 
 	copied := func(format, table string, column int) string {
-		out, err := s.copy("set", format, table, column, false)
+		out, err := s.copy("set", format, table, column, false, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -54,10 +54,10 @@ INSERT INTO public.people ("id", "name", "props", "tags", "name") VALUES (1, '',
 		t.Errorf("insert =\n%s\nwant\n%s", got, want)
 	}
 
-	if _, err := s.copy("set", "xml", "", noColumn, false); apperr.From(err).Code != apperr.CodeValidation {
+	if _, err := s.copy("set", "xml", "", noColumn, false, nil); apperr.From(err).Code != apperr.CodeValidation {
 		t.Errorf("an unknown format = %v, want VALIDATION", err)
 	}
-	if _, err := s.copy("gone", "csv", "", noColumn, false); apperr.From(err).Code != apperr.CodeNotFound {
+	if _, err := s.copy("gone", "csv", "", noColumn, false, nil); apperr.From(err).Code != apperr.CodeNotFound {
 		t.Errorf("a discarded set = %v, want NOT_FOUND", err)
 	}
 }
@@ -68,8 +68,29 @@ func TestCopyCountsTheValuesThatWereCut(t *testing.T) {
 	fill.add([]any{`\xab…2500`}, 1)
 	fill.put("set", Column{Name: "blob", TypeName: "bytea"})
 
-	out, err := s.copy("set", "csv", "", noColumn, false)
+	out, err := s.copy("set", "csv", "", noColumn, false, nil)
 	if err != nil || out.Cut != 1 || out.Text != "blob\n\\xab\n" {
 		t.Errorf("copy = %+v, %v", out, err)
+	}
+}
+
+func TestCopyWritesTheRowsSelected(t *testing.T) {
+	s := newResultStore(DefaultBudget)
+	fill := s.fill("s")
+	for _, n := range []int64{3, 1, 4, 2} {
+		fill.add([]any{n, nil}, 1)
+	}
+	fill.put("set", Column{Name: "n", TypeName: "int4"}, Column{Name: "note", TypeName: "text"})
+
+	// Sorted, the rows are 1 2 3 4.
+	out, err := s.copy("set", "tsv", "", 0, false, []Span{{From: 0, To: 1}, {From: 3, To: 3}})
+	if err != nil || out.Rows != 3 || out.Text != "1\tNULL\n2\tNULL\n4\tNULL" {
+		t.Errorf("copy = %+v, %v", out, err)
+	}
+
+	for _, spans := range [][]Span{{{From: -1, To: 0}}, {{From: 0, To: 4}}, {{From: 2, To: 1}}, {{From: 0, To: 1}, {From: 1, To: 2}}} {
+		if _, err := s.copy("set", "csv", "", noColumn, false, spans); apperr.From(err).Code != apperr.CodeValidation {
+			t.Errorf("%v = %v, want VALIDATION", spans, err)
+		}
 	}
 }

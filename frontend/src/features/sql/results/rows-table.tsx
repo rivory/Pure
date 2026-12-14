@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react"
+import { useState, type KeyboardEvent, type MouseEvent } from "react"
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react"
 import type { ResultSet } from "@/api"
 import {
@@ -20,6 +20,18 @@ import {
 import { copyText, isNumericType, typeLabel } from "./format-cell"
 import { ResizeHandle } from "./resize-handle"
 import { RowPanel, useRowPanel } from "./row-panel"
+import type { CopyFormat } from "./copy-result-menu"
+import {
+  addRange,
+  all,
+  extend,
+  isSelected,
+  only,
+  selectedCount,
+  toggle,
+  type Selection,
+  type Span,
+} from "./selection"
 
 const text = strings.sql
 
@@ -54,6 +66,10 @@ export function RowsTable({
   sort,
   onSort,
   mark,
+  selection,
+  onSelect,
+  onGoTo,
+  onCopy,
 }: {
   set: ResultSet
   // The rows to show: the ones that came with the run, then the loaded pages.
@@ -66,6 +82,12 @@ export function RowsTable({
   // Whether a cell, by the number of its row among all of them, matches the
   // search, and is the match gone to.
   mark?: (row: number, column: number) => Mark | undefined
+  // The rows selected, by their number among all of them.
+  selection?: Selection
+  onSelect: (selection: Selection | null) => void
+  // Turns to the page of a row.
+  onGoTo: (row: number) => void
+  onCopy: (format: CopyFormat, spans: Span[]) => void
 }) {
   // The value shown whole, when a cell was expanded.
   const [expanded, setExpanded] = useState<Expanded | null>(null)
@@ -73,30 +95,59 @@ export function RowsTable({
   const [target, setTarget] = useState<{
     column: number
     row?: unknown[]
+    // Its number among all the rows.
+    at?: number
   } | null>(null)
   const column = target && set.columns[target.column]
 
-  // The row the keys and the panel are about, by its place on the page.
-  const [selected, setSelected] = useState<number | null>(null)
   const panel = useRowPanel((s) => s.open)
   const setPanel = useRowPanel((s) => s.setOpen)
-  const current = Math.min(selected ?? 0, rows.length - 1)
+  // The row the panel shows: the last one gone to, if it is on this page.
+  const lead = selection ? selection.lead - firstRow : 0
+  const current = lead >= 0 && lead < rows.length ? lead : 0
+  const count = selectedCount(selection)
 
-  // Space opens and closes the row, the arrows go from one to the next. Only
-  // while the table itself has the focus: a button in a cell keeps its keys.
+  // Shift extends from the row gone to before, Cmd (Ctrl) picks one by one.
+  const click = (e: MouseEvent, row: number) => {
+    // A button in a cell keeps its own click.
+    if ((e.target as Element).closest("button")) return
+    const pick = e.metaKey || e.ctrlKey
+    if (e.shiftKey) {
+      onSelect((pick ? addRange : extend)(selection, row))
+    } else {
+      onSelect(pick ? toggle(selection, row) : only(row))
+    }
+    // For the keys: a click with a modifier does not move the focus itself.
+    e.currentTarget
+      .closest<HTMLElement>("[data-rows]")
+      ?.focus({ preventScroll: true })
+  }
+
+  // Only while the table itself has the focus: a button in a cell keeps its keys.
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey) return
-    if (e.key === " ") {
+    if (e.target !== e.currentTarget) return
+    const command = e.metaKey || e.ctrlKey
+    const key = e.key.toLowerCase()
+    if (command && key === "a") {
+      onSelect(all(set.rowCount, selection?.lead ?? firstRow))
+    } else if (command && key === "c" && selection) {
+      // Text selected by dragging is copied as usual.
+      if (window.getSelection()?.toString()) return
+      onCopy("tsv", selection.spans)
+    } else if (command) {
+      return
+    } else if (key === " ") {
       setPanel(!panel)
-    } else if (e.key === "Escape" && panel) {
-      setPanel(false)
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      const by = e.key === "ArrowDown" ? 1 : -1
-      setSelected(
-        selected === null
-          ? 0
-          : Math.min(Math.max(current + by, 0), rows.length - 1),
-      )
+    } else if (key === "escape" && (panel || selection)) {
+      if (panel) setPanel(false)
+      else onSelect(null)
+    } else if (key === "arrowdown" || key === "arrowup") {
+      const by = key === "arrowdown" ? 1 : -1
+      const next = selection
+        ? Math.min(Math.max(selection.lead + by, 0), set.rowCount - 1)
+        : firstRow
+      onSelect(e.shiftKey ? extend(selection, next) : only(next))
+      onGoTo(next)
     } else return
     e.preventDefault()
   }
@@ -131,7 +182,12 @@ export function RowsTable({
             tabIndex={0}
             role="region"
             aria-label={text.resultRows}
+            data-rows
             onKeyDown={onKeyDown}
+            // Under the last row, a click selects nothing.
+            onClick={(e) => {
+              if (e.target === e.currentTarget) onSelect(null)
+            }}
             // A click elsewhere than on a cell or a header opens no menu.
             onContextMenu={(e) => {
               if (!(e.target as Element).closest("[data-column]"))
@@ -206,9 +262,14 @@ export function RowsTable({
                 {rows.map((row, r) => (
                   <tr
                     key={r}
-                    aria-selected={selected !== null && r === current}
-                    className="aria-selected:bg-ps-raise"
-                    onClick={() => setSelected(r)}
+                    aria-selected={isSelected(selection, firstRow + r)}
+                    className="aria-selected:bg-ps-link/15"
+                    onClick={(e) => click(e, firstRow + r)}
+                    // Shift and Cmd pick rows, not text.
+                    onMouseDown={(e) => {
+                      if (e.shiftKey || e.metaKey || e.ctrlKey)
+                        e.preventDefault()
+                    }}
                   >
                     <td className="h-7 border-b border-ps-line px-3 text-right text-ps-muted">
                       {firstRow + r + 1}
@@ -222,7 +283,13 @@ export function RowsTable({
                           data-found={found}
                           // Brought into sight when it is the one gone to.
                           ref={found === "current" ? reveal : undefined}
-                          onContextMenu={() => setTarget({ column: c, row })}
+                          onContextMenu={() => {
+                            setTarget({ column: c, row, at: firstRow + r })
+                            // As in the Finder: outside the selection, the row
+                            // clicked becomes it.
+                            if (!isSelected(selection, firstRow + r))
+                              onSelect(only(firstRow + r))
+                          }}
                           className={cn(
                             "h-7 whitespace-nowrap border-b border-ps-line px-3",
                             isNumericType(set.columns[c]?.typeName ?? "") &&
@@ -268,21 +335,46 @@ export function RowsTable({
               >
                 {text.copyCellValue}
               </ContextMenuItem>
-              <ContextMenuItem
-                onSelect={() =>
-                  void copy(
-                    // Tabs between the values, as a spreadsheet pastes them.
-                    (target.row ?? [])
-                      .map((v, i) =>
-                        copyText(v, set.columns[i]?.typeName ?? ""),
+              {/* With several rows selected, the items for them take over. */}
+              {count <= 1 && (
+                <>
+                  <ContextMenuItem
+                    onSelect={() =>
+                      void copy(
+                        // Tabs between the values, as a spreadsheet pastes them.
+                        (target.row ?? [])
+                          .map((v, i) =>
+                            copyText(v, set.columns[i]?.typeName ?? ""),
+                          )
+                          .join("\t"),
+                        text.copiedRow,
                       )
-                      .join("\t"),
-                    text.copiedRow,
-                  )
-                }
-              >
-                {text.copyRow}
-              </ContextMenuItem>
+                    }
+                  >
+                    {text.copyRow}
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    onSelect={() => {
+                      const at = target.at ?? 0
+                      onCopy("insert", [{ from: at, to: at }])
+                    }}
+                  >
+                    {text.copyRowAsSql}
+                  </ContextMenuItem>
+                </>
+              )}
+            </>
+          )}
+          {target?.row && selection && count > 1 && (
+            <>
+              {(["csv", "json", "insert"] as const).map((format) => (
+                <ContextMenuItem
+                  key={format}
+                  onSelect={() => onCopy(format, selection.spans)}
+                >
+                  {text.copyRowsAs(count, text.copyAs[format])}
+                </ContextMenuItem>
+              ))}
             </>
           )}
           {column && (

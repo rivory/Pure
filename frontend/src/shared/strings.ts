@@ -390,7 +390,14 @@ export const strings = {
     resizeColumn: (column: string) => `Resize column ${column}`,
     sortedHere: "Sorted here, not in the query.",
     copyResult: "Copy",
-    copyAs: { csv: "CSV", json: "JSON", insert: "INSERT" },
+    copyAs: { csv: "CSV", json: "JSON", insert: "SQL (INSERT)", tsv: "text" },
+    copyRowAsSql: "Copy row as SQL",
+    copySelection: (rows: number) =>
+      `Selection (${rows} ${rows === 1 ? "row" : "rows"})`,
+    copyWhole: "Whole result",
+    copyRowsAs: (rows: number, format: string) =>
+      `Copy ${rows} rows as ${format}`,
+    rowsSelected: (rows: number) => `${rows} selected`,
     copiedResult: (rows: number, format: string) =>
       `Copied ${rows} ${rows === 1 ? "row" : "rows"} as ${format}.`,
     copiedCut: (count: number) =>

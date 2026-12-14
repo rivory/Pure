@@ -1019,6 +1019,131 @@ describe("copying a whole result", () => {
     await waitFor(() =>
       expect(clipboard.setText).toHaveBeenCalledWith("id,name\n1,ann\n"),
     )
-    expect(query.copyResult).toHaveBeenCalledWith("set-1", "csv", "", -1, false)
+    expect(query.copyResult).toHaveBeenCalledWith(
+      "set-1",
+      "csv",
+      "",
+      -1,
+      false,
+      [],
+    )
+  })
+})
+
+describe("selecting rows of a result", () => {
+  async function run() {
+    useRowPanel.setState({ open: false })
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({
+          set: set([
+            ["1", "ann"],
+            ["2", "bob"],
+            ["3", "carl"],
+            ["4", "dee"],
+          ]),
+        }),
+      ]),
+    )
+    vi.mocked(query.copyResult).mockResolvedValue({
+      text: "copied",
+      rows: 3,
+      cut: 0,
+    })
+    const user = renderPane("select id, name from users")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    await screen.findByRole("cell", { name: "ann" })
+    return user
+  }
+  const cell = (name: string) => screen.getByRole("cell", { name })
+  const count = () =>
+    screen
+      .getAllByRole("row", { hidden: true })
+      .filter((r) => r.getAttribute("aria-selected") === "true").length
+
+  it("takes a range with Shift and single rows with Cmd", async () => {
+    const user = await run()
+
+    await user.click(cell("ann"))
+    await user.keyboard("{Shift>}")
+    await user.click(cell("carl"))
+    await user.keyboard("{/Shift}")
+    expect(count()).toBe(3)
+    expect(screen.getByText(/3 selected/)).toBeInTheDocument()
+
+    await user.keyboard("{Meta>}")
+    await user.click(cell("bob"))
+    await user.click(cell("dee"))
+    await user.keyboard("{/Meta}")
+    expect(count()).toBe(3)
+
+    await user.keyboard("{Meta>}a{/Meta}")
+    expect(count()).toBe(4)
+    await user.keyboard("{Escape}")
+    expect(count()).toBe(0)
+  })
+
+  it("copies the selection, or the whole result", async () => {
+    const user = await run()
+    await user.click(cell("ann"))
+    await user.keyboard("{Shift>}{ArrowDown}{/Shift}")
+
+    await user.click(screen.getByRole("button", { name: "Copy" }))
+    const group = screen.getByRole("group", { name: "Selection (2 rows)" })
+    await user.click(within(group).getByRole("menuitem", { name: "CSV" }))
+
+    await waitFor(() =>
+      expect(query.copyResult).toHaveBeenLastCalledWith(
+        "set-1",
+        "csv",
+        "",
+        -1,
+        false,
+        [{ from: 0, to: 1 }],
+      ),
+    )
+
+    await user.click(cell("ann"))
+    await user.keyboard("{Meta>}c{/Meta}")
+    await waitFor(() =>
+      expect(query.copyResult).toHaveBeenLastCalledWith(
+        "set-1",
+        "tsv",
+        "",
+        -1,
+        false,
+        [{ from: 0, to: 0 }],
+      ),
+    )
+  })
+
+  it("keeps the selection on a right click inside it", async () => {
+    const user = await run()
+    await user.click(cell("ann"))
+    await user.keyboard("{Shift>}")
+    await user.click(cell("bob"))
+    await user.keyboard("{/Shift}")
+
+    await user.pointer({ keys: "[MouseRight]", target: cell("bob") })
+    expect(count()).toBe(2)
+    expect(
+      screen.getByRole("menuitem", { name: "Copy 2 rows as CSV" }),
+    ).toBeInTheDocument()
+    await user.keyboard("{Escape}")
+
+    await user.pointer({ keys: "[MouseRight]", target: cell("dee") })
+    expect(count()).toBe(1)
+
+    await user.click(screen.getByRole("menuitem", { name: "Copy row as SQL" }))
+    await waitFor(() =>
+      expect(query.copyResult).toHaveBeenLastCalledWith(
+        "set-1",
+        "insert",
+        "",
+        -1,
+        false,
+        [{ from: 3, to: 3 }],
+      ),
+    )
   })
 })

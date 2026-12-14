@@ -3,6 +3,8 @@ import type { AppError, QueryResult } from "@/api"
 
 // What a query tab is doing, apart from its text. It lives here and not in the
 // tabs store: it is not saved with the tab, and it changes while a run goes on.
+import type { Selection } from "./results/selection"
+
 export type RunPhase = "idle" | "running" | "done" | "cancelled" | "failed"
 
 export type TxStatus = "idle" | "in_transaction" | "failed"
@@ -50,6 +52,8 @@ export interface TabRun {
   pageIndex: Record<string, number>
   // The column a result set is sorted by, if it is.
   sort: Record<string, Sort>
+  // The rows selected in a result set.
+  selection: Record<string, Selection>
 }
 
 export interface Sort {
@@ -88,6 +92,7 @@ export const emptyRun: TabRun = {
   pageSize: 100,
   pageIndex: {},
   sort: {},
+  selection: {},
 }
 
 interface SessionState {

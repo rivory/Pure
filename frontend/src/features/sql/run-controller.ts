@@ -8,6 +8,7 @@ import {
   type TabRun,
   type TxStatus,
 } from "./session-store"
+import type { Selection } from "./results/selection"
 import { useTabsStore } from "./tabs-store"
 
 // Runs a tab's SQL. The state is in the session store; these are plain
@@ -111,6 +112,7 @@ export async function runTab(
       pages: {},
       pageIndex: {},
       sort: {},
+      selection: {},
       txStatus: result.txStatus as TxStatus,
       runId: null,
       ...(result.schemaChanged
@@ -239,8 +241,12 @@ export async function toggleSort(
   if (now?.column !== column) sort[set.id] = { column, desc: false }
   else if (!now.desc) sort[set.id] = { column, desc: true }
   else delete sort[set.id]
+  // The numbers of a selection mean other rows in another order.
+  const selection = { ...run.selection }
+  delete selection[set.id]
   patch(tabId, {
     sort,
+    selection,
     pages: {
       ...run.pages,
       // Of no page: only the rows to keep on screen.
@@ -254,6 +260,18 @@ export async function toggleSort(
     },
   })
   await showPage(tabId, set, 0)
+}
+
+// select sets the rows selected in a result set, null for none.
+export function select(
+  tabId: string,
+  setId: string,
+  rows: Selection | null,
+): void {
+  const selection = { ...get(tabId).selection }
+  if (rows) selection[setId] = rows
+  else delete selection[setId]
+  patch(tabId, { selection })
 }
 
 // showPage goes to a page (from 0) of a result set of the tab's last run. The

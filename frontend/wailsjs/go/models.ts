@@ -359,6 +359,20 @@ export namespace query {
 		}
 	}
 	
+	export class Span {
+	    from: number;
+	    to: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Span(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.from = source["from"];
+	        this.to = source["to"];
+	    }
+	}
 	export class Statement {
 	    sql: string;
 	    start: number;

@@ -96,16 +96,18 @@ export function find(
   return call(() => Find(resultId, needle, column, desc))
 }
 
-// copyResult writes every row kept of a result set as text: CSV, JSON or INSERT
-// statements into `table`, in the order on screen (column -1 for none).
+// copyResult writes rows of a result set as text: CSV, JSON, INSERT statements
+// into `table`, or tab-separated values, in the order on screen (column -1 for
+// none). `spans` are the rows selected, none for every row kept.
 export function copyResult(
   resultId: string,
-  format: "csv" | "json" | "insert",
+  format: "csv" | "json" | "insert" | "tsv",
   table: string,
   column: number,
   desc: boolean,
+  spans: { from: number; to: number }[],
 ): Promise<query.Copied> {
-  return call(() => CopyResult(resultId, format, table, column, desc))
+  return call(() => CopyResult(resultId, format, table, column, desc, spans))
 }
 
 // cancel stops the run with this ID. Once the run has ended it rejects with
