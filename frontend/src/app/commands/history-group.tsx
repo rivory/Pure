@@ -16,19 +16,24 @@ export const HISTORY_VALUE = "history:"
 
 type Entry = Awaited<ReturnType<typeof history.search>>[number]
 
-// What was run on the connection of the active tab, or else on the selected
-// one. `none` says there is nothing to list, so that commands can be offered.
-export function useHistory(needle: string, wanted: boolean) {
+// The connection the palette searches: that of the active tab, or else the
+// selected one.
+export function useSearchConnection(): string | null {
   const { data: connections } = useConnections()
   const selected = useConnectionStore((s) => s.activeKey)
   const own = useTabsStore((s) => {
     const tab = s.tabs.find((t) => t.id === s.activeTabId)
     return tab?.kind === "query" ? tab.connectionId : undefined
   })
-  const connection = connections?.some((c) => connectionKey(c) === own)
+  return connections?.some((c) => connectionKey(c) === own)
     ? (own ?? null)
     : selected
+}
 
+// What was run on that connection. `none` says there is nothing to list, so
+// that commands can be offered.
+export function useHistory(needle: string, wanted: boolean) {
+  const connection = useSearchConnection()
   const enabled = wanted && connection !== null
   const { data, isError } = useQuery({
     queryKey: queryKeys.history(connection, needle),

@@ -13,4 +13,6 @@ type Tab struct {
 	// survive the application, so the user is told.
 	TxOpen bool `json:"txOpen"`
 	Active bool `json:"active"`
+	// SavedID is the saved query the tab came from, 0 for none.
+	SavedID int64 `json:"savedId"`
 }

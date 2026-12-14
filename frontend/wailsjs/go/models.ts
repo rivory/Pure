@@ -64,6 +64,7 @@ export namespace model {
 	    queryText: string;
 	    txOpen: boolean;
 	    active: boolean;
+	    savedId: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Tab(source);
@@ -78,6 +79,7 @@ export namespace model {
 	        this.queryText = source["queryText"];
 	        this.txOpen = source["txOpen"];
 	        this.active = source["active"];
+	        this.savedId = source["savedId"];
 	    }
 	}
 
@@ -641,6 +643,24 @@ export namespace store {
 	        this.durationMs = source["durationMs"];
 	        this.rows = source["rows"];
 	        this.error = source["error"];
+	    }
+	}
+	export class SavedQuery {
+	    id: number;
+	    connectionId: string;
+	    name: string;
+	    sql: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SavedQuery(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.connectionId = source["connectionId"];
+	        this.name = source["name"];
+	        this.sql = source["sql"];
 	    }
 	}
 

@@ -48,6 +48,7 @@ func main() {
 			a.Schema,
 			a.Query,
 			a.History,
+			a.Saved,
 			a.Tabs,
 			a.Window,
 			a.Settings,

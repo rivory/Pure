@@ -17,4 +17,6 @@ export const queryKeys = {
   // The past runs of a connection that hold a text.
   history: (connectionKey: string | null, needle: string) =>
     ["history", connectionKey, needle] as const,
+  saved: (connectionKey: string | null, needle: string) =>
+    ["saved", connectionKey, needle] as const,
 }

@@ -1,6 +1,7 @@
 import { defaultFilter } from "cmdk"
 import { useMemo, useRef } from "react"
 import { useUiStore } from "@/app/ui-store"
+import { useSaveStore } from "@/features/sql/save-query"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import {
   Command,
@@ -20,6 +21,7 @@ import {
   type Command as Cmd,
 } from "./registry"
 import { HISTORY_VALUE, HistoryGroup, useHistory } from "./history-group"
+import { SAVED_VALUE, SavedGroup, useSaved } from "./saved-group"
 import { COMMAND_PREFIX, formatShortcut } from "./shortcut"
 
 // The button of the top bar that opens the palette has data-palette-trigger.
@@ -98,7 +100,9 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
   const setQuery = useUiStore((s) => s.setPaletteQuery)
   const commandsOnly = query.startsWith(COMMAND_PREFIX)
   const found = useHistory(query.trim(), !commandsOnly)
+  const kept = useSaved(query.trim(), !commandsOnly)
   const showHistory = found.entries.length > 0 && !commandsOnly
+  const showSaved = kept.entries.length > 0 && !commandsOnly
 
   function run(command: Cmd) {
     onRun(() => {
@@ -114,7 +118,7 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
     <Command
       label={strings.palette.label}
       filter={(value, search, keywords) =>
-        value.startsWith(HISTORY_VALUE)
+        value.startsWith(HISTORY_VALUE) || value.startsWith(SAVED_VALUE)
           ? 1
           : defaultFilter(value, search.replace(/^>\s*/, ""), keywords)
       }
@@ -130,6 +134,31 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
       />
       <CommandList aria-label={strings.palette.list}>
         <CommandEmpty>{strings.palette.empty}</CommandEmpty>
+        {showSaved && (
+          <SavedGroup
+            entries={kept.entries}
+            onDelete={(entry) =>
+              onRun(() => useSaveStore.setState({ deleting: entry }))
+            }
+            onOpen={(entry) =>
+              onRun(() => {
+                const tabs = useTabsStore.getState()
+                // One tab per saved query: two would overwrite each other.
+                const open = tabs.tabs.find(
+                  (t) => t.kind === "query" && t.savedId === entry.id,
+                )
+                if (open) return tabs.setActive(open.id)
+                tabs.openTab({
+                  connectionId: entry.connectionId,
+                  database: "",
+                  queryText: entry.sql,
+                  title: entry.name,
+                  savedId: entry.id,
+                })
+              })
+            }
+          />
+        )}
         {showHistory && (
           <HistoryGroup
             entries={found.entries}
@@ -145,7 +174,7 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
             }
           />
         )}
-        {(commandsOnly || found.none) &&
+        {(commandsOnly || (found.none && kept.none)) &&
           sections.map((section) => (
             <CommandGroup key={section.id} heading={section.label}>
               {section.commands.map((command) => {
@@ -192,7 +221,9 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
         </span>
         <span className="flex items-center gap-1">
           <Kbd>↵</Kbd>{" "}
-          {showHistory ? strings.palette.hintOpen : strings.palette.hintRun}
+          {showHistory || showSaved
+            ? strings.palette.hintOpen
+            : strings.palette.hintRun}
         </span>
         <span className="flex items-center gap-1">
           <Kbd>esc</Kbd> {strings.palette.hintClose}
