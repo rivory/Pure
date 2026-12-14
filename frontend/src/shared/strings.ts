@@ -331,6 +331,7 @@ export const strings = {
     autoCommit: "Auto-commit",
     begin: "Begin",
     beginOptions: "Begin with options",
+    beginReadOnly: "Begin read only",
     readOnly: "Read only",
     levels: {
       readCommitted: "Read committed",

@@ -83,13 +83,15 @@ function TxLabel({
 // Begin with an isolation level, or read only.
 function BeginMenu({
   disabled,
+  readOnly,
+  onReadOnly,
   onBegin,
 }: {
   disabled: boolean
+  readOnly: boolean
+  onReadOnly: (readOnly: boolean) => void
   onBegin: (options: TxOptions) => void
 }) {
-  // Kept from one transaction of this tab to the next.
-  const [readOnly, setReadOnly] = useState(false)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -107,7 +109,7 @@ function BeginMenu({
       <DropdownMenuContent align="end">
         <DropdownMenuCheckboxItem
           checked={readOnly}
-          onCheckedChange={setReadOnly}
+          onCheckedChange={onReadOnly}
           // Stays open: a level may be chosen too.
           onSelect={(e) => e.preventDefault()}
         >
@@ -159,6 +161,8 @@ function TxBar({
   onBegin: (options?: TxOptions) => void
   onEnd: (action: "commit" | "rollback") => void
 }) {
+  // Kept from one transaction of this tab to the next.
+  const [readOnly, setReadOnly] = useState(false)
   // A failed COMMIT leaves no transaction, and its reason must still be read.
   const reason = error && (
     <span role="alert" className="text-xs text-ps-err">
@@ -175,11 +179,16 @@ function TxBar({
           size="sm"
           variant="ghost"
           disabled={busy || !canBegin}
-          onClick={() => onBegin()}
+          onClick={() => onBegin({ readOnly })}
         >
-          {text.begin}
+          {readOnly ? text.beginReadOnly : text.begin}
         </Button>
-        <BeginMenu disabled={busy || !canBegin} onBegin={onBegin} />
+        <BeginMenu
+          disabled={busy || !canBegin}
+          readOnly={readOnly}
+          onReadOnly={setReadOnly}
+          onBegin={onBegin}
+        />
       </>
     )
   }
