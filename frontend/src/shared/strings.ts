@@ -29,8 +29,6 @@ export const strings = {
     askAiLater: "Ask AI comes in a later version",
     searchButton: "Search tables, queries and actions",
     sidebarLabel: "Database",
-    switchToLight: "Switch to the light theme",
-    switchToDark: "Switch to the dark theme",
     breadcrumbQueries: "Queries",
     crashDescription: "This part of the app hit an unexpected error.",
   },
@@ -324,7 +322,15 @@ export const strings = {
     editorPlaceholder: "Write SQL, then press Run",
     noConnection: "Select a connection to run SQL.",
     autoCommit: "Auto-commit",
-    txOpen: "Transaction open",
+    begin: "Begin",
+    txLog: "Statements of the transaction",
+    txLogDropped: (count: number) => `${count} earlier statements not listed.`,
+    txOpen: (statements: number, age: string) =>
+      `Transaction, ${
+        statements === 0
+          ? "no statements yet"
+          : `${statements} ${statements === 1 ? "statement" : "statements"}`
+      }${age && statements > 0 ? `, ${age}` : ""}`,
     txFailed: "Failed. Roll back to continue.",
     txHint: "Press Rollback to continue.",
     tabsNotSaved: "Your tabs could not be saved",
@@ -389,6 +395,28 @@ export const strings = {
       `Query failed on line ${line}, column ${column}`,
     resizeColumn: (column: string) => `Resize column ${column}`,
     sortedHere: "Sorted here, not in the query.",
+    copyResult: "Copy",
+    copyAs: { csv: "CSV", json: "JSON", insert: "SQL (INSERT)", tsv: "text" },
+    copyRowAsSql: "Copy row as SQL",
+    copySelection: (rows: number) =>
+      `Selection (${rows} ${rows === 1 ? "row" : "rows"})`,
+    copyWhole: "Whole result",
+    copyRowsAs: (rows: number, format: string) =>
+      `Copy ${rows} rows as ${format}`,
+    rowsSelected: (rows: number) => `${rows} selected`,
+    copiedResult: (rows: number, format: string) =>
+      `Copied ${rows} ${rows === 1 ? "row" : "rows"} as ${format}.`,
+    copiedCut: (count: number) =>
+      `${count} binary ${count === 1 ? "value was" : "values were"} too long to keep whole, and ${count === 1 ? "is" : "are"} cut in the copy.`,
+    copyFailed: "The result could not be copied.",
+    resultRows: "Result rows",
+    find: "Find",
+    findLabel: "Find in results",
+    findCount: (at: number, total: number, more: boolean) =>
+      `${at} of ${total}${more ? "+" : ""}`,
+    noMatches: "No matches",
+    findPrev: "Previous match",
+    findNext: "Next match",
     dontShowAgain: "OK, don't show again",
     closeNotice: "Close",
     expand: "Expand",

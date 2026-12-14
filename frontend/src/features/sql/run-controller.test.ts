@@ -20,6 +20,7 @@ vi.mock("@/api", async (importOriginal) => ({
     cancel: vi.fn(),
     getPage: vi.fn(),
     getSortedPage: vi.fn(),
+    find: vi.fn(),
     newRunId: vi.fn(),
   },
 }))

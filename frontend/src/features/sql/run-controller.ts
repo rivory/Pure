@@ -1,4 +1,5 @@
 import { type AppError, query, toAppError } from "@/api"
+import type { QueryResult } from "@/api"
 import { strings } from "@/shared/strings"
 import { toastSuccess } from "@/shared/toast"
 import {
@@ -8,6 +9,8 @@ import {
   type TabRun,
   type TxStatus,
 } from "./session-store"
+import type { Selection } from "./results/selection"
+import { statementRows } from "./results/statement-list"
 import { useTabsStore } from "./tabs-store"
 
 // Runs a tab's SQL. The state is in the session store; these are plain
@@ -66,8 +69,53 @@ function sessionLost(
     sessionId: null,
     connectionKey: null,
     txStatus: "idle",
+    ...noLog,
     lost: { hadTx, connectionKey, database },
   }
+}
+
+// Where a run left the session's transaction.
+function transaction(result: {
+  txStatus: string
+  txStatements: number
+  txStartedAt: number
+}): Partial<TabRun> {
+  return {
+    txStatus: result.txStatus as TxStatus,
+    txStatements: result.txStatements,
+    txStartedAt: result.txStartedAt,
+  }
+}
+
+// The most statements of a transaction that are listed.
+export const MAX_TX_LOG = 500
+
+const noLog = { txLog: [], txLogDropped: 0 }
+
+// The list of the open transaction after a run of `sql`: what ran since it began,
+// failures too, and nothing once it has ended.
+export function nextTxLog(
+  run: Pick<TabRun, "txLog" | "txLogDropped">,
+  result: Pick<QueryResult, "statements" | "txStartedAt">,
+  sql: string,
+): Pick<TabRun, "txLog" | "txLogDropped"> {
+  if (!result.txStartedAt) return noLog
+
+  let log = run.txLog
+  let dropped = run.txLogDropped
+  const rows = statementRows(result.statements, sql)
+  result.statements.forEach((statement, i) => {
+    // The statement that begins one is not part of what it holds.
+    if (statement.txBegan) {
+      log = []
+      dropped = 0
+    } else {
+      const { sql, summary, failed, durationMs } = rows[i]
+      log = [...log, { sql, summary, failed, durationMs }]
+    }
+  })
+  const over = Math.max(log.length - MAX_TX_LOG, 0)
+  return { txLog: log.slice(over), txLogDropped: dropped + over }
 }
 
 // runTab runs the script on the tab's session, opening it on the first run on
@@ -111,7 +159,9 @@ export async function runTab(
       pages: {},
       pageIndex: {},
       sort: {},
-      txStatus: result.txStatus as TxStatus,
+      selection: {},
+      ...nextTxLog(get(tabId), result, sql),
+      ...transaction(result),
       runId: null,
       ...(result.schemaChanged
         ? { ddlCommits: get(tabId).ddlCommits + 1 }
@@ -142,6 +192,44 @@ export async function runTab(
   }
 }
 
+// beginTx opens a transaction on the tab's session, opening the session first if
+// the tab has none yet.
+export async function beginTx(
+  tabId: string,
+  connectionUUID: string,
+  database = "",
+): Promise<void> {
+  const { phase, txAction, txStatus } = get(tabId)
+  if (phase === "running" || txAction || txStatus !== "idle") return
+
+  patch(tabId, { txAction: "begin", txError: null, lost: null, ...noLog })
+  try {
+    const sessionId = await ensureSession(tabId, connectionUUID, database)
+    const runId = query.newRunId()
+    patch(tabId, { runId })
+    const result = await query.run(sessionId, runId, "BEGIN", true)
+    patch(tabId, {
+      txAction: null,
+      txError: result.statements[0]?.error?.message ?? null,
+      ...transaction(result),
+      runId: null,
+    })
+  } catch (e) {
+    const error = toAppError(e)
+    patch(tabId, {
+      txAction: null,
+      runId: null,
+      ...(lostSession(error)
+        ? {
+            phase: "failed" as const,
+            error,
+            ...sessionLost(false, connectionUUID, database),
+          }
+        : { txError: error.message }),
+    })
+  }
+}
+
 // endTx commits or rolls back the tab's open transaction. The editor's text and
 // the result on screen stay as they are.
 export async function endTx(
@@ -161,7 +249,8 @@ export async function endTx(
     patch(tabId, {
       txAction: null,
       txError: failure,
-      txStatus: result.txStatus as TxStatus,
+      ...(result.txStatus === "idle" ? noLog : {}),
+      ...transaction(result),
       runId: null,
       ...(result.schemaChanged
         ? { ddlCommits: get(tabId).ddlCommits + 1 }
@@ -239,8 +328,12 @@ export async function toggleSort(
   if (now?.column !== column) sort[set.id] = { column, desc: false }
   else if (!now.desc) sort[set.id] = { column, desc: true }
   else delete sort[set.id]
+  // The numbers of a selection mean other rows in another order.
+  const selection = { ...run.selection }
+  delete selection[set.id]
   patch(tabId, {
     sort,
+    selection,
     pages: {
       ...run.pages,
       // Of no page: only the rows to keep on screen.
@@ -254,6 +347,18 @@ export async function toggleSort(
     },
   })
   await showPage(tabId, set, 0)
+}
+
+// select sets the rows selected in a result set, null for none.
+export function select(
+  tabId: string,
+  setId: string,
+  rows: Selection | null,
+): void {
+  const selection = { ...get(tabId).selection }
+  if (rows) selection[setId] = rows
+  else delete selection[setId]
+  patch(tabId, { selection })
 }
 
 // showPage goes to a page (from 0) of a result set of the tab's last run. The

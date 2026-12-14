@@ -25,58 +25,80 @@ function ms(value: number): string {
   return value < 10 ? value.toFixed(1) : String(Math.round(value))
 }
 
-// The statements of a script, in the order they ran, each with its result.
-export function StatementList({
-  statements,
-  script,
-}: {
-  statements: StatementResult[]
-  // The script, to show each statement's own text.
-  script: string
-}) {
-  const encoder = new TextEncoder()
-  const decoder = new TextDecoder()
-  const bytes = encoder.encode(script)
+export interface StatementRow {
+  // Its number, from 1.
+  n: number
+  sql: string
+  summary: string
+  failed: boolean
+  durationMs: number
+}
 
+// What a statement of `script` was and did. The offsets of the result are in
+// bytes of the script that was run.
+export function statementRows(
+  statements: StatementResult[],
+  script: string,
+): StatementRow[] {
+  const bytes = new TextEncoder().encode(script)
+  const decoder = new TextDecoder()
+  return statements.map((s) => ({
+    n: s.index + 1,
+    sql: decoder.decode(bytes.slice(s.start, s.end)),
+    summary: statementSummary(s),
+    failed: !!s.error,
+    durationMs: s.durationMs,
+  }))
+}
+
+// Statements in the order they ran, each with its result.
+export function StatementList({
+  rows,
+  lastRef,
+}: {
+  rows: StatementRow[]
+  // On the last row, for a list that follows what is added.
+  lastRef?: (row: HTMLTableRowElement | null) => void
+}) {
   return (
     <table className="w-full border-separate border-spacing-0 font-mono text-xs tabular-nums">
       <thead>
         <tr>
-          <th className="h-10 w-6 border-b border-ps-line bg-ps-card" />
-          <th className="h-10 border-b border-ps-line bg-ps-card px-3 text-left font-sans text-sm font-normal">
+          <th className="sticky top-0 h-10 w-6 border-b border-ps-line bg-ps-card" />
+          <th className="sticky top-0 h-10 border-b border-ps-line bg-ps-card px-3 text-left font-sans text-sm font-normal">
             {text.statementColumn}
             <span className="block text-xs text-ps-muted">
               {text.statementSub}
             </span>
           </th>
-          <th className="h-10 border-b border-ps-line bg-ps-card px-3 text-left font-sans text-sm font-normal">
+          <th className="sticky top-0 h-10 border-b border-ps-line bg-ps-card px-3 text-left font-sans text-sm font-normal">
             {text.resultColumn}
             <span className="block text-xs text-ps-muted">
               {text.resultSub}
             </span>
           </th>
-          <th className="h-10 border-b border-ps-line bg-ps-card px-3 text-right font-sans text-sm font-normal">
+          <th className="sticky top-0 h-10 border-b border-ps-line bg-ps-card px-3 text-right font-sans text-sm font-normal">
             {text.timeColumn}
             <span className="block text-xs text-ps-muted">{text.timeSub}</span>
           </th>
         </tr>
       </thead>
       <tbody>
-        {statements.map((s) => (
-          <tr key={s.index}>
+        {rows.map((s, i) => (
+          <tr key={s.n} ref={i === rows.length - 1 ? lastRef : undefined}>
             <td className="h-7 border-b border-ps-line px-3 text-right text-ps-muted">
-              {s.index + 1}
+              {s.n}
             </td>
             <td className="h-7 max-w-xs truncate whitespace-nowrap border-b border-ps-line px-3">
-              {decoder.decode(bytes.slice(s.start, s.end))}
+              {s.sql}
             </td>
             <td
               className={cn(
                 "h-7 whitespace-nowrap border-b border-ps-line px-3",
-                s.error && "text-ps-err",
+                s.failed && "text-ps-err",
               )}
             >
-              {statementSummary(s)}
+              {s.summary}
             </td>
             <td className="h-7 border-b border-ps-line px-3 text-right">
               {ms(s.durationMs)}

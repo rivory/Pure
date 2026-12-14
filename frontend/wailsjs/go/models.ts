@@ -80,6 +80,7 @@ export namespace model {
 export namespace query {
 	
 	export class Column {
+	    tableOid: number;
 	    name: string;
 	    typeOid: number;
 	    typeName: string;
@@ -90,11 +91,75 @@ export namespace query {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tableOid = source["tableOid"];
 	        this.name = source["name"];
 	        this.typeOid = source["typeOid"];
 	        this.typeName = source["typeName"];
 	    }
 	}
+	export class Copied {
+	    text: string;
+	    rows: number;
+	    cut: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Copied(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.text = source["text"];
+	        this.rows = source["rows"];
+	        this.cut = source["cut"];
+	    }
+	}
+	export class Match {
+	    row: number;
+	    column: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Match(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.row = source["row"];
+	        this.column = source["column"];
+	    }
+	}
+	export class Found {
+	    matches: Match[];
+	    more: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Found(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.matches = this.convertValues(source["matches"], Match);
+	        this.more = source["more"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class Notice {
 	    severity: string;
 	    code: string;
@@ -219,6 +284,7 @@ export namespace query {
 	    set?: ResultSet;
 	    error?: StatementError;
 	    notices?: Notice[];
+	    txBegan?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new StatementResult(source);
@@ -235,6 +301,7 @@ export namespace query {
 	        this.set = this.convertValues(source["set"], ResultSet);
 	        this.error = this.convertValues(source["error"], StatementError);
 	        this.notices = this.convertValues(source["notices"], Notice);
+	        this.txBegan = source["txBegan"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -261,6 +328,8 @@ export namespace query {
 	    txStatus: string;
 	    durationMs: number;
 	    schemaChanged: boolean;
+	    txStatements: number;
+	    txStartedAt: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Result(source);
@@ -273,6 +342,8 @@ export namespace query {
 	        this.txStatus = source["txStatus"];
 	        this.durationMs = source["durationMs"];
 	        this.schemaChanged = source["schemaChanged"];
+	        this.txStatements = source["txStatements"];
+	        this.txStartedAt = source["txStartedAt"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -294,6 +365,20 @@ export namespace query {
 		}
 	}
 	
+	export class Span {
+	    from: number;
+	    to: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Span(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.from = source["from"];
+	        this.to = source["to"];
+	    }
+	}
 	export class Statement {
 	    sql: string;
 	    start: number;
@@ -403,6 +488,7 @@ export namespace schema {
 	    }
 	}
 	export class Relation {
+	    oid: number;
 	    name: string;
 	    kind: string;
 	    parentSchema?: string;
@@ -419,6 +505,7 @@ export namespace schema {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.oid = source["oid"];
 	        this.name = source["name"];
 	        this.kind = source["kind"];
 	        this.parentSchema = source["parentSchema"];

@@ -33,6 +33,8 @@ const (
 
 // Relation is a table, view, materialized view or foreign table.
 type Relation struct {
+	// OID is how a column of a result names the table it came from.
+	OID  uint32 `json:"oid"`
 	Name string `json:"name"`
 	Kind string `json:"kind"`
 	// Parent is the partitioned table this one is a partition of, as

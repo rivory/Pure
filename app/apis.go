@@ -48,6 +48,8 @@ type queryService interface {
 	Session(id string) (*query.Session, bool)
 	GetPage(resultID string, offset, limit int) (query.Page, error)
 	GetSortedPage(resultID string, offset, limit, column int, desc bool) (query.Page, error)
+	Find(resultID, needle string, column int, desc bool) (query.Found, error)
+	Copy(resultID, format, table string, column int, desc bool, spans []query.Span) (query.Copied, error)
 	// Close closes every session.
 	Close()
 }
@@ -393,6 +395,30 @@ func (a *QueryAPI) GetSortedPage(resultID string, offset int, limit int, column 
 	}
 
 	return page, nil
+}
+
+// Find lists the cells of a result set that hold a text, over every row kept.
+// column and desc are the sort on screen, column -1 for none.
+func (a *QueryAPI) Find(resultID string, needle string, column int, desc bool) (query.Found, error) {
+	found, err := a.svc().Find(resultID, needle, column, desc)
+	if err != nil {
+		return query.Found{}, fail("Find", err)
+	}
+
+	return found, nil
+}
+
+// CopyResult writes rows of a result set as text for the clipboard: format is
+// "csv", "json", "insert" or "tsv", table the name the INSERTs write to, column
+// and desc the sort on screen (column -1 for none), and spans the rows selected,
+// none for every row kept.
+func (a *QueryAPI) CopyResult(resultID string, format string, table string, column int, desc bool, spans []query.Span) (query.Copied, error) {
+	copied, err := a.svc().Copy(resultID, format, table, column, desc, spans)
+	if err != nil {
+		return query.Copied{}, fail("CopyResult", err)
+	}
+
+	return copied, nil
 }
 
 // Cancel stops the run with the given ID. A run that ended already is a

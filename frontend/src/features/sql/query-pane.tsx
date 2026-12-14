@@ -26,7 +26,7 @@ import { errorMark, goToMark, useErrorMark } from "./error-mark"
 import { formatSql } from "./format-sql"
 import { GuardDialog } from "./guard-dialog"
 import { LostBanner } from "./lost-banner"
-import { cancelTab, endTx, reconnect, runTab } from "./run-controller"
+import { beginTx, cancelTab, endTx, reconnect, runTab } from "./run-controller"
 import { cancelKey, ResultView, useSlow } from "./results/result-view"
 import { currentStatement, type Part } from "./script-part"
 import { useSessionStore, useTabRun } from "./session-store"
@@ -40,20 +40,53 @@ const marks = linter(null)
 const runKey = isMac ? text.runKeyMac : text.runKeyOther
 const runAllKey = isMac ? text.runAllKeyMac : text.runAllKeyOther
 
-// The transaction of the tab's session, with Commit and Rollback while one is
-// open. A Begin button comes with the transactions stage (S5); until then one is
-// started by running BEGIN.
+// How long ago, as short as the badge needs.
+function age(since: number): string {
+  const seconds = Math.max(0, Math.floor((Date.now() - since) / 1000))
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m`
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+}
+
+// The label of an open transaction, with an age that moves on.
+function TxLabel({
+  statements,
+  startedAt,
+}: {
+  statements: number
+  startedAt: number
+}) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return <>{text.txOpen(statements, startedAt ? age(startedAt) : "")}</>
+}
+
+// The transaction of the tab's session: Begin while there is none, then Commit
+// and Rollback.
 function TxBar({
   status,
   action,
+  statements,
+  startedAt,
   error,
   busy,
+  canBegin,
+  onBegin,
   onEnd,
 }: {
   status: "idle" | "in_transaction" | "failed"
-  action: "commit" | "rollback" | null
+  action: "begin" | "commit" | "rollback" | null
+  statements: number
+  startedAt: number
   error: string | null
   busy: boolean
+  // False without a connection to begin on.
+  canBegin: boolean
+  onBegin: () => void
   onEnd: (action: "commit" | "rollback") => void
 }) {
   // A failed COMMIT leaves no transaction, and its reason must still be read.
@@ -67,6 +100,15 @@ function TxBar({
       <>
         {reason}
         <span className="text-xs text-ps-muted">{text.autoCommit}</span>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={busy || !canBegin}
+          onClick={onBegin}
+        >
+          {text.begin}
+        </Button>
       </>
     )
   }
@@ -82,7 +124,11 @@ function TxBar({
           failed ? "border-ps-err text-ps-err" : "border-ps-warn text-ps-warn",
         )}
       >
-        {failed ? text.txFailed : text.txOpen}
+        {failed ? (
+          text.txFailed
+        ) : (
+          <TxLabel statements={statements} startedAt={startedAt} />
+        )}
       </span>
       {/* A failed transaction can only be rolled back. */}
       <Button
@@ -381,6 +427,14 @@ export function QueryPane({
           <TxBar
             status={run.txStatus}
             action={run.txAction}
+            statements={run.txStatements}
+            startedAt={run.txStartedAt}
+            canBegin={connectionUUID !== null}
+            onBegin={() => {
+              if (connectionUUID) {
+                void beginTx(tabId, connectionUUID, runDatabase)
+              }
+            }}
             error={run.txError}
             busy={running || run.txAction !== null}
             onEnd={(action) => void endTx(tabId, action, runDatabase)}

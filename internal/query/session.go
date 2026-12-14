@@ -53,6 +53,8 @@ type Request struct {
 
 // Column describes a column of a result set.
 type Column struct {
+	// TableOID is the table the column was read from, 0 for an expression.
+	TableOID uint32 `json:"tableOid"`
 	Name     string `json:"name"`
 	TypeOID  uint32 `json:"typeOid"`
 	TypeName string `json:"typeName"`
@@ -110,6 +112,9 @@ type StatementResult struct {
 	Set          *ResultSet      `json:"set,omitempty"`
 	Error        *StatementError `json:"error,omitempty"`
 	Notices      []Notice        `json:"notices,omitempty"`
+	// TxBegan: a transaction starts after this statement, so what ran before it
+	// is not part of it.
+	TxBegan bool `json:"txBegan,omitempty"`
 }
 
 // Result is the outcome of a run. It stops at the first statement that fails;
@@ -122,6 +127,11 @@ type Result struct {
 	// SchemaChanged is true when the run committed a change of the database's
 	// structure, so what was read of it is out of date.
 	SchemaChanged bool `json:"schemaChanged"`
+	// TxStatements counts the statements that ran in the open transaction,
+	// without its BEGIN, and TxStartedAt is when it began, in Unix
+	// milliseconds. Both are 0 when none is open.
+	TxStatements int   `json:"txStatements"`
+	TxStartedAt  int64 `json:"txStartedAt"`
 }
 
 // maxNotices is how many notices of one statement are kept.
@@ -139,6 +149,9 @@ type Session struct {
 	runMu sync.Mutex
 	// pendingDDL: the open transaction changed the structure. Guarded by runMu.
 	pendingDDL bool
+	// The open transaction: its statements and its start. Guarded by runMu.
+	txStatements int
+	txStartedAt  int64
 
 	mu      sync.Mutex
 	cancel  context.CancelFunc // of the run in progress
@@ -284,6 +297,7 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 	started := time.Now()
 	res := &Result{Statements: []StatementResult{}}
 	for i, st := range stmts {
+		wasIdle := s.cs.Conn.PgConn().TxStatus() == 'I'
 		out, err := s.runStatement(runCtx, i, st)
 		if err != nil {
 			// The connection is lost: nothing more can run on it.
@@ -292,6 +306,7 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 			s.mu.Unlock()
 			return nil, err
 		}
+		s.followTx(wasIdle, &out)
 		res.Statements = append(res.Statements, out)
 		if s.committedDDL(st, out) {
 			res.SchemaChanged = true
@@ -303,11 +318,28 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 	}
 	res.DurationMs = ms(time.Since(started))
 	res.TxStatus = txStatus(s.cs.Conn.PgConn().TxStatus())
+	res.TxStatements, res.TxStartedAt = s.txStatements, s.txStartedAt
 
 	s.mu.Lock()
 	s.tx = res.TxStatus
 	s.mu.Unlock()
 	return res, nil
+}
+
+// followTx keeps count of the open transaction through the statement just run,
+// which found the session idle or not.
+func (s *Session) followTx(wasIdle bool, out *StatementResult) {
+	idle := s.cs.Conn.PgConn().TxStatus() == 'I'
+	switch {
+	case idle:
+		s.txStatements, s.txStartedAt = 0, 0
+	// COMMIT AND CHAIN ends one transaction and begins the next.
+	case wasIdle || out.Command == "COMMIT":
+		s.txStatements, s.txStartedAt = 0, time.Now().UnixMilli()
+		out.TxBegan = true
+	case out.Error == nil:
+		s.txStatements++
+	}
 }
 
 // committedDDL follows the structure changes of the session through its
@@ -388,7 +420,7 @@ func (s *Session) readRows(rows pgx.Rows) (*ResultSet, error) {
 	oids := make([]uint32, len(fds))
 	for i, fd := range fds {
 		oids[i] = fd.DataTypeOID
-		set.Columns[i] = Column{Name: fd.Name, TypeOID: fd.DataTypeOID}
+		set.Columns[i] = Column{Name: fd.Name, TypeOID: fd.DataTypeOID, TableOID: fd.TableOID}
 		if t, ok := types.TypeForOID(fd.DataTypeOID); ok {
 			set.Columns[i].TypeName = t.Name
 		}
