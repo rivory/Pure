@@ -878,7 +878,7 @@ describe("sorting a result", () => {
     // Told once that the query is not what sorts.
     expect(notice).toHaveBeenCalledWith(
       expect.any(Function),
-      expect.objectContaining({ position: "top-center" }),
+      expect.objectContaining({ position: "top-right" }),
     )
 
     await user.click(sortButton())

@@ -17,8 +17,8 @@ export function SortNotice({ onClose }: { onClose: () => void }) {
     onClose()
   }
   return (
-    // As wide as the place sonner gives a toast, to sit in the middle of it.
-    <div className="flex w-[var(--width)] justify-center">
+    // As wide as the place sonner gives a toast, to end at its right edge.
+    <div className="flex w-[var(--width)] justify-end">
       <div className="flex w-max flex-none items-center gap-2 rounded-xl border border-ps-line bg-ps-card py-1.5 pl-3 pr-1.5 text-sm text-ps-text shadow-lg">
         <ArrowUpDown aria-hidden className="size-3.5 text-ps-link" />
         <span className="mr-2">{text.sortedHere}</span>
@@ -50,7 +50,7 @@ export function showSortNotice(): void {
   toast.custom((id) => <SortNotice onClose={() => toast.dismiss(id)} />, {
     // One notice, however many sorts.
     id: "sort-notice",
-    position: "top-center",
+    position: "top-right",
     duration: Infinity,
   })
 }
