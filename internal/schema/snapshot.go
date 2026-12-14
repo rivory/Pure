@@ -20,6 +20,27 @@ type Schema struct {
 	// System is true for pg_catalog, information_schema and the like.
 	System    bool       `json:"system"`
 	Relations []Relation `json:"relations"`
+	// Objects are the functions, sequences and enum types of the schema,
+	// those of extensions left out. System schemas have none.
+	Objects []SchemaObject `json:"objects"`
+}
+
+// Object kinds.
+const (
+	ObjectFunction  = "function"
+	ObjectProcedure = "procedure"
+	ObjectAggregate = "aggregate"
+	ObjectSequence  = "sequence"
+	ObjectEnum      = "enum"
+)
+
+// SchemaObject is a schema object other than a relation, shown in the tree by name.
+type SchemaObject struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	// Args are the argument types of a function, procedure or aggregate, as
+	// format_type prints them; overloads differ by them.
+	Args []string `json:"args,omitempty"`
 }
 
 // Relation kinds.

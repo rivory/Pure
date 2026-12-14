@@ -131,13 +131,49 @@ describe("SchemaPanel", () => {
     renderPanel()
     await item("orders")
 
-    await user.type(screen.getByLabelText("Filter tables and columns"), "email")
+    await user.type(
+      screen.getByLabelText("Filter tables, columns and objects"),
+      "email",
+    )
     expect(screen.getByText("customer_email")).toBeInTheDocument()
     expect(screen.queryByRole("treeitem", { name: "big_orders" })).toBeNull()
 
-    await user.clear(screen.getByLabelText("Filter tables and columns"))
-    await user.type(screen.getByLabelText("Filter tables and columns"), "zzz")
+    await user.clear(
+      screen.getByLabelText("Filter tables, columns and objects"),
+    )
+    await user.type(
+      screen.getByLabelText("Filter tables, columns and objects"),
+      "zzz",
+    )
     expect(screen.getByText("Nothing is called “zzz”.")).toBeInTheDocument()
+  })
+
+  it("lists functions, sequences and enum types, which do nothing on a double-click", async () => {
+    activate("a")
+    vi.mocked(schema.getSnapshot).mockResolvedValue(
+      makeSnapshot([
+        {
+          name: "public",
+          tables: [{ name: "orders" }],
+          objects: [
+            { name: "order_total", kind: "function", args: ["integer"] },
+            { name: "order_status", kind: "enum" },
+          ],
+        },
+      ]),
+    )
+    const user = userEvent.setup()
+    renderPanel()
+
+    const fn = await item("order_total(integer)")
+    expect(screen.getByText("enum type")).toBeInTheDocument()
+    await user.dblClick(fn)
+    expect(runTab).not.toHaveBeenCalled()
+    expect(fn).not.toHaveAttribute("aria-expanded")
+
+    await user.click(await item("orders"))
+    await user.keyboard("{End}")
+    expect(await item("order_status")).toHaveFocus()
   })
 
   it("offers the system schemas in the select once they are shown", async () => {
@@ -169,7 +205,10 @@ describe("SchemaPanel", () => {
     renderPanel()
     await item("users")
 
-    await user.type(screen.getByLabelText("Filter tables and columns"), "order")
+    await user.type(
+      screen.getByLabelText("Filter tables, columns and objects"),
+      "order",
+    )
     await user.click(screen.getByRole("button", { name: "1 match in shop" }))
 
     expect(await item("orders")).toBeInTheDocument()
