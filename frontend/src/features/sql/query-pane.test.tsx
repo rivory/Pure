@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { AppError, connections, query } from "@/api"
+import { AppError, clipboard, connections, query } from "@/api"
 import { connectionKey } from "@/features/connections/connection-key"
 import { makeConnection } from "@/test/fixtures"
 import { renderWithProviders } from "@/test/render"
@@ -13,6 +13,7 @@ import { useTabsStore } from "./tabs-store"
 vi.mock("@/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api")>()),
   connections: { list: vi.fn() },
+  clipboard: { setText: vi.fn() },
   query: {
     openSession: vi.fn(),
     closeSession: vi.fn(),
@@ -20,6 +21,8 @@ vi.mock("@/api", async (importOriginal) => ({
     cancel: vi.fn(),
     getPage: vi.fn(),
     getSortedPage: vi.fn(),
+    find: vi.fn(),
+    copyResult: vi.fn(),
     newRunId: vi.fn(),
     statements: vi.fn(),
   },
@@ -306,7 +309,7 @@ describe("QueryPane", () => {
     const user = renderPane("begin")
 
     await user.click(screen.getByRole("button", { name: /^Run/ }))
-    expect(await screen.findByText("Transaction open")).toBeInTheDocument()
+    expect(await screen.findByText(/^Transaction, /)).toBeInTheDocument()
 
     vi.mocked(query.run).mockResolvedValueOnce(
       ran(
@@ -889,5 +892,283 @@ describe("sorting a result", () => {
     expect(header).not.toHaveAttribute("aria-sort")
     expect(query.getSortedPage).toHaveBeenCalledTimes(2)
     expect(query.run).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("find in a result", () => {
+  async function search(matches: { row: number; column: number }[]) {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({
+          set: set([
+            ["1", "ann"],
+            ["2", "anna"],
+          ]),
+        }),
+      ]),
+    )
+    vi.mocked(query.find).mockResolvedValue({
+      matches,
+      more: false,
+    } as unknown as Awaited<ReturnType<typeof query.find>>)
+    const user = renderPane("select id, name from users")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    const box = await screen.findByRole("textbox", { name: "Find in results" })
+    await user.type(box, "ann")
+    return { user, box }
+  }
+  const cell = (name: string) => screen.getByRole("cell", { name })
+
+  it("counts the matches and steps through them, round the end", async () => {
+    const { user } = await search([
+      { row: 0, column: 1 },
+      { row: 1, column: 1 },
+    ])
+
+    await screen.findByText("1 of 2")
+    expect(query.find).toHaveBeenLastCalledWith("set-1", "ann", -1, false)
+    expect(cell("ann")).toHaveAttribute("data-found", "current")
+    expect(cell("anna")).toHaveAttribute("data-found", "match")
+
+    await user.keyboard("{Enter}")
+    expect(screen.getByText("2 of 2")).toBeInTheDocument()
+    expect(cell("anna")).toHaveAttribute("data-found", "current")
+
+    await user.keyboard("{Enter}")
+    expect(screen.getByText("1 of 2")).toBeInTheDocument()
+
+    await user.keyboard("{Shift>}{Enter}{/Shift}")
+    expect(screen.getByText("2 of 2")).toBeInTheDocument()
+
+    await user.keyboard("{Escape}")
+    expect(cell("ann")).not.toHaveAttribute("data-found")
+  })
+
+  it("says when nothing matches", async () => {
+    await search([])
+
+    expect(await screen.findByText("No matches")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Next match" })).toBeNull()
+  })
+})
+
+describe("copying a whole result", () => {
+  it("asks the backend for every row and puts the text on the clipboard", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([statement({ set: set([["1", "ann"]]) })]),
+    )
+    vi.mocked(query.copyResult).mockResolvedValue({
+      text: "id,name\n1,ann\n",
+      rows: 1,
+      cut: 0,
+    })
+    const user = renderPane("select id, name from users")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await user.click(await screen.findByRole("button", { name: "Copy" }))
+    await user.click(screen.getByRole("menuitem", { name: "CSV" }))
+
+    await waitFor(() =>
+      expect(clipboard.setText).toHaveBeenCalledWith("id,name\n1,ann\n"),
+    )
+    expect(query.copyResult).toHaveBeenCalledWith(
+      "set-1",
+      "csv",
+      "",
+      -1,
+      false,
+      [],
+    )
+  })
+})
+
+describe("selecting rows of a result", () => {
+  async function run() {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({
+          set: set([
+            ["1", "ann"],
+            ["2", "bob"],
+            ["3", "carl"],
+            ["4", "dee"],
+          ]),
+        }),
+      ]),
+    )
+    vi.mocked(query.copyResult).mockResolvedValue({
+      text: "copied",
+      rows: 3,
+      cut: 0,
+    })
+    const user = renderPane("select id, name from users")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    await screen.findByRole("cell", { name: "ann" })
+    return user
+  }
+  const cell = (name: string) => screen.getByRole("cell", { name })
+  const count = () =>
+    screen
+      .getAllByRole("row", { hidden: true })
+      .filter((r) => r.getAttribute("aria-selected") === "true").length
+
+  it("takes a range with Shift and single rows with Cmd", async () => {
+    const user = await run()
+
+    await user.click(cell("ann"))
+    await user.keyboard("{Shift>}")
+    await user.click(cell("carl"))
+    await user.keyboard("{/Shift}")
+    expect(count()).toBe(3)
+    expect(screen.getByText(/3 selected/)).toBeInTheDocument()
+
+    await user.keyboard("{Meta>}")
+    await user.click(cell("bob"))
+    await user.click(cell("dee"))
+    await user.keyboard("{/Meta}")
+    expect(count()).toBe(3)
+
+    await user.keyboard("{Meta>}a{/Meta}")
+    expect(count()).toBe(4)
+    await user.keyboard("{Escape}")
+    expect(count()).toBe(0)
+  })
+
+  it("copies the selection, or the whole result", async () => {
+    const user = await run()
+    await user.click(cell("ann"))
+    await user.keyboard("{Shift>}{ArrowDown}{/Shift}")
+
+    await user.click(screen.getByRole("button", { name: "Copy" }))
+    const group = screen.getByRole("group", { name: "Selection (2 rows)" })
+    await user.click(within(group).getByRole("menuitem", { name: "CSV" }))
+
+    await waitFor(() =>
+      expect(query.copyResult).toHaveBeenLastCalledWith(
+        "set-1",
+        "csv",
+        "",
+        -1,
+        false,
+        [{ from: 0, to: 1 }],
+      ),
+    )
+
+    await user.click(cell("ann"))
+    await user.keyboard("{Meta>}c{/Meta}")
+    await waitFor(() =>
+      expect(query.copyResult).toHaveBeenLastCalledWith(
+        "set-1",
+        "tsv",
+        "",
+        -1,
+        false,
+        [{ from: 0, to: 0 }],
+      ),
+    )
+  })
+
+  it("keeps the selection on a right click inside it", async () => {
+    const user = await run()
+    await user.click(cell("ann"))
+    await user.keyboard("{Shift>}")
+    await user.click(cell("bob"))
+    await user.keyboard("{/Shift}")
+
+    await user.pointer({ keys: "[MouseRight]", target: cell("bob") })
+    expect(count()).toBe(2)
+    expect(
+      screen.getByRole("menuitem", { name: "Copy 2 rows as CSV" }),
+    ).toBeInTheDocument()
+    await user.keyboard("{Escape}")
+
+    await user.pointer({ keys: "[MouseRight]", target: cell("dee") })
+    expect(count()).toBe(1)
+
+    await user.click(screen.getByRole("menuitem", { name: "Copy row as SQL" }))
+    await waitFor(() =>
+      expect(query.copyResult).toHaveBeenLastCalledWith(
+        "set-1",
+        "insert",
+        "",
+        -1,
+        false,
+        [{ from: 3, to: 3 }],
+      ),
+    )
+  })
+})
+
+describe("the Begin button", () => {
+  it("opens a transaction, and counts what runs in it", async () => {
+    const tx = (statements: number) =>
+      ran([statement()], {
+        txStatus: "in_transaction",
+        txStatements: statements,
+        txStartedAt: Date.now(),
+      })
+    vi.mocked(query.run).mockResolvedValueOnce(tx(0))
+    const user = renderPane("select 1")
+
+    await user.click(screen.getByRole("button", { name: "Begin" }))
+
+    expect(
+      await screen.findByText("Transaction, no statements yet"),
+    ).toBeInTheDocument()
+    expect(query.run).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      "BEGIN",
+      true,
+    )
+    expect(screen.queryByRole("button", { name: "Begin" })).toBeNull()
+
+    vi.mocked(query.run).mockResolvedValueOnce(tx(2))
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    expect(
+      await screen.findByText("Transaction, 2 statements, 0s"),
+    ).toBeInTheDocument()
+  })
+})
+
+describe("the statements of a transaction", () => {
+  it("add up from run to run, and go with the transaction", async () => {
+    const inTx = (over: Record<string, unknown>) =>
+      ran([statement({ command: "INSERT", rowsAffected: 1, ...over })], {
+        txStatus: "in_transaction",
+        txStartedAt: Date.now(),
+        txStatements: 1,
+      })
+    vi.mocked(query.run)
+      .mockResolvedValueOnce(inTx({ command: "BEGIN", txBegan: true }))
+      .mockResolvedValue(inTx({}))
+    const user = renderPane("insert 1")
+    const log = () =>
+      screen.queryByRole("region", { name: "Statements of the transaction" })
+    const runIt = () => user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await user.click(screen.getByRole("button", { name: "Begin" }))
+    expect(log()).toBeNull()
+    await runIt()
+    await runIt()
+
+    await waitFor(() =>
+      expect(within(log()!).getAllByRole("row")).toHaveLength(3),
+    )
+    expect(log()).toHaveTextContent("1 row inserted")
+    // With no rows to show under it, it has the whole area to itself.
+    expect(log()).toHaveClass("flex-1")
+    expect(screen.queryByText(/^1 row inserted · /)).toBeNull()
+
+    vi.mocked(query.run).mockResolvedValueOnce(
+      ran([statement({ command: "COMMIT" })], {
+        txStartedAt: 0,
+        txStatements: 0,
+      }),
+    )
+    await user.click(screen.getByRole("button", { name: "Commit" }))
+
+    await waitFor(() => expect(log()).toBeNull())
   })
 })

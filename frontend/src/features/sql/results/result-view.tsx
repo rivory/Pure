@@ -1,18 +1,26 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { cn } from "@/shared/lib/utils"
 import { isMac } from "@/shared/lib/platform"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Skeleton } from "@/shared/ui/skeleton"
-import { setPageSize, showPage, toggleSort } from "../run-controller"
+import { select, setPageSize, showPage, toggleSort } from "../run-controller"
 import type { TabRun } from "../session-store"
 import type { ResultSet } from "@/api"
 import { ErrorCard, type GoToError } from "./error-card"
 import { collectNotices, NoticesTable } from "./notices-table"
+import { CopyResultMenu, useCopyRows } from "./copy-result-menu"
+import { selectedCount } from "./selection"
 import { RowsFooter } from "./rows-footer"
-import { RowsTable } from "./rows-table"
+import { RowsTable, type Mark } from "./rows-table"
+import { FindBar, useFind } from "./find"
 import { showSortNotice } from "./sort-notice"
-import { StatementList, statementSummary } from "./statement-list"
+import {
+  StatementList,
+  statementRows,
+  statementSummary,
+} from "./statement-list"
+import { TxLog } from "./tx-log"
 
 const text = strings.sql
 
@@ -53,17 +61,39 @@ function useElapsed(startedAt: number | null, active: boolean): number {
 // What the result area shows for the state of a tab's run: nothing before the
 // first run, then the running line, the rows, the statements of a script, an
 // error, or what to do next.
-export function ResultView({
-  tabId,
-  run,
-  goToError,
-  onRunAgain,
-}: {
+export function ResultView(props: ResultViewProps) {
+  const { run } = props
+  // While a transaction is open, what it holds is listed above the last result.
+  const logged = run.txStatus !== "idle" && run.txLog.length > 0
+  return (
+    <>
+      {logged && (
+        <TxLog
+          entries={run.txLog}
+          dropped={run.txLogDropped}
+          // It takes all the room, unless the run has rows to show under it.
+          fill={!run.result?.statements.some((s) => s.set)}
+        />
+      )}
+      <ResultBody {...props} logged={logged} />
+    </>
+  )
+}
+
+interface ResultViewProps {
   tabId: string
   run: TabRun
   goToError?: GoToError
   onRunAgain: () => void
-}) {
+}
+
+function ResultBody({
+  tabId,
+  run,
+  goToError,
+  onRunAgain,
+  logged,
+}: ResultViewProps & { logged: boolean }) {
   const seconds = useElapsed(run.startedAt, run.phase === "running")
   const slow = useSlow(run.phase === "running")
 
@@ -81,7 +111,7 @@ export function ResultView({
         return wasCancelled ? (
           <Cancelled run={run} onRunAgain={onRunAgain} />
         ) : (
-          <Done tabId={tabId} run={run} goToError={goToError} />
+          <Done tabId={tabId} run={run} goToError={goToError} logged={logged} />
         )
       }
       return (
@@ -111,7 +141,9 @@ export function ResultView({
       return <Cancelled run={run} onRunAgain={onRunAgain} />
 
     case "done":
-      return <Done tabId={tabId} run={run} goToError={goToError} />
+      return (
+        <Done tabId={tabId} run={run} goToError={goToError} logged={logged} />
+      )
   }
 }
 
@@ -120,7 +152,10 @@ function ResultHeader({
   noticeCount,
   view,
   onView,
+  children,
 }: {
+  // At the right end of the line.
+  children?: ReactNode
   hint: string
   noticeCount: number
   view: "rows" | "messages"
@@ -151,6 +186,7 @@ function ResultHeader({
         </div>
       )}
       <span className="text-xs text-ps-muted">{hint}</span>
+      {children}
     </div>
   )
 }
@@ -160,10 +196,12 @@ function SetView({
   tabId,
   run,
   set,
+  mark,
 }: {
   tabId: string
   run: TabRun
   set: ResultSet
+  mark: (row: number, column: number) => Mark | undefined
 }) {
   const size = run.pageSize
   const index = run.pageIndex[set.id] ?? 0
@@ -171,6 +209,7 @@ function SetView({
   const end = Math.min(start + size, set.rowCount)
   const page = run.pages[set.id]
   const sort = run.sort[set.id]
+  const copyRows = useCopyRows(tabId, set)
   // The first rows came with the run; a page beyond them, or of sorted rows, was
   // asked for.
   const local = !sort && end <= set.rows.length
@@ -186,6 +225,14 @@ function SetView({
         rows={rows}
         firstRow={start}
         sort={sort}
+        mark={mark}
+        selection={run.selection[set.id]}
+        onSelect={(rows) => select(tabId, set.id, rows)}
+        onGoTo={(row) => {
+          const to = Math.floor(row / size)
+          if (to !== index) void showPage(tabId, set, to)
+        }}
+        onCopy={(format, spans) => void copyRows(format, spans)}
         onSort={(column) => {
           // Not for the click that takes the sort away.
           if (sort?.column !== column || !sort.desc) showSortNotice()
@@ -209,18 +256,41 @@ function Done({
   tabId,
   run,
   goToError,
+  logged,
 }: {
   tabId: string
   run: TabRun
   goToError?: GoToError
+  // The statements are already listed above.
+  logged: boolean
 }) {
   const [view, setView] = useState<"rows" | "messages">("rows")
   const result = run.result
-  if (!result) return null
-  const statements = result.statements
+  const statements = result?.statements ?? []
   const failed = statements.find((s) => s.error)
   const notices = collectNotices(statements)
   const showMessages = view === "messages" && notices.length > 0
+  // The rows on screen: of the one statement, or of the last one that has any.
+  const lastSet = [...statements].reverse().find((s) => s.set)?.set
+  const shownSet = showMessages
+    ? undefined
+    : statements.length === 1
+      ? statements[0].set
+      : failed
+        ? undefined
+        : lastSet
+  const find = useFind(tabId, shownSet)
+  const selected = selectedCount(shownSet && run.selection[shownSet.id])
+  const selectedHint = selected > 0 ? ` · ${text.rowsSelected(selected)}` : ""
+  const tools = shownSet && shownSet.rowCount > 0 && (
+    <>
+      <FindBar find={find} />
+      <CopyResultMenu tabId={tabId} set={shownSet} />
+    </>
+  )
+  if (!result) return null
+  // The list above already says what was done: nothing to add under it.
+  if (logged && notices.length === 0 && !failed && !shownSet) return null
 
   // One statement: its rows, its summary, or its error.
   if (statements.length === 1) {
@@ -242,11 +312,13 @@ function Done({
     return (
       <>
         <ResultHeader
-          hint={hint}
+          hint={hint + selectedHint}
           noticeCount={notices.length}
           view={view}
           onView={setView}
-        />
+        >
+          {tools}
+        </ResultHeader>
         {showMessages ? (
           <NoticesTable notices={notices} />
         ) : only.error ? (
@@ -257,35 +329,39 @@ function Done({
             goTo={goToError}
           />
         ) : set ? (
-          <SetView tabId={tabId} run={run} set={set} />
+          <SetView tabId={tabId} run={run} set={set} mark={find.mark} />
         ) : null}
       </>
     )
   }
 
   // Several statements: one row each, and the rows of the last one that has any.
-  const lastSet = [...statements].reverse().find((s) => s.set)?.set
   return (
     <>
       <ResultHeader
         hint={
-          failed
+          (failed
             ? text.multiFailHint(
                 statements.length - 1,
                 statements.length + result.skipped,
                 result.durationMs,
               )
-            : text.multiHint(statements.length, result.durationMs)
+            : text.multiHint(statements.length, result.durationMs)) +
+          selectedHint
         }
         noticeCount={notices.length}
         view={view}
         onView={setView}
-      />
+      >
+        {tools}
+      </ResultHeader>
       {showMessages ? (
         <NoticesTable notices={notices} />
       ) : (
         <>
-          <StatementList statements={statements} script={run.sql} />
+          {!logged && (
+            <StatementList rows={statementRows(statements, run.sql)} />
+          )}
           {failed?.error && (
             <>
               <div
@@ -312,7 +388,7 @@ function Done({
             </>
           )}
           {!failed && lastSet && (
-            <SetView tabId={tabId} run={run} set={lastSet} />
+            <SetView tabId={tabId} run={run} set={lastSet} mark={find.mark} />
           )}
         </>
       )}

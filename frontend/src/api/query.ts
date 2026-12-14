@@ -2,6 +2,8 @@ import {
   Cancel,
   CloseAllSessions,
   CloseSession,
+  CopyResult,
+  Find,
   GetPage,
   GetSortedPage,
   OpenSession,
@@ -81,6 +83,31 @@ export function getSortedPage(
   desc: boolean,
 ): Promise<query.Page> {
   return call(() => GetSortedPage(resultId, offset, limit, column, desc))
+}
+
+// find lists the cells of a result set holding a text, over every row kept.
+// column and desc are the sort on screen, column -1 for none.
+export function find(
+  resultId: string,
+  needle: string,
+  column: number,
+  desc: boolean,
+): Promise<query.Found> {
+  return call(() => Find(resultId, needle, column, desc))
+}
+
+// copyResult writes rows of a result set as text: CSV, JSON, INSERT statements
+// into `table`, or tab-separated values, in the order on screen (column -1 for
+// none). `spans` are the rows selected, none for every row kept.
+export function copyResult(
+  resultId: string,
+  format: "csv" | "json" | "insert" | "tsv",
+  table: string,
+  column: number,
+  desc: boolean,
+  spans: { from: number; to: number }[],
+): Promise<query.Copied> {
+  return call(() => CopyResult(resultId, format, table, column, desc, spans))
 }
 
 // cancel stops the run with this ID. Once the run has ended it rejects with

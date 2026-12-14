@@ -3,6 +3,8 @@ import type { AppError, QueryResult } from "@/api"
 
 // What a query tab is doing, apart from its text. It lives here and not in the
 // tabs store: it is not saved with the tab, and it changes while a run goes on.
+import type { Selection } from "./results/selection"
+
 export type RunPhase = "idle" | "running" | "done" | "cancelled" | "failed"
 
 export type TxStatus = "idle" | "in_transaction" | "failed"
@@ -35,7 +37,15 @@ export interface TabRun {
   lost: { hadTx: boolean; connectionKey: string; database: string } | null
   reconnecting: boolean
   // Commit or Rollback was pressed and the server has not answered.
-  txAction: "commit" | "rollback" | null
+  txAction: "begin" | "commit" | "rollback" | null
+  // The statements run in the open transaction, and when it began (Unix
+  // milliseconds); 0 when there is none.
+  txStatements: number
+  txStartedAt: number
+  // The statements of the open transaction, and how many of the first ones were
+  // let go to keep the list short.
+  txLog: TxLogEntry[]
+  txLogDropped: number
   // Why the last Commit or Rollback failed.
   txError: string | null
   // How many times the tab has committed a change of the structure, so the
@@ -50,11 +60,20 @@ export interface TabRun {
   pageIndex: Record<string, number>
   // The column a result set is sorted by, if it is.
   sort: Record<string, Sort>
+  // The rows selected in a result set.
+  selection: Record<string, Selection>
 }
 
 export interface Sort {
   column: number
   desc: boolean
+}
+
+export interface TxLogEntry {
+  sql: string
+  summary: string
+  failed: boolean
+  durationMs: number
 }
 
 export interface PageState {
@@ -82,12 +101,17 @@ export const emptyRun: TabRun = {
   lost: null,
   reconnecting: false,
   txAction: null,
+  txStatements: 0,
+  txStartedAt: 0,
+  txLog: [],
+  txLogDropped: 0,
   txError: null,
   ddlCommits: 0,
   pages: {},
   pageSize: 100,
   pageIndex: {},
   sort: {},
+  selection: {},
 }
 
 interface SessionState {

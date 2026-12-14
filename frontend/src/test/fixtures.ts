@@ -38,7 +38,8 @@ export function makeSnapshot(
     schemas: schemas.map((s) => ({
       name: s.name,
       system: s.system ?? false,
-      relations: (s.tables ?? []).map((t) => ({
+      relations: (s.tables ?? []).map((t, i) => ({
+        oid: i + 1,
         name: t.name,
         kind: t.kind ?? "table",
         parentSchema: "",
