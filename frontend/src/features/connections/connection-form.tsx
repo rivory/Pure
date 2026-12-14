@@ -478,6 +478,30 @@ export function ConnectionForm({
           </span>
         </label>
       )}
+      <label className="flex items-center gap-2 text-sm">
+        <span>{text.statementTimeout}</span>
+        <input
+          inputMode="numeric"
+          className="w-20 rounded-md border border-ps-line bg-transparent px-2 py-1"
+          aria-invalid={errors.statementTimeout !== undefined}
+          {...register("statementTimeout")}
+        />
+      </label>
+      <p
+        className={
+          errors.statementTimeout
+            ? "text-sm text-ps-err"
+            : "text-sm text-ps-text2"
+        }
+      >
+        {errors.statementTimeout?.message ?? text.statementTimeoutHint}
+      </p>
+    </div>
+  )
+
+  // What protects a database, in sight rather than under Advanced.
+  const safety = (
+    <div className={cn("grid gap-3", stacked && "col-span-2")}>
       <label className="flex items-start gap-2 text-sm">
         <input
           type="checkbox"
@@ -500,24 +524,6 @@ export function ConnectionForm({
           <span className="block text-ps-text2">{text.readOnlyHint}</span>
         </span>
       </label>
-      <label className="flex items-center gap-2 text-sm">
-        <span>{text.statementTimeout}</span>
-        <input
-          inputMode="numeric"
-          className="w-20 rounded-md border border-ps-line bg-transparent px-2 py-1"
-          aria-invalid={errors.statementTimeout !== undefined}
-          {...register("statementTimeout")}
-        />
-      </label>
-      <p
-        className={
-          errors.statementTimeout
-            ? "text-sm text-ps-err"
-            : "text-sm text-ps-text2"
-        }
-      >
-        {errors.statementTimeout?.message ?? text.statementTimeoutHint}
-      </p>
     </div>
   )
 
@@ -527,7 +533,10 @@ export function ConnectionForm({
     return (
       <form onSubmit={submit} noValidate className="grid gap-3">
         {urlField}
-        <div className="grid grid-cols-2 gap-3">{fields}</div>
+        <div className="grid grid-cols-2 gap-3">
+          {fields}
+          {safety}
+        </div>
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
           <CollapsibleContent>
             <div
@@ -576,6 +585,7 @@ export function ConnectionForm({
       <div className="grid gap-4 py-4">
         {urlField}
         {fields}
+        {safety}
 
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
           <CollapsibleTrigger asChild>

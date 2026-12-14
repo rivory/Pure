@@ -243,7 +243,8 @@ export const strings = {
         "Automatic encrypts the connection to a remote server but does not check who it is. Choose a verify mode to check.",
       savePassword: "Save the password in the system keychain",
       readOnly: "Read only",
-      readOnlyHint: "Guards against mistakes. SQL can still turn it off.",
+      readOnlyHint:
+        "Recommended for production databases. Refuses writes, unless SQL turns it off.",
       production: "Production",
       productionHint: "Asks before running anything that is not a read.",
       statementTimeout: "Statement timeout (seconds)",
@@ -330,14 +331,6 @@ export const strings = {
     noConnection: "Select a connection to run SQL.",
     autoCommit: "Auto-commit",
     begin: "Begin",
-    beginOptions: "Begin with options",
-    beginReadOnly: "Begin read only",
-    readOnly: "Read only",
-    levels: {
-      readCommitted: "Read committed",
-      repeatableRead: "Repeatable read",
-      serializable: "Serializable",
-    },
     txLog: "Statements of the transaction",
     txLogDropped: (count: number) => `${count} earlier statements not listed.`,
     txOpen: (statements: number, age: string) =>

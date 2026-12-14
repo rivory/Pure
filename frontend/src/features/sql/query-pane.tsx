@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlignLeft, ChevronDown } from "lucide-react"
+import { AlignLeft } from "lucide-react"
 import CodeMirror, { type EditorView } from "@uiw/react-codemirror"
 import { startCompletion } from "@codemirror/autocomplete"
 import { linter } from "@codemirror/lint"
@@ -21,27 +21,12 @@ import {
 } from "@/shared/toast"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/shared/ui/dropdown-menu"
 import { Kbd } from "@/shared/ui/kbd"
 import { errorMark, goToMark, useErrorMark } from "./error-mark"
 import { formatSql } from "./format-sql"
 import { GuardDialog } from "./guard-dialog"
 import { LostBanner } from "./lost-banner"
-import {
-  beginTx,
-  cancelTab,
-  endTx,
-  reconnect,
-  runTab,
-  type TxOptions,
-} from "./run-controller"
+import { beginTx, cancelTab, endTx, reconnect, runTab } from "./run-controller"
 import { cancelKey, ResultView, useSlow } from "./results/result-view"
 import { currentStatement, type Part } from "./script-part"
 import { useSessionStore, useTabRun } from "./session-store"
@@ -80,61 +65,6 @@ function TxLabel({
   return <>{text.txOpen(statements, startedAt ? age(startedAt) : "")}</>
 }
 
-// Begin with an isolation level, or read only.
-function BeginMenu({
-  disabled,
-  readOnly,
-  onReadOnly,
-  onBegin,
-}: {
-  disabled: boolean
-  readOnly: boolean
-  onReadOnly: (readOnly: boolean) => void
-  onBegin: (options: TxOptions) => void
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="-ml-2 px-1.5"
-          aria-label={text.beginOptions}
-          disabled={disabled}
-        >
-          <ChevronDown className="size-3.5" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuCheckboxItem
-          checked={readOnly}
-          onCheckedChange={onReadOnly}
-          // Stays open: a level may be chosen too.
-          onSelect={(e) => e.preventDefault()}
-        >
-          {text.readOnly}
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuSeparator />
-        {BEGIN_LEVELS.map(({ label, level }) => (
-          <DropdownMenuItem
-            key={label}
-            onSelect={() => onBegin({ level, readOnly })}
-          >
-            {label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-const BEGIN_LEVELS: { label: string; level: TxOptions["level"] }[] = [
-  { label: text.levels.readCommitted, level: undefined },
-  { label: text.levels.repeatableRead, level: "REPEATABLE READ" },
-  { label: text.levels.serializable, level: "SERIALIZABLE" },
-]
-
 // The transaction of the tab's session: Begin while there is none, then Commit
 // and Rollback.
 function TxBar({
@@ -142,7 +72,6 @@ function TxBar({
   action,
   statements,
   startedAt,
-  mode,
   error,
   busy,
   canBegin,
@@ -153,16 +82,13 @@ function TxBar({
   action: "begin" | "commit" | "rollback" | null
   statements: number
   startedAt: number
-  mode: string
   error: string | null
   busy: boolean
   // False without a connection to begin on.
   canBegin: boolean
-  onBegin: (options?: TxOptions) => void
+  onBegin: () => void
   onEnd: (action: "commit" | "rollback") => void
 }) {
-  // Kept from one transaction of this tab to the next.
-  const [readOnly, setReadOnly] = useState(false)
   // A failed COMMIT leaves no transaction, and its reason must still be read.
   const reason = error && (
     <span role="alert" className="text-xs text-ps-err">
@@ -179,16 +105,10 @@ function TxBar({
           size="sm"
           variant="ghost"
           disabled={busy || !canBegin}
-          onClick={() => onBegin({ readOnly })}
+          onClick={onBegin}
         >
-          {readOnly ? text.beginReadOnly : text.begin}
+          {text.begin}
         </Button>
-        <BeginMenu
-          disabled={busy || !canBegin}
-          readOnly={readOnly}
-          onReadOnly={setReadOnly}
-          onBegin={onBegin}
-        />
       </>
     )
   }
@@ -210,7 +130,6 @@ function TxBar({
           <TxLabel statements={statements} startedAt={startedAt} />
         )}
       </span>
-      {mode && <span className="text-xs text-ps-muted">{mode}</span>}
       {/* A failed transaction can only be rolled back. */}
       <Button
         type="button"
@@ -510,11 +429,10 @@ export function QueryPane({
             action={run.txAction}
             statements={run.txStatements}
             startedAt={run.txStartedAt}
-            mode={run.txMode}
             canBegin={connectionUUID !== null}
-            onBegin={(options) => {
+            onBegin={() => {
               if (connectionUUID) {
-                void beginTx(tabId, connectionUUID, runDatabase, options)
+                void beginTx(tabId, connectionUUID, runDatabase)
               }
             }}
             error={run.txError}
