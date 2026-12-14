@@ -432,7 +432,7 @@ func (s *Session) readRows(rows pgx.Rows) (*ResultSet, error) {
 		first = first[:FirstPage]
 	}
 	set.Rows = first
-	fill.put(set.ID)
+	fill.put(set.ID, set.Columns...)
 	return set, nil
 }
 

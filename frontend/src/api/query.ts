@@ -3,6 +3,7 @@ import {
   CloseAllSessions,
   CloseSession,
   GetPage,
+  GetSortedPage,
   OpenSession,
   Run,
   Statements,
@@ -68,6 +69,18 @@ export function getPage(
   limit: number,
 ): Promise<query.Page> {
   return call(() => GetPage(resultId, offset, limit))
+}
+
+// getSortedPage is getPage with the rows ordered by one column (from 0), NULLs
+// last. The query is not run again.
+export function getSortedPage(
+  resultId: string,
+  offset: number,
+  limit: number,
+  column: number,
+  desc: boolean,
+): Promise<query.Page> {
+  return call(() => GetSortedPage(resultId, offset, limit, column, desc))
 }
 
 // cancel stops the run with this ID. Once the run has ended it rejects with

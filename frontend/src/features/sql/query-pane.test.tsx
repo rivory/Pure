@@ -1,5 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AppError, connections, query } from "@/api"
 import { connectionKey } from "@/features/connections/connection-key"
@@ -18,6 +19,7 @@ vi.mock("@/api", async (importOriginal) => ({
     run: vi.fn(),
     cancel: vi.fn(),
     getPage: vi.fn(),
+    getSortedPage: vi.fn(),
     newRunId: vi.fn(),
     statements: vi.fn(),
   },
@@ -703,5 +705,189 @@ describe("an error in the editor", () => {
     expect(underlined()).toBe("nope")
     await user.click(screen.getByRole("button", { name: "Go to line 2" }))
     expect(document.querySelector(".cm-content")).toHaveFocus()
+  })
+})
+
+describe("Format", () => {
+  const editorText = () =>
+    [...document.querySelectorAll(".cm-line")]
+      .map((line) => line.textContent)
+      .join("\n")
+
+  it("rewrites the editor, and says when there is nothing to do", async () => {
+    const user = renderPane("select 1 from t")
+
+    await user.click(screen.getByRole("button", { name: "Format" }))
+
+    await waitFor(() => expect(editorText()).toBe("SELECT\n  1\nFROM\n  t"))
+    expect(useTabsStore.getState().tabs[0]).toMatchObject({
+      queryText: "SELECT\n  1\nFROM\n  t",
+    })
+    expect(query.run).not.toHaveBeenCalled()
+  })
+})
+
+describe("a value too long for its cell", () => {
+  it("is shown whole, with the column and the row", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({
+          set: {
+            ...set([['{"plan":"pro"}']]),
+            columns: [column("props", "jsonb")],
+          },
+        }),
+      ]),
+    )
+    const user = renderPane("select props from events")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await user.click(
+      await screen.findByRole("button", { name: "Expand props, row 1" }),
+    )
+
+    const dialog = screen.getByRole("dialog", { name: "props, row 1" })
+    expect(dialog).toHaveTextContent('"plan": "pro"')
+  })
+})
+
+describe("the right-click menu of a result", () => {
+  async function openMenu(on: string) {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([statement({ set: set([["ann", null]]) })]),
+    )
+    const user = renderPane("select name, note from users")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    await user.pointer({
+      keys: "[MouseRight]",
+      target: await screen.findByRole("cell", { name: on }),
+    })
+    return user
+  }
+
+  it("copies the value of the cell", async () => {
+    const user = await openMenu("ann")
+
+    await user.click(screen.getByRole("menuitem", { name: "Copy value" }))
+
+    expect(await navigator.clipboard.readText()).toBe("ann")
+  })
+
+  it("copies the row with tabs between the values", async () => {
+    const user = await openMenu("ann")
+
+    await user.click(screen.getByRole("menuitem", { name: "Copy row" }))
+
+    expect(await navigator.clipboard.readText()).toBe("ann\tNULL")
+  })
+})
+
+describe("the width of a result column", () => {
+  async function run() {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([statement({ set: set([["1", "ann"]]) })]),
+    )
+    const user = renderPane("select id, name from users")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    return user
+  }
+  const box = () =>
+    screen
+      .getByRole("cell", { name: "ann" })
+      .querySelector<HTMLElement>("[data-column-box]")
+
+  it("follows a drag of the edge, and fits on a double click", async () => {
+    const user = await run()
+    const edge = await screen.findByRole("separator", {
+      name: "Resize column name",
+    })
+
+    fireEvent.pointerDown(edge, { button: 0, clientX: 100 })
+    fireEvent.pointerMove(window, { clientX: 300 })
+    fireEvent.pointerUp(window)
+    fireEvent.pointerMove(window, { clientX: 500 })
+
+    // jsdom measures nothing, so the drag starts from 0.
+    expect(box()).toHaveStyle({ width: "200px" })
+
+    await user.dblClick(edge)
+
+    expect(box()?.style.width).toBe("")
+    expect(box()).toHaveClass("w-max")
+  })
+
+  it("is kept when the query is run again", async () => {
+    const user = await run()
+    const edge = await screen.findByRole("separator", {
+      name: "Resize column name",
+    })
+
+    edge.focus()
+    await user.keyboard("{ArrowRight}")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await waitFor(() => expect(box()).toHaveStyle({ width: "40px" }))
+  })
+})
+
+describe("sorting a result", () => {
+  it("goes ascending, descending and back without running the query again", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({
+          set: set([
+            ["1", "bob"],
+            ["2", "ann"],
+          ]),
+        }),
+      ]),
+    )
+    vi.mocked(query.getSortedPage).mockImplementation(
+      async (_id, _offset, _limit, _column, desc) => ({
+        rows: desc
+          ? [
+              ["1", "bob"],
+              ["2", "ann"],
+            ]
+          : [
+              ["2", "ann"],
+              ["1", "bob"],
+            ],
+        offset: 0,
+        total: 2,
+      }),
+    )
+    const notice = vi.spyOn(toast, "custom")
+    const user = renderPane("select id, name from users")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    const header = await screen.findByRole("columnheader", { name: /^name/ })
+    const sortButton = () => within(header).getByRole("button")
+    const first = () => screen.getAllByRole("row")[1]
+
+    await user.click(sortButton())
+    await waitFor(() => expect(first()).toHaveTextContent("ann"))
+    expect(query.getSortedPage).toHaveBeenLastCalledWith(
+      "set-1",
+      0,
+      2,
+      1,
+      false,
+    )
+    expect(header).toHaveAttribute("aria-sort", "ascending")
+
+    // Told once that the query is not what sorts.
+    expect(notice).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.objectContaining({ position: "top-right" }),
+    )
+
+    await user.click(sortButton())
+    await waitFor(() => expect(first()).toHaveTextContent("bob"))
+    expect(header).toHaveAttribute("aria-sort", "descending")
+
+    await user.click(sortButton())
+    expect(header).not.toHaveAttribute("aria-sort")
+    expect(query.getSortedPage).toHaveBeenCalledTimes(2)
+    expect(query.run).toHaveBeenCalledTimes(1)
   })
 })

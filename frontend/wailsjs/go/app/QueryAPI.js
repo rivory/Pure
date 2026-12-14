@@ -18,6 +18,10 @@ export function GetPage(arg1, arg2, arg3) {
   return window['go']['app']['QueryAPI']['GetPage'](arg1, arg2, arg3);
 }
 
+export function GetSortedPage(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['app']['QueryAPI']['GetSortedPage'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function OpenSession(arg1, arg2) {
   return window['go']['app']['QueryAPI']['OpenSession'](arg1, arg2);
 }

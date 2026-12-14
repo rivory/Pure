@@ -211,6 +211,23 @@ describe("SchemaPanel", () => {
     expect(runTab).toHaveBeenCalledWith(tabs[1].id, "a", sql, false, "")
   })
 
+  it("has a menu on a table: select its rows, or copy its name", async () => {
+    const user = userEvent.setup()
+    activate("a")
+    renderPanel()
+
+    await user.pointer({
+      keys: "[MouseRight]",
+      target: await item("orders"),
+    })
+    await user.click(screen.getByRole("menuitem", { name: "Copy name" }))
+    expect(await navigator.clipboard.readText()).toBe("orders")
+
+    await user.pointer({ keys: "[MouseRight]", target: await item("orders") })
+    await user.click(screen.getByRole("menuitem", { name: "Select rows" }))
+    expect(runTab).toHaveBeenCalledTimes(1)
+  })
+
   it("moves and opens with the keyboard", async () => {
     activate("a")
     const user = userEvent.setup()

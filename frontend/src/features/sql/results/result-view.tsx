@@ -4,13 +4,14 @@ import { isMac } from "@/shared/lib/platform"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Skeleton } from "@/shared/ui/skeleton"
-import { setPageSize, showPage } from "../run-controller"
+import { setPageSize, showPage, toggleSort } from "../run-controller"
 import type { TabRun } from "../session-store"
 import type { ResultSet } from "@/api"
 import { ErrorCard, type GoToError } from "./error-card"
 import { collectNotices, NoticesTable } from "./notices-table"
 import { RowsFooter } from "./rows-footer"
 import { RowsTable } from "./rows-table"
+import { showSortNotice } from "./sort-notice"
 import { StatementList, statementSummary } from "./statement-list"
 
 const text = strings.sql
@@ -169,19 +170,31 @@ function SetView({
   const start = index * size
   const end = Math.min(start + size, set.rowCount)
   const page = run.pages[set.id]
-  // The first rows came with the run; a page beyond them was asked for.
-  const rows =
-    end <= set.rows.length
-      ? set.rows.slice(start, end)
-      : page?.start === start
-        ? page.rows
-        : []
+  const sort = run.sort[set.id]
+  // The first rows came with the run; a page beyond them, or of sorted rows, was
+  // asked for.
+  const local = !sort && end <= set.rows.length
+  const rows = local
+    ? set.rows.slice(start, end)
+    : page?.start === start
+      ? page.rows
+      : []
   return (
     <>
-      <RowsTable set={set} rows={rows} firstRow={start} />
+      <RowsTable
+        set={set}
+        rows={rows}
+        firstRow={start}
+        sort={sort}
+        onSort={(column) => {
+          // Not for the click that takes the sort away.
+          if (sort?.column !== column || !sort.desc) showSortNotice()
+          void toggleSort(tabId, set, column, rows)
+        }}
+      />
       <RowsFooter
         set={set}
-        page={end <= set.rows.length ? undefined : page}
+        page={local ? undefined : page}
         index={index}
         size={size}
         disabled={run.phase === "running"}

@@ -33,7 +33,8 @@ const maxSafeInt = 1<<53 - 1
 //     format PostgreSQL prints; timestamptz is ISO 8601 in UTC.
 //   - json and jsonb are their compact text, not a nested value, so the grid
 //     shows what the database holds.
-//   - bytea is \x followed by hex, cut at 1024 bytes with an ellipsis.
+//   - bytea is \x followed by hex. Past 1024 bytes it is cut, followed by an
+//     ellipsis and the size of the whole value in bytes.
 //   - an array is an array of converted values; a range is its text, as in [1,5).
 func Convert(oid uint32, v any) any {
 	switch x := v.(type) {
@@ -131,7 +132,7 @@ func float(f float64, bits int) any {
 
 func byteaText(b []byte) string {
 	if len(b) > maxBytea {
-		return `\x` + hex.EncodeToString(b[:maxBytea]) + "…"
+		return `\x` + hex.EncodeToString(b[:maxBytea]) + "…" + strconv.Itoa(len(b))
 	}
 	return `\x` + hex.EncodeToString(b)
 }
