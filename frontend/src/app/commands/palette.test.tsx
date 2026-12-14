@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { connections, history, query, schema } from "@/api"
+import { connections, history, query, saved as savedApi, schema } from "@/api"
 import App from "@/App"
 import { useUiStore } from "@/app/ui-store"
 import { connectionKey } from "@/features/connections/connection-key"
@@ -22,6 +22,7 @@ vi.mock("@/api", async (importOriginal) => ({
   },
   schema: { getSnapshot: vi.fn(), listDatabaseNames: vi.fn() },
   history: { search: vi.fn() },
+  saved: { search: vi.fn(), save: vi.fn(), remove: vi.fn() },
   query: {
     run: vi.fn(),
     openSession: vi.fn(),
@@ -40,6 +41,7 @@ beforeEach(() => {
   vi.mocked(schema.getSnapshot).mockResolvedValue(makeSnapshot())
   vi.mocked(schema.listDatabaseNames).mockResolvedValue([])
   vi.mocked(history.search).mockResolvedValue([])
+  vi.mocked(savedApi.search).mockResolvedValue([])
   vi.mocked(query.closeAllSessions).mockResolvedValue(undefined)
   vi.mocked(query.statements).mockResolvedValue([])
   useCommandRegistry.setState({ commands: {} })
@@ -93,6 +95,8 @@ describe("command palette", () => {
     expect(optionNames()).toEqual([
       expect.stringContaining("New query tab"),
       expect.stringContaining("Close tab"),
+      expect.stringContaining("Save query"),
+      expect.stringContaining("Save query as"),
       expect.stringContaining("Format query"),
       expect.stringContaining("Switch connection"),
       expect.stringContaining("New connection"),
@@ -170,7 +174,7 @@ describe("command palette", () => {
 
     await user.clear(input())
     expect(screen.queryByText(/Nothing matches/)).not.toBeInTheDocument()
-    expect(options()).toHaveLength(8)
+    expect(options()).toHaveLength(10)
   })
 
   it("the arrow keys move the selection and Enter runs the selected command", async () => {
@@ -179,7 +183,7 @@ describe("command palette", () => {
     expect(selected()).toHaveTextContent("New query tab")
 
     await user.keyboard(
-      "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}",
+      "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}",
     )
     expect(selected()).toHaveTextContent("Toggle theme")
     await user.keyboard("{ArrowUp}")
@@ -339,7 +343,7 @@ describe("command palette", () => {
     await openWithKeys(user)
 
     expect(input()).toHaveValue("")
-    expect(options()).toHaveLength(8)
+    expect(options()).toHaveLength(10)
   })
 })
 
@@ -405,5 +409,80 @@ describe("past queries", () => {
 
     await screen.findByRole("dialog", { name: "Command palette" })
     expect(input()).toHaveValue(">")
+  })
+})
+
+describe("saved queries", () => {
+  const report = () => ({
+    id: 7,
+    connectionId: connectionKey(saved),
+    name: "Late orders",
+    sql: "select * from orders",
+  })
+
+  async function app() {
+    vi.mocked(connections.list).mockResolvedValue([saved])
+    vi.mocked(savedApi.search).mockResolvedValue([report()])
+    useConnectionStore.getState().select(connectionKey(saved))
+    return renderApp()
+  }
+  const active = () => {
+    const { tabs, activeTabId } = useTabsStore.getState()
+    return tabs.find((t) => t.id === activeTabId)!
+  }
+
+  it("names a new one with Cmd+S, then saves it in place", async () => {
+    const user = await app()
+    vi.mocked(savedApi.save).mockImplementation(async (q) => ({
+      ...q,
+      id: q.id || 7,
+    }))
+    useTabsStore.getState().updateQueryTab("1", { queryText: "select 1" })
+
+    await user.keyboard("{Meta>}s{/Meta}")
+    await user.type(await screen.findByRole("textbox", { name: "Name" }), "One")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(active().title).toBe("One"))
+    useTabsStore.getState().updateQueryTab("1", { queryText: "select 2" })
+    await user.keyboard("{Meta>}s{/Meta}")
+
+    await waitFor(() =>
+      expect(savedApi.save).toHaveBeenLastCalledWith({
+        id: 7,
+        connectionId: connectionKey(saved),
+        name: "One",
+        sql: "select 2",
+      }),
+    )
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("is opened once from the palette", async () => {
+    const user = await app()
+
+    await openWithKeys(user)
+    await user.click(await screen.findByRole("option", { name: /Late orders/ }))
+    await waitFor(() => expect(active().title).toBe("Late orders"))
+    await openWithKeys(user)
+    await user.click(await screen.findByRole("option", { name: /Late orders/ }))
+
+    await waitFor(() => expect(palette()).toBeNull())
+    expect(useTabsStore.getState().tabs).toHaveLength(2)
+  })
+
+  it("is deleted after a confirmation, and its tab no longer saves over it", async () => {
+    const user = await app()
+    vi.mocked(savedApi.remove).mockResolvedValue(undefined)
+    useTabsStore.getState().setSaved("1", 7, "Late orders")
+
+    await openWithKeys(user)
+    await user.click(
+      await screen.findByRole("button", { name: "Delete Late orders" }),
+    )
+    await user.click(await screen.findByRole("button", { name: "Delete" }))
+
+    await waitFor(() => expect(savedApi.remove).toHaveBeenCalledWith(7))
+    await waitFor(() => expect(active()).not.toHaveProperty("savedId", 7))
   })
 })

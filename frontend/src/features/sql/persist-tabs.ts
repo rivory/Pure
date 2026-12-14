@@ -26,6 +26,7 @@ function snapshot(): SavedTab[] {
       queryText: t.queryText,
       txOpen: (runs[t.id]?.txStatus ?? "idle") !== "idle",
       active: t.id === activeTabId,
+      savedId: t.savedId ?? 0,
     }))
 }
 
@@ -45,6 +46,8 @@ function restore(saved: SavedTab[], known: string[] | null) {
       database: gone ? "" : t.database,
       ...(t.connectionId && !gone ? { connectionId: t.connectionId } : {}),
       ...(gone ? { connectionGone: true } : {}),
+      // A saved query belongs to the connection that is gone.
+      ...(t.savedId && !gone ? { savedId: t.savedId } : {}),
     }
   })
   const worthSaying =

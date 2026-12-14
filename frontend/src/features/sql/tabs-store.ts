@@ -15,6 +15,8 @@ export type Tab = { id: string; title: string } &
         connectionId?: string
         // It was deleted while the application was closed.
         connectionGone?: boolean
+        // The saved query it came from; its title is that query's name.
+        savedId?: number
       }
     | { kind: "table"; database: string; table: string }
   )
@@ -36,7 +38,12 @@ interface TabsState {
     database: string
     queryText?: string
     title?: string
+    savedId?: number
   }) => string
+  // The tab holds this saved query, under its name.
+  setSaved: (id: string, savedId: number, title: string) => void
+  // A saved query was deleted: no tab saves over its id any more.
+  forgetSaved: (savedId: number) => void
   // The last tab stays open. Closing the active one activates the last that remains.
   closeTab: (id: string) => void
   // Tabs closed with text in them, the last closed last. They are not kept
@@ -59,9 +66,16 @@ interface TabsState {
 
 function newQueryTab(
   id: string,
-  { database = "", queryText = "", title = "", connectionId = "" } = {},
+  {
+    database = "",
+    queryText = "",
+    title = "",
+    connectionId = "",
+    savedId = 0,
+  } = {},
 ): QueryTab {
   return {
+    ...(savedId ? { savedId } : {}),
     ...(connectionId ? { connectionId } : {}),
     kind: "query",
     id,
@@ -165,6 +179,24 @@ export const useTabsStore = create<TabsState>((set) => ({
     }),
 
   setActive: (id) => set({ activeTabId: id }),
+
+  setSaved: (id, savedId, title) =>
+    set(({ tabs }) => ({
+      tabs: tabs.map((tab) =>
+        tab.id === id && tab.kind === "query"
+          ? { ...tab, savedId, title }
+          : tab,
+      ),
+    })),
+
+  forgetSaved: (savedId) =>
+    set(({ tabs, closed }) => {
+      const forget = <T extends Tab>(tab: T): T =>
+        tab.kind === "query" && tab.savedId === savedId
+          ? { ...tab, savedId: undefined }
+          : tab
+      return { tabs: tabs.map(forget), closed: closed.map(forget) }
+    }),
 
   setConnection: (id, connectionId) =>
     set(({ tabs }) => ({
