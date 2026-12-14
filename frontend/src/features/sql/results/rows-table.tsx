@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react"
 import type { ResultSet } from "@/api"
 import {
   ContextMenu,
@@ -20,6 +21,22 @@ import { copyText, isNumericType, typeLabel } from "./format-cell"
 import { ResizeHandle } from "./resize-handle"
 
 const text = strings.sql
+
+// Says that a column can be sorted, faintly, and which way it is.
+function SortMark({ desc }: { desc: boolean | undefined }) {
+  const Icon = desc === undefined ? ChevronsUpDown : desc ? ArrowDown : ArrowUp
+  return (
+    <Icon
+      aria-hidden
+      className={cn(
+        "size-3 flex-none",
+        desc === undefined
+          ? "text-ps-muted opacity-60 group-hover/sort:opacity-100"
+          : "text-ps-link",
+      )}
+    />
+  )
+}
 
 // The rows of a result set that came with the run, in a plain table. The real
 // grid (sorting, copying, the row inspector, virtual scrolling) comes with
@@ -108,19 +125,24 @@ export function RowsTable({
                         type="button"
                         onClick={() => onSort(i)}
                         className={cn(
-                          "min-w-0 cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ps-link",
+                          "group/sort min-w-0 cursor-pointer rounded-md px-1.5 outline-none hover:bg-ps-raise focus-visible:ring-2 focus-visible:ring-ps-link",
                           isNumericType(column.typeName)
                             ? "text-right"
                             : "text-left",
                         )}
                       >
-                        <span className="block truncate" title={column.name}>
-                          {column.name}
-                          {sort?.column === i && (
-                            <span aria-hidden className="text-ps-link">
-                              {sort.desc ? " ↓" : " ↑"}
-                            </span>
+                        <span
+                          className={cn(
+                            "flex items-center gap-1",
+                            isNumericType(column.typeName) && "justify-end",
                           )}
+                        >
+                          <span className="truncate" title={column.name}>
+                            {column.name}
+                          </span>
+                          <SortMark
+                            desc={sort?.column === i ? sort.desc : undefined}
+                          />
                         </span>
                         <span className="block truncate font-sans text-xs text-ps-muted">
                           {typeLabel(column.typeName)}
