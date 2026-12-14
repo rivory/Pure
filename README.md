@@ -52,6 +52,8 @@ Welcome opens when no connection is saved. Paste a `postgres://` URL, or fill in
 
 - **SSL mode**: automatic (prefer for a local host, require otherwise), disable, prefer, require, verify-ca or verify-full. The verify modes take a root certificate, or the system's trusted certificates.
 - **Save the password**: offered only when the computer has a keychain.
+- **Production** and **Read only** (recommended for production): a production connection asks before running anything that is not a read; a read-only one starts its sessions read only, which SQL can still turn off.
+- **Statement timeout** (under Advanced): stops a statement of a query tab after that many seconds.
 
 A saved connection whose password is unknown asks for it when activated. SSH tunnels are not built yet.
 
@@ -67,6 +69,8 @@ The sidebar shows the tables and views of one schema, with their columns. Choose
 - Press **Begin**, or run `BEGIN`, to open a transaction. While one is open, the tab shows **Commit** and **Rollback**, how many statements ran and for how long, and a list of everything run in it. Closing the tab asks first and rolls back. A commit is final.
 - Completion offers tables, columns, aliases and schemas. **Format** (or the "Format query" command) tidies the SQL with `sql-formatter`, and leaves the text alone if the result would differ beyond spacing and letter case.
 - Tabs and their text are kept across restarts. Results are not.
+- Every run is kept in the connection's history, the last 1,000. Passwords written as `PASSWORD '...'` or `password=...` are masked.
+- **Cmd/Ctrl+S** saves a query under a name for its connection, and writes back to it afterwards.
 
 ### Results
 
@@ -84,10 +88,14 @@ Cmd is the modifier on macOS, Ctrl elsewhere.
 
 | Shortcut | Action |
 |---|---|
-| Cmd/Ctrl+K | Command palette |
+| Cmd/Ctrl+P | Search saved queries and history (`>` for commands) |
+| Cmd/Ctrl+Shift+P | Commands |
+| Cmd/Ctrl+S | Save the query |
+| Cmd/Ctrl+Shift+S | Save it under another name |
+| Shift+Alt+F | Format SQL (in the editor) |
 | Cmd/Ctrl+, | Settings (theme, motion) |
 | Cmd/Ctrl+B | Show or hide the sidebar |
-| Cmd/Ctrl+T | New query tab |
+| Cmd/Ctrl+N | New query tab |
 | Cmd/Ctrl+W | Close the tab (never the last one) |
 | Cmd/Ctrl+Shift+T | Reopen the last closed tab that had text |
 | Cmd/Ctrl+Enter | Run the statement at the cursor, or the selection |
@@ -161,8 +169,9 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] First run, schema tree with completion, query tabs with their own sessions, transactions, guards and paging
 - [x] Results: sorting and find in Go, column widths, row selection, copy as CSV, JSON and INSERT, notices, error marks in the editor; command palette and shortcuts
 - [x] Transactions: a Begin button, and the list of what a transaction holds
-- [ ] **Transactions and safety (S5):** isolation levels, read-only and production flags, a statement timeout per connection
-- [ ] **History and objects (S6, S7, S8):** query history and saved queries (with folders), a structure tab and a `CREATE TABLE` view, functions, sequences and extensions in the tree, EXPLAIN with a plan viewer, export to a file
+- [x] Safety: production and read-only connections, a statement timeout
+- [x] Query history and saved queries, searched from the palette
+- [ ] **Objects and plans (S7, S8):** a structure tab and a `CREATE TABLE` view, view definitions, schema search, functions and sequences in the tree, EXPLAIN with a plan viewer, export to a file
 - [ ] **Editing with review (S9):** staged cell edits and row deletes, reviewed with before and after values and applied in one transaction; read-only tables without a primary key
 - [ ] **Relations and connections (R, 3b):** a relations map from the foreign keys, an SSH tunnel, duplicate and test from the connection manager
 - [ ] **Polish (P):** Windows and Linux builds run by hand (CI only builds them), a screen-reader pass, performance on large databases
