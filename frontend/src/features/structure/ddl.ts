@@ -19,6 +19,21 @@ function columnOptions(c: Column): string[] {
   return [value, c.notNull ? "NOT NULL" : ""].filter(Boolean)
 }
 
+// The CREATE VIEW or CREATE MATERIALIZED VIEW of a view, from the SELECT the
+// server keeps for it, and the indexes of a materialized view.
+export function createView(schema: string, rel: Relation): string {
+  const name = `${sqlIdent(schema)}.${sqlIdent(rel.name)}`
+  const kind = rel.kind === "matview" ? "MATERIALIZED VIEW" : "VIEW"
+  const indexes = rel.indexes ?? []
+
+  return [
+    `CREATE ${kind} ${name} AS\n${rel.definition ?? ""};`,
+    ...(indexes.length > 0
+      ? ["", ...indexes.map((i) => `${i.definition};`)]
+      : []),
+  ].join("\n")
+}
+
 // The CREATE TABLE of a table, rebuilt from what the catalog says: its columns,
 // constraints and indexes. It is close to what pg_dump writes, not identical.
 export function createTable(schema: string, rel: Relation): string {

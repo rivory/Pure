@@ -262,6 +262,7 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
 - **Built (structure tab):** opened from the button on a table in the tree or its right-click menu: columns, links, indexes, constraints and, for a table, the rebuilt CREATE TABLE. Read from the sidebar's snapshot, so Refresh updates it. Not kept across restarts. Not yet: view definitions, Show on map, other objects, extensions, schema search.
 - **Built (views told apart):** asked for by the owner: each relation has an icon, and views and materialized views have their own, in the link colour.
 - **Built (table search):** Cmd+P also finds tables and views of the active tab's database by name or column, system schemas left out. Enter opens the structure, Alt+Enter browses the rows.
+- **Built (view definitions):** the structure of a view or materialized view shows its SELECT under Definition, as `pg_get_viewdef` prints it, and its DDL tab writes `CREATE VIEW` or `CREATE MATERIALIZED VIEW` with the indexes of a materialized view. Copy CREATE VIEW copies it. Not shown: the view's options (`security_barrier`, `check_option`), whether a materialized view has data (`WITH NO DATA`), grants and comments.
 
 ### Stage S8: export and EXPLAIN (M)
 - Export to a file streams in Go as a job. An EXPLAIN and ANALYZE viewer.

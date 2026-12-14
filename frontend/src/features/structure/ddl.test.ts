@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Relation } from "@/api"
-import { createTable } from "./ddl"
+import { createTable, createView } from "./ddl"
 
 const relation = (over: Record<string, unknown>) =>
   ({
@@ -60,6 +60,49 @@ describe("createTable", () => {
     )
     expect(createTable("s", relation({ parent: "everything" }))).toContain(
       "-- A partition of s.everything",
+    )
+  })
+})
+
+describe("createView", () => {
+  it("writes a view from its SELECT", () => {
+    const sql = createView(
+      "shop",
+      relation({
+        name: "Open orders",
+        kind: "view",
+        definition: "SELECT id\n   FROM orders\n  WHERE open",
+      }),
+    )
+
+    expect(sql).toBe(
+      'CREATE VIEW shop."Open orders" AS\nSELECT id\n   FROM orders\n  WHERE open;',
+    )
+  })
+
+  it("writes a materialized view with its indexes", () => {
+    const sql = createView(
+      "shop",
+      relation({
+        name: "daily",
+        kind: "matview",
+        definition: "SELECT 1 AS n",
+        indexes: [
+          {
+            name: "daily_n",
+            definition: "CREATE INDEX daily_n ON shop.daily USING btree (n)",
+          },
+        ],
+      }),
+    )
+
+    expect(sql).toBe(
+      [
+        "CREATE MATERIALIZED VIEW shop.daily AS",
+        "SELECT 1 AS n;",
+        "",
+        "CREATE INDEX daily_n ON shop.daily USING btree (n);",
+      ].join("\n"),
     )
   })
 })

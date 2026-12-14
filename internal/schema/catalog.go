@@ -3,6 +3,7 @@ package schema
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -29,7 +30,8 @@ const (
 	relationsSQL = `
 		SELECT c.oid::int8, n.nspname::text, c.relname::text, c.relkind::text,
 		       COALESCE(pn.nspname::text, ''), COALESCE(pc.relname::text, ''),
-		       c.reltuples::float8, has_table_privilege(c.oid, 'SELECT')
+		       c.reltuples::float8, has_table_privilege(c.oid, 'SELECT'),
+		       CASE WHEN c.relkind IN ('v', 'm') THEN COALESCE(pg_get_viewdef(c.oid, true), '') ELSE '' END
 		FROM pg_class c
 		JOIN pg_namespace n ON n.oid = c.relnamespace
 		LEFT JOIN pg_inherits i ON i.inhrelid = c.oid AND c.relispartition
@@ -138,6 +140,7 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 		ParentSchema, Parent string
 		Tuples               float64
 		CanSelect            bool
+		Definition           string
 	}
 	rows, err = results.Query()
 	if err != nil {
@@ -161,6 +164,7 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 			ParentSchema: r.ParentSchema,
 			Parent:       r.Parent,
 			CanSelect:    r.CanSelect,
+			Definition:   strings.TrimSuffix(strings.TrimSpace(r.Definition), ";"),
 			Columns:      []Column{},
 			Constraints:  []Constraint{},
 			Indexes:      []Index{},

@@ -30,7 +30,12 @@ export function makeSnapshot(
   schemas: Array<{
     name: string
     system?: boolean
-    tables?: Array<{ name: string; kind?: string; columns?: string[] }>
+    tables?: Array<{
+      name: string
+      kind?: string
+      columns?: string[]
+      definition?: string
+    }>
   }> = [],
   database = "postgres",
 ): Snapshot {
@@ -49,6 +54,7 @@ export function makeSnapshot(
         parent: "",
         rows: null,
         canSelect: true,
+        definition: t.definition,
         columns: (t.columns ?? ["id"]).map((c) => ({
           name: c,
           type: "text",
