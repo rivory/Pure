@@ -110,6 +110,7 @@ export async function runTab(
       result,
       pages: {},
       pageIndex: {},
+      sort: {},
       txStatus: result.txStatus as TxStatus,
       runId: null,
       ...(result.schemaChanged
@@ -214,6 +215,45 @@ export const PAGE_SIZES = [25, 50, 100, 250, 500]
 // setPageSize changes the rows per page and goes back to the first page.
 export function setPageSize(tabId: string, size: number): void {
   patch(tabId, { pageSize: size, pageIndex: {}, pages: {} })
+  // The first rows that came with the run are not in the sorted order.
+  const { result, sort } = get(tabId)
+  for (const statement of result?.statements ?? []) {
+    if (statement.set && sort[statement.set.id]) {
+      void showPage(tabId, statement.set, 0)
+    }
+  }
+}
+
+// toggleSort goes from no sort to ascending, descending and back for a column of
+// a result set, and shows its first page. `shown` are the rows on screen, which
+// stay until the sorted ones arrive.
+export async function toggleSort(
+  tabId: string,
+  set: { id: string; rowCount: number; rows: unknown[][] },
+  column: number,
+  shown: unknown[][],
+): Promise<void> {
+  const run = get(tabId)
+  const now = run.sort[set.id]
+  const sort = { ...run.sort }
+  if (now?.column !== column) sort[set.id] = { column, desc: false }
+  else if (!now.desc) sort[set.id] = { column, desc: true }
+  else delete sort[set.id]
+  patch(tabId, {
+    sort,
+    pages: {
+      ...run.pages,
+      // Of no page: only the rows to keep on screen.
+      [set.id]: {
+        start: -1,
+        rows: shown,
+        loading: false,
+        evicted: false,
+        error: null,
+      },
+    },
+  })
+  await showPage(tabId, set, 0)
 }
 
 // showPage goes to a page (from 0) of a result set of the tab's last run. The
@@ -229,7 +269,8 @@ export async function showPage(
   const start = index * size
   const end = Math.min(start + size, set.rowCount)
   patch(tabId, { pageIndex: { ...run.pageIndex, [set.id]: index } })
-  if (end <= set.rows.length) return
+  const sort = run.sort[set.id]
+  if (!sort && end <= set.rows.length) return
 
   const known = run.pages[set.id]
   if (known?.start === start && (known.loading || known.rows.length > 0)) return
@@ -239,6 +280,7 @@ export async function showPage(
     const now = get(tabId)
     // The tab ran something else, or went to another page, meanwhile.
     if (now.result !== result || now.pageIndex[set.id] !== index) return
+    if (now.sort[set.id] !== sort) return
     patch(tabId, {
       pages: {
         ...now.pages,
@@ -254,9 +296,18 @@ export async function showPage(
     })
   }
 
-  setPage({ loading: true })
+  // While a sort is applied the rows on screen stay, so the table does not jump.
+  setPage({ loading: true, rows: sort ? (known?.rows ?? []) : [] })
   try {
-    const page = await query.getPage(set.id, start, end - start)
+    const page = sort
+      ? await query.getSortedPage(
+          set.id,
+          start,
+          end - start,
+          sort.column,
+          sort.desc,
+        )
+      : await query.getPage(set.id, start, end - start)
     setPage({ rows: page.rows })
   } catch (e) {
     const error = toAppError(e)

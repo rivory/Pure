@@ -55,6 +55,11 @@ func (e *Engine) GetPage(resultID string, offset, limit int) (Page, error) {
 	return e.results.page(resultID, offset, limit)
 }
 
+// GetSortedPage is GetPage with the rows in the order of one column.
+func (e *Engine) GetSortedPage(resultID string, offset, limit, column int, desc bool) (Page, error) {
+	return e.results.sortedPage(resultID, offset, limit, column, desc)
+}
+
 // Close closes every session.
 func (e *Engine) Close() {
 	e.mu.Lock()

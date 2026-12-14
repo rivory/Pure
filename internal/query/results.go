@@ -39,6 +39,15 @@ type stored struct {
 	rows    [][]any
 	bytes   int64
 	used    uint64
+	// The type of each column, to sort by, and the last order made (see sort.go).
+	types       []string
+	order       []int
+	orderColumn int
+	orderDesc   bool
+}
+
+func discarded() error {
+	return apperr.New(apperr.CodeNotFound, "That result was discarded. Run the query again.")
 }
 
 func newResultStore(budget int64) *resultStore {
@@ -78,12 +87,17 @@ func (f *filler) add(row []any, size int64) bool {
 }
 
 // put stores the finished set under id.
-func (f *filler) put(id string) {
+func (f *filler) put(id string, columns ...Column) {
+	types := make([]string, len(columns))
+	for i, c := range columns {
+		types[i] = c.TypeName
+	}
+
 	f.s.mu.Lock()
 	defer f.s.mu.Unlock()
 
 	f.s.clock++
-	f.s.sets[id] = &stored{id: id, session: f.session, rows: f.rows, bytes: f.bytes, used: f.s.clock}
+	f.s.sets[id] = &stored{id: id, session: f.session, rows: f.rows, bytes: f.bytes, used: f.s.clock, types: types}
 }
 
 // discard gives back what the filler charged, for a statement that failed.
@@ -118,7 +132,7 @@ func (s *resultStore) page(id string, offset, limit int) (Page, error) {
 
 	e := s.sets[id]
 	if e == nil {
-		return Page{}, apperr.New(apperr.CodeNotFound, "That result was discarded. Run the query again.")
+		return Page{}, discarded()
 	}
 	s.clock++
 	e.used = s.clock

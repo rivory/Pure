@@ -18,6 +18,7 @@ vi.mock("@/api", async (importOriginal) => ({
     run: vi.fn(),
     cancel: vi.fn(),
     getPage: vi.fn(),
+    getSortedPage: vi.fn(),
     newRunId: vi.fn(),
     statements: vi.fn(),
   },
@@ -825,5 +826,60 @@ describe("the width of a result column", () => {
     await user.click(screen.getByRole("button", { name: /^Run/ }))
 
     await waitFor(() => expect(box()).toHaveStyle({ width: "40px" }))
+  })
+})
+
+describe("sorting a result", () => {
+  it("goes ascending, descending and back without running the query again", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([
+        statement({
+          set: set([
+            ["1", "bob"],
+            ["2", "ann"],
+          ]),
+        }),
+      ]),
+    )
+    vi.mocked(query.getSortedPage).mockImplementation(
+      async (_id, _offset, _limit, _column, desc) => ({
+        rows: desc
+          ? [
+              ["1", "bob"],
+              ["2", "ann"],
+            ]
+          : [
+              ["2", "ann"],
+              ["1", "bob"],
+            ],
+        offset: 0,
+        total: 2,
+      }),
+    )
+    const user = renderPane("select id, name from users")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    const header = await screen.findByRole("columnheader", { name: /^name/ })
+    const sortButton = () => within(header).getByRole("button")
+    const first = () => screen.getAllByRole("row")[1]
+
+    await user.click(sortButton())
+    await waitFor(() => expect(first()).toHaveTextContent("ann"))
+    expect(query.getSortedPage).toHaveBeenLastCalledWith(
+      "set-1",
+      0,
+      2,
+      1,
+      false,
+    )
+    expect(header).toHaveAttribute("aria-sort", "ascending")
+
+    await user.click(sortButton())
+    await waitFor(() => expect(first()).toHaveTextContent("bob"))
+    expect(header).toHaveAttribute("aria-sort", "descending")
+
+    await user.click(sortButton())
+    expect(header).not.toHaveAttribute("aria-sort")
+    expect(query.getSortedPage).toHaveBeenCalledTimes(2)
+    expect(query.run).toHaveBeenCalledTimes(1)
   })
 })

@@ -48,6 +48,13 @@ export interface TabRun {
   pageSize: number
   // The page on screen (from 0), by result set.
   pageIndex: Record<string, number>
+  // The column a result set is sorted by, if it is.
+  sort: Record<string, Sort>
+}
+
+export interface Sort {
+  column: number
+  desc: boolean
 }
 
 export interface PageState {
@@ -80,6 +87,7 @@ export const emptyRun: TabRun = {
   pages: {},
   pageSize: 100,
   pageIndex: {},
+  sort: {},
 }
 
 interface SessionState {

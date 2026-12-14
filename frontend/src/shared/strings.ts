@@ -388,6 +388,7 @@ export const strings = {
     queryFailedAt: (line: number, column: number) =>
       `Query failed on line ${line}, column ${column}`,
     resizeColumn: (column: string) => `Resize column ${column}`,
+    sortedHere: "Sorted here, not in the query.",
     expand: "Expand",
     expandValue: (column: string, row: number) =>
       `Expand ${column}, row ${row}`,

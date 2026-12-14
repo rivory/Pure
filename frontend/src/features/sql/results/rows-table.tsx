@@ -28,12 +28,17 @@ export function RowsTable({
   set,
   rows,
   firstRow = 0,
+  sort,
+  onSort,
 }: {
   set: ResultSet
   // The rows to show: the ones that came with the run, then the loaded pages.
   rows: unknown[][]
   // The index of the first row, for the numbers in the gutter.
   firstRow?: number
+  // The column the rows are ordered by, and the click that changes it.
+  sort?: { column: number; desc: boolean }
+  onSort: (column: number) => void
 }) {
   // The value shown whole, when a cell was expanded.
   const [expanded, setExpanded] = useState<Expanded | null>(null)
@@ -84,6 +89,13 @@ export function RowsTable({
                   <th
                     key={i}
                     scope="col"
+                    aria-sort={
+                      sort?.column !== i
+                        ? undefined
+                        : sort.desc
+                          ? "descending"
+                          : "ascending"
+                    }
                     data-column={i}
                     onContextMenu={() => setTarget({ column: i })}
                     className={cn(
@@ -92,14 +104,28 @@ export function RowsTable({
                     )}
                   >
                     <div {...box(i)}>
-                      <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => onSort(i)}
+                        className={cn(
+                          "min-w-0 cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ps-link",
+                          isNumericType(column.typeName)
+                            ? "text-right"
+                            : "text-left",
+                        )}
+                      >
                         <span className="block truncate" title={column.name}>
                           {column.name}
+                          {sort?.column === i && (
+                            <span aria-hidden className="text-ps-link">
+                              {sort.desc ? " ↓" : " ↑"}
+                            </span>
+                          )}
                         </span>
                         <span className="block truncate font-sans text-xs text-ps-muted">
                           {typeLabel(column.typeName)}
                         </span>
-                      </div>
+                      </button>
                     </div>
                     <ResizeHandle
                       column={column.name}

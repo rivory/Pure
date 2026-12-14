@@ -47,6 +47,7 @@ type queryService interface {
 	Open(ctx context.Context, connUUID, database string) (*query.Session, error)
 	Session(id string) (*query.Session, bool)
 	GetPage(resultID string, offset, limit int) (query.Page, error)
+	GetSortedPage(resultID string, offset, limit, column int, desc bool) (query.Page, error)
 	// Close closes every session.
 	Close()
 }
@@ -374,6 +375,21 @@ func (a *QueryAPI) GetPage(resultID string, offset int, limit int) (query.Page, 
 	page, err := a.svc().GetPage(resultID, offset, limit)
 	if err != nil {
 		return query.Page{}, fail("GetPage", err)
+	}
+
+	return page, nil
+}
+
+// GetSortedPage is GetPage with the rows of the result set ordered by the
+// column at this index (from 0), NULLs last. The query is not run again.
+func (a *QueryAPI) GetSortedPage(resultID string, offset int, limit int, column int, desc bool) (query.Page, error) {
+	if limit < 1 || limit > maxPageRows || offset < 0 {
+		return query.Page{}, fail("GetSortedPage", apperr.New(apperr.CodeValidation,
+			fmt.Sprintf("limit must be 1 to %d and offset 0 or more", maxPageRows)))
+	}
+	page, err := a.svc().GetSortedPage(resultID, offset, limit, column, desc)
+	if err != nil {
+		return query.Page{}, fail("GetSortedPage", err)
 	}
 
 	return page, nil
