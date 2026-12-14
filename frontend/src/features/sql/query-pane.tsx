@@ -353,6 +353,13 @@ export function QueryPane({
           },
         },
         {
+          key: "Shift-Alt-f",
+          run: () => {
+            void format()
+            return true
+          },
+        },
+        {
           key: "Mod-.",
           run: () => {
             cancel()
@@ -413,6 +420,7 @@ export function QueryPane({
           type="button"
           variant="ghost"
           disabled={queryText.trim() === ""}
+          title={text.formatHint}
           onClick={() => void format()}
         >
           {text.format}

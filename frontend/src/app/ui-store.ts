@@ -24,7 +24,12 @@ interface UiState {
 
   paletteOpen: boolean
   setPaletteOpen: (open: boolean) => void
-  togglePalette: () => void
+  // What is typed in the palette. ">" first means commands, as in VS Code.
+  paletteQuery: string
+  setPaletteQuery: (query: string) => void
+  // Opens the palette with this typed; the same shortcut again closes it, and
+  // the other one changes what it shows.
+  togglePalette: (query?: string) => void
 
   connectionsDialog: ConnectionsDialog
   setConnectionsDialog: (dialog: ConnectionsDialog) => void
@@ -47,8 +52,16 @@ export const useUiStore = create<UiState>((set) => ({
   },
 
   paletteOpen: false,
-  setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
-  togglePalette: () => set((s) => ({ paletteOpen: !s.paletteOpen })),
+  setPaletteOpen: (paletteOpen) =>
+    set({ paletteOpen, ...(paletteOpen ? { paletteQuery: "" } : {}) }),
+  paletteQuery: "",
+  setPaletteQuery: (paletteQuery) => set({ paletteQuery }),
+  togglePalette: (query = "") =>
+    set((s) =>
+      s.paletteOpen && s.paletteQuery.startsWith(">") === query.startsWith(">")
+        ? { paletteOpen: false }
+        : { paletteOpen: true, paletteQuery: query },
+    ),
 
   connectionsDialog: null,
   setConnectionsDialog: (connectionsDialog) => set({ connectionsDialog }),

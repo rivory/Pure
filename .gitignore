@@ -2,3 +2,6 @@ build/bin
 node_modules
 frontend/dist
 connection.json
+
+# Wails' note of the package.json it last installed, rewritten by wails dev.
+frontend/package.json.md5

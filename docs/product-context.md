@@ -56,7 +56,7 @@ Not formally decided. The design assumes someone who has a PostgreSQL database a
 
 ## The two modes
 
-The app has two main modes, switched at the top: **Ask AI** and **SQL**. A search and command palette (⌘K) is the same in both. Relations (the foreign-key map) is not a third mode. It is a layer opened from SQL.
+The app has two main modes, switched at the top: **Ask AI** and **SQL**. A search and command palette (⌘P, ⇧⌘P for commands) is the same in both. Relations (the foreign-key map) is not a third mode. It is a layer opened from SQL.
 
 ## Ask AI mode in detail
 
@@ -77,7 +77,7 @@ A question that would change data goes through a review screen showing before an
 Read-only questions also ask: approve this time, approve all the time, or decline. The owner decided this. What "all the time" covers is still a proposal: per connection, read-only only, never production, undo in Settings and beside the plan, one prompt per workflow run.
 
 **Saved work**
-Questions and workflows appear in the sidebar, with a library page, search (⌘K), filter, rename, duplicate and delete with undo.
+Questions and workflows appear in the sidebar, with a library page, search (⌘P), filter, rename, duplicate and delete with undo.
 
 ## SQL mode
 

@@ -100,7 +100,7 @@ Things we want to remember but are not building yet.
 
 ### Command palette
 
-- **`>` for commands (parked):** like VS Code, typing `>` in Cmd+K shows commands and settings, and plain text searches content (tables, saved queries). Not now: the palette only has app actions, so there is nothing else to search. Revisit when "Go to table" (stage S2) or saved queries (S6) add content.
+- **`>` for commands (done):** as in VS Code, `>` in the palette shows commands and plain text searches content, today the query history.
 
 ### Creating and importing tables
 

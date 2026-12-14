@@ -26,7 +26,7 @@ export const appCommands: readonly Command[] = [
     title: strings.commands.newTab.title,
     keywords: strings.commands.newTab.keywords,
     icon: Plus,
-    shortcut: { key: "t" },
+    shortcut: { key: "n" },
     run: () => useTabsStore.getState().addTab(),
   },
   // Enabled with one tab too, where it does nothing: the key must not reach

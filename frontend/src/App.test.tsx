@@ -58,11 +58,11 @@ describe("App", () => {
     expect(schema.getSnapshot).not.toHaveBeenCalled()
   })
 
-  it("Cmd+T opens a new query tab and makes it active", async () => {
+  it("Cmd+N opens a new query tab and makes it active", async () => {
     const user = userEvent.setup()
     renderWithProviders(<App />)
 
-    await user.keyboard("{Meta>}t{/Meta}")
+    await user.keyboard("{Meta>}n{/Meta}")
 
     expect(await screen.findByRole("tab", { name: "Query 2" })).toBeVisible()
     expect(useTabsStore.getState().activeTabId).toBe("2")
@@ -70,8 +70,8 @@ describe("App", () => {
 
   // The real CodeMirror editor, with the keymap of the basic setup, has the
   // focus. CodeMirror calls preventDefault for the keys it binds and never stops
-  // the event, so the window listener still hears Cmd+K and Cmd+T. (On macOS it
-  // binds Ctrl+K and Ctrl+T, not Cmd+K and Cmd+T; a key it handled is skipped,
+  // the event, so the window listener still hears Cmd+P and Cmd+N. (On macOS it
+  // binds Ctrl+P and Ctrl+N, not Cmd+P and Cmd+N; a key it handled is skipped,
   // see use-shortcuts.test.tsx.)
   describe("with the focus in the SQL editor", () => {
     async function focusEditor() {
@@ -86,10 +86,10 @@ describe("App", () => {
       return editor
     }
 
-    it("Cmd+K opens the palette", async () => {
+    it("Cmd+P opens the palette", async () => {
       const editor = await focusEditor()
 
-      fireEvent.keyDown(editor, { key: "k", metaKey: true, cancelable: true })
+      fireEvent.keyDown(editor, { key: "p", metaKey: true, cancelable: true })
 
       expect(useUiStore.getState().paletteOpen).toBe(true)
       expect(
@@ -97,18 +97,18 @@ describe("App", () => {
       ).toBeInTheDocument()
     })
 
-    it("Ctrl+K opens the palette", async () => {
+    it("Ctrl+P opens the palette", async () => {
       const editor = await focusEditor()
 
-      fireEvent.keyDown(editor, { key: "k", ctrlKey: true, cancelable: true })
+      fireEvent.keyDown(editor, { key: "p", ctrlKey: true, cancelable: true })
 
       expect(useUiStore.getState().paletteOpen).toBe(true)
     })
 
-    it("Cmd+T adds a tab", async () => {
+    it("Cmd+N adds a tab", async () => {
       const editor = await focusEditor()
 
-      fireEvent.keyDown(editor, { key: "t", metaKey: true, cancelable: true })
+      fireEvent.keyDown(editor, { key: "n", metaKey: true, cancelable: true })
 
       expect(useTabsStore.getState().tabs).toHaveLength(2)
     })
@@ -116,8 +116,8 @@ describe("App", () => {
     it("typing in the editor is not taken for a shortcut", async () => {
       const editor = await focusEditor()
 
-      fireEvent.keyDown(editor, { key: "k" })
-      fireEvent.keyDown(editor, { key: "t" })
+      fireEvent.keyDown(editor, { key: "p" })
+      fireEvent.keyDown(editor, { key: "n" })
 
       expect(useUiStore.getState().paletteOpen).toBe(false)
       expect(useTabsStore.getState().tabs).toHaveLength(1)

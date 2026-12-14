@@ -46,6 +46,9 @@ func (s *Session) Done() <-chan struct{} { return s.done }
 // ConnectionID is the UUID of the saved connection of the session.
 func (s *Session) ConnectionID() uuid.UUID { return s.id }
 
+// Database is the database the session is on.
+func (s *Session) Database() string { return s.database }
+
 func (s *Session) retire() { s.doneOnce.Do(func() { close(s.done) }) }
 
 // Close closes the connection and forgets the session. It is safe to call twice.

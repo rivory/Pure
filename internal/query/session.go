@@ -174,6 +174,12 @@ func newSession(e *Engine, cs *conn.Session, id string) *Session {
 // ID identifies the session to the frontend.
 func (s *Session) ID() string { return s.id }
 
+// Connection is the saved connection the session is of, and the database it is
+// on.
+func (s *Session) Connection() (id, database string) {
+	return s.cs.ConnectionID().String(), s.cs.Database()
+}
+
 // TxStatus is the state after the last run.
 func (s *Session) TxStatus() TxStatus {
 	s.mu.Lock()
