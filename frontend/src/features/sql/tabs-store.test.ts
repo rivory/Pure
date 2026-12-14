@@ -195,7 +195,15 @@ describe("tabs store", () => {
     it("ignores a tab that does not exist and a tab that is not a query", () => {
       setState({
         tabs: [
-          { kind: "table", id: "t", title: "users", database: "d", table: "u" },
+          {
+            kind: "table",
+            id: "t",
+            title: "users",
+            connectionId: "c",
+            database: "d",
+            schema: "public",
+            table: "u",
+          },
         ],
         activeTabId: "t",
       })
@@ -206,5 +214,25 @@ describe("tabs store", () => {
 
       expect(getState().tabs).toBe(before)
     })
+  })
+})
+
+describe("the structure tab of a table", () => {
+  it("is opened once", () => {
+    useTabsStore.setState(useTabsStore.getInitialState(), true)
+    const target = {
+      connectionId: "c",
+      database: "",
+      schema: "public",
+      table: "orders",
+    }
+
+    useTabsStore.getState().openTable(target)
+    useTabsStore.getState().setActive("1")
+    useTabsStore.getState().openTable(target)
+
+    const { tabs, activeTabId } = useTabsStore.getState()
+    expect(tabs).toHaveLength(2)
+    expect(tabs.find((t) => t.id === activeTabId)).toMatchObject(target)
   })
 })
