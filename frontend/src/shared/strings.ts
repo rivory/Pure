@@ -218,6 +218,7 @@ export const strings = {
         username: "Enter the user name.",
       },
       portInvalid: "The port is a number from 1 to 65535.",
+      timeoutInvalid: "The timeout is a number from 0 to 86400.",
       certificate: {
         label: "Root certificate",
         choose: "Choose file",
@@ -241,6 +242,10 @@ export const strings = {
       autoHint:
         "Automatic encrypts the connection to a remote server but does not check who it is. Choose a verify mode to check.",
       savePassword: "Save the password in the system keychain",
+      readOnly: "Read only",
+      readOnlyHint: "Guards against mistakes. SQL can still turn it off.",
+      statementTimeout: "Statement timeout (seconds)",
+      statementTimeoutHint: "For query tabs. Empty means no limit.",
       savePasswordHint:
         "Without it, you enter the password again each time you open the app.",
     },

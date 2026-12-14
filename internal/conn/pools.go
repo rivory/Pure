@@ -3,8 +3,8 @@ package conn
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -369,6 +369,7 @@ func pgxConfig(conn model.Connection, database string) (*pgxpool.Config, error) 
 	if tlsConfig != nil {
 		config.ConnConfig.TLSConfig = tlsConfig
 	}
+	readOnly(conn, config.ConnConfig)
 
 	return config, nil
 }
@@ -388,13 +389,21 @@ func connConfig(conn model.Connection, database string) (*pgx.ConnConfig, error)
 	if tlsConfig != nil {
 		config.TLSConfig = tlsConfig
 	}
+	readOnly(conn, config)
 
 	return config, nil
+}
+
+// readOnly makes the sessions of a read-only connection start read only.
+func readOnly(conn model.Connection, config *pgx.ConnConfig) {
+	if conn.ReadOnly {
+		config.RuntimeParams["default_transaction_read_only"] = "on"
+	}
 }
 
 // poolSettings identifies the settings a pool is opened with: the DSN (with the
 // password) and the root certificate, which the DSN does not hold.
 func poolSettings(conn model.Connection, database string) string {
 	sum := sha256.Sum256([]byte(conn.SSLRootCert))
-	return conn.DSNFor(database) + "|" + hex.EncodeToString(sum[:])
+	return fmt.Sprintf("%s|%x|%t|%d", conn.DSNFor(database), sum, conn.ReadOnly, conn.StatementTimeout)
 }

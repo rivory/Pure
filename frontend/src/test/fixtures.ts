@@ -17,6 +17,8 @@ export function makeConnection(
     sslMode: "",
     sslRootCert: "",
     savePassword: true,
+    readOnly: false,
+    statementTimeout: 0,
     ...rest,
   }
 }

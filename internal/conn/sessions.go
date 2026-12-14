@@ -2,6 +2,7 @@ package conn
 
 import (
 	"context"
+	"strconv"
 	"sync"
 	"time"
 
@@ -81,6 +82,10 @@ func (c *Service) OpenSession(ctx context.Context, id, database string, onNotice
 	config, err := connConfig(conn, database)
 	if err != nil {
 		return nil, err
+	}
+	// Only query tabs: reading the schema is not to be cut short.
+	if conn.StatementTimeout > 0 {
+		config.RuntimeParams["statement_timeout"] = strconv.Itoa(conn.StatementTimeout) + "s"
 	}
 	config.ConnectTimeout = connectTimeout
 	config.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec

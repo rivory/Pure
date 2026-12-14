@@ -156,6 +156,9 @@ func toModel(sc store.Connection, position int) (model.Connection, error) {
 		SSLRootCert: sc.SSLRootCert,
 
 		SavePassword: sc.SavePassword,
+
+		ReadOnly:         sc.ReadOnly,
+		StatementTimeout: sc.StatementTimeout,
 	}, nil
 }
 
@@ -173,6 +176,9 @@ func toStore(conn model.Connection) store.Connection {
 		SSLRootCert: conn.SSLRootCert,
 
 		SavePassword: conn.SavePassword,
+
+		ReadOnly:         conn.ReadOnly,
+		StatementTimeout: conn.StatementTimeout,
 	}
 }
 
