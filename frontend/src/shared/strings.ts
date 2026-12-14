@@ -29,8 +29,6 @@ export const strings = {
     askAiLater: "Ask AI comes in a later version",
     searchButton: "Search tables, queries and actions",
     sidebarLabel: "Database",
-    switchToLight: "Switch to the light theme",
-    switchToDark: "Switch to the dark theme",
     breadcrumbQueries: "Queries",
     crashDescription: "This part of the app hit an unexpected error.",
   },

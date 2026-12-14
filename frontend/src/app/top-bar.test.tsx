@@ -2,7 +2,6 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { appWindow } from "@/api"
-import { useThemeStore } from "@/features/settings/theme-store"
 import { TopBar } from "./top-bar"
 import { useUiStore } from "./ui-store"
 
@@ -28,7 +27,6 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(appWindow.titleBarDoubleClick).mockResolvedValue(undefined)
   useUiStore.setState(useUiStore.getInitialState(), true)
-  useThemeStore.getState().setTheme("dark")
 })
 
 describe("TopBar", () => {
@@ -40,15 +38,12 @@ describe("TopBar", () => {
     expect(draggable(bar)).toBe("drag")
   })
 
-  it("shows the mode switch, the search button with its keycap and the theme toggle", () => {
+  it("shows the mode switch and the search button with its keycap", () => {
     render(<TopBar />)
 
     expect(screen.getByRole("button", { name: "SQL" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Ask AI" })).toBeInTheDocument()
     expect(searchButton()).toHaveTextContent(/⌘K|Ctrl K/)
-    expect(
-      screen.getByRole("button", { name: "Switch to the light theme" }),
-    ).toBeInTheDocument()
   })
 
   it("a click on the search button opens the palette, not an inline field", async () => {
@@ -60,18 +55,6 @@ describe("TopBar", () => {
     expect(useUiStore.getState().paletteOpen).toBe(true)
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
     expect(searchButton()).toHaveAttribute("aria-haspopup", "dialog")
-  })
-
-  it("the theme toggle in the bar switches the page class", async () => {
-    const user = userEvent.setup()
-    render(<TopBar />)
-
-    await user.click(
-      screen.getByRole("button", { name: "Switch to the light theme" }),
-    )
-
-    expect(document.documentElement).toHaveClass("light")
-    expect(document.documentElement).not.toHaveClass("dark")
   })
 
   it("a double click on the bar asks the window to zoom", () => {
@@ -99,7 +82,6 @@ describe("TopBar", () => {
       screen.getByRole("button", { name: "SQL" }),
       screen.getByRole("button", { name: "Ask AI" }),
       searchButton(),
-      screen.getByRole("button", { name: "Switch to the light theme" }),
     ]
 
     for (const control of controls) {

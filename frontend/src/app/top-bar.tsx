@@ -1,8 +1,7 @@
 import { appWindow } from "@/api"
 import { ModeSwitch } from "@/app/mode-switch"
 import { TopSearch } from "@/app/top-search"
-import { dragRegion, noDrag, stopDoubleClick } from "@/app/window-drag"
-import { ThemeToggle } from "@/features/settings/theme-toggle"
+import { dragRegion } from "@/app/window-drag"
 import { cn } from "@/shared/lib/utils"
 import { isMac } from "@/shared/lib/platform"
 
@@ -34,13 +33,8 @@ export function TopBar() {
         <ModeSwitch />
       </div>
       <TopSearch />
-      <div className="flex items-center justify-end pr-2">
-        <ThemeToggle
-          className="size-7 rounded-lg border border-ps-line text-ps-text2"
-          style={noDrag}
-          onDoubleClick={stopDoubleClick}
-        />
-      </div>
+      {/* Balances the left cell, so the search stays in the middle. */}
+      <div />
     </header>
   )
 }
