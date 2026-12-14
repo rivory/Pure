@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest"
+import type { Relation } from "@/api"
+import { createTable } from "./ddl"
+
+const relation = (over: Record<string, unknown>) =>
+  ({
+    name: "orders",
+    kind: "table",
+    columns: [],
+    constraints: [],
+    indexes: [],
+    ...over,
+  }) as unknown as Relation
+
+describe("createTable", () => {
+  it("writes columns, constraints and the indexes of their own", () => {
+    const sql = createTable(
+      "public",
+      relation({
+        columns: [
+          { name: "id", type: "bigint", notNull: true, identity: "always" },
+          { name: "Total", type: "numeric", default: "0", notNull: true },
+          {
+            name: "double",
+            type: "numeric",
+            default: "(id * 2)",
+            generated: true,
+          },
+          { name: "user", type: "text" },
+        ],
+        constraints: [{ name: "orders_pkey", definition: "PRIMARY KEY (id)" }],
+        indexes: [
+          {
+            name: "orders_pkey",
+            definition: "CREATE UNIQUE INDEX orders_pkey",
+          },
+          { name: "by_total", definition: "CREATE INDEX by_total ON orders" },
+        ],
+      }),
+    )
+
+    expect(sql).toBe(
+      [
+        "CREATE TABLE public.orders (",
+        "    id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,",
+        '    "Total" numeric DEFAULT 0 NOT NULL,',
+        "    double numeric GENERATED ALWAYS AS ((id * 2)) STORED,",
+        '    "user" text,',
+        "    CONSTRAINT orders_pkey PRIMARY KEY (id)",
+        ");",
+        "",
+        "CREATE INDEX by_total ON orders;",
+      ].join("\n"),
+    )
+  })
+
+  it("says what it leaves out of partitioned tables", () => {
+    expect(createTable("s", relation({ kind: "partitioned" }))).toContain(
+      "-- The partition key is not shown.",
+    )
+    expect(createTable("s", relation({ parent: "everything" }))).toContain(
+      "-- A partition of s.everything",
+    )
+  })
+})

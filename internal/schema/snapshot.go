@@ -60,6 +60,8 @@ type Column struct {
 	Default string `json:"default,omitempty"`
 	// Identity is "always", "by default" or empty.
 	Identity string `json:"identity,omitempty"`
+	// Generated: the column is computed, and Default is what it is computed by.
+	Generated bool `json:"generated,omitempty"`
 }
 
 // Constraint kinds.

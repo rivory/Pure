@@ -415,6 +415,7 @@ export namespace schema {
 	    notNull: boolean;
 	    default?: string;
 	    identity?: string;
+	    generated?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Column(source);
@@ -427,6 +428,7 @@ export namespace schema {
 	        this.notNull = source["notNull"];
 	        this.default = source["default"];
 	        this.identity = source["identity"];
+	        this.generated = source["generated"];
 	    }
 	}
 	export class Constraint {

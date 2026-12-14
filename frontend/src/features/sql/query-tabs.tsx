@@ -1,6 +1,7 @@
 import * as Tabs from "@radix-ui/react-tabs"
 import { QueryPane } from "@/features/sql/query-pane"
 import { RestoredBanner } from "@/features/sql/restored-banner"
+import { StructureView } from "@/features/structure/structure-view"
 import { useConnections } from "@/features/connections/queries"
 import { connectionKey } from "@/features/connections/connection-key"
 import { closeNow, requestCloseTab } from "@/features/sql/close-tab"
@@ -29,9 +30,7 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
   const closing = tabs.find((t) => t.id === closingTabId)
   const connectionName = (tabId: string) => {
     const tab = tabs.find((t) => t.id === tabId)
-    const key =
-      runs[tabId]?.connectionKey ??
-      (tab?.kind === "query" ? tab.connectionId : null)
+    const key = runs[tabId]?.connectionKey ?? tab?.connectionId
     if (!key) return null
     return connections?.find((c) => connectionKey(c) === key)?.name ?? null
   }
@@ -117,8 +116,7 @@ function TabView({
         <QueryPane selectedConnection={selectedConnection} tabId={tab.id} />
       )
     case "table":
-      // Nothing opens a table tab yet: its view comes with the table stages.
-      return null
+      return <StructureView target={tab} />
     default:
       return assertNever(tab)
   }

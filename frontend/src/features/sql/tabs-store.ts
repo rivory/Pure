@@ -18,7 +18,13 @@ export type Tab = { id: string; title: string } &
         // The saved query it came from; its title is that query's name.
         savedId?: number
       }
-    | { kind: "table"; database: string; table: string }
+    | {
+        kind: "table"
+        connectionId: string
+        database: string
+        schema: string
+        table: string
+      }
   )
 
 export type QueryTab = Extract<Tab, { kind: "query" }>
@@ -40,6 +46,13 @@ interface TabsState {
     title?: string
     savedId?: number
   }) => string
+  // Opens the structure of a table in a tab, or goes to the one that has it.
+  openTable: (target: {
+    connectionId: string
+    database: string
+    schema: string
+    table: string
+  }) => void
   // The tab holds this saved query, under its name.
   setSaved: (id: string, savedId: number, title: string) => void
   // A saved query was deleted: no tab saves over its id any more.
@@ -138,6 +151,23 @@ export const useTabsStore = create<TabsState>((set) => ({
 
     return id
   },
+
+  openTable: (target) =>
+    set(({ tabs }) => {
+      const open = tabs.find(
+        (t) =>
+          t.kind === "table" &&
+          t.connectionId === target.connectionId &&
+          t.database === target.database &&
+          t.schema === target.schema &&
+          t.table === target.table,
+      )
+      if (open) return { activeTabId: open.id }
+      const id = nextId(tabs)
+      const tab: Tab = { kind: "table", id, title: target.table, ...target }
+
+      return { tabs: [...tabs, tab], activeTabId: id }
+    }),
 
   closed: [],
   closingTabId: null,

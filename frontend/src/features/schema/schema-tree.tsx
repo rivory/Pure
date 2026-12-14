@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react"
-import { MoreHorizontal } from "lucide-react"
+import { MoreHorizontal, Table2 } from "lucide-react"
 import { toAppError } from "@/api"
 import { useConnectionStore } from "@/features/connections/store"
 import { runTab } from "@/features/sql/run-controller"
@@ -112,6 +112,17 @@ export function SchemaTree({ database }: { database: string }) {
   const browse = (row: TreeRow) => {
     if (row.kind === "relation" && activeKey) {
       browseTable(activeKey, database, row.schema, row.label)
+    }
+  }
+
+  const structure = (row: TreeRow) => {
+    if (row.kind === "relation" && activeKey) {
+      useTabsStore.getState().openTable({
+        connectionId: activeKey,
+        database,
+        schema: row.schema,
+        table: row.label,
+      })
     }
   }
 
@@ -273,7 +284,7 @@ export function SchemaTree({ database }: { database: string }) {
                       onDoubleClick={() => browse(row)}
                       style={{ paddingLeft: 8 + row.depth * 12 }}
                       className={cn(
-                        "flex h-7 cursor-default items-center gap-2 rounded-md pr-2 text-sm outline-none hover:bg-ps-raise focus-visible:ring-2 focus-visible:ring-ps-link",
+                        "group flex h-7 cursor-default items-center gap-2 rounded-md pr-2 text-sm outline-none hover:bg-ps-raise focus-visible:ring-2 focus-visible:ring-ps-link",
                         row.kind === "column" && "text-xs text-ps-text2",
                         !row.canSelect && "opacity-50",
                       )}
@@ -284,6 +295,22 @@ export function SchemaTree({ database }: { database: string }) {
                       <span className="min-w-0 flex-1 truncate">
                         {row.label}
                       </span>
+                      {row.kind === "relation" && (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          aria-label={strings.structure.showFor(row.label)}
+                          title={strings.structure.show}
+                          className="flex-none rounded p-0.5 text-ps-muted opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:text-ps-text"
+                          onClick={(e) => {
+                            e.stopPropagation() // and do not open the columns
+                            structure(row)
+                          }}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                        >
+                          <Table2 aria-hidden="true" className="size-3.5" />
+                        </button>
+                      )}
                       {row.detail && (
                         <span className="flex-none font-mono text-xs text-ps-muted">
                           {row.detail}
@@ -301,6 +328,11 @@ export function SchemaTree({ database }: { database: string }) {
                   onSelect={() => browse(menuRow)}
                 >
                   {text.selectRows}
+                </ContextMenuItem>
+              )}
+              {menuRow?.kind === "relation" && (
+                <ContextMenuItem onSelect={() => structure(menuRow)}>
+                  {strings.structure.show}
                 </ContextMenuItem>
               )}
               {menuRow && (

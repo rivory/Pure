@@ -40,7 +40,8 @@ const (
 
 	columnsSQL = `
 		SELECT a.attrelid::int8, a.attname::text, format_type(a.atttypid, a.atttypmod),
-		       a.attnotnull, COALESCE(pg_get_expr(d.adbin, d.adrelid), ''), a.attidentity::text
+		       a.attnotnull, COALESCE(pg_get_expr(d.adbin, d.adrelid), ''), a.attidentity::text,
+		       a.attgenerated <> ''
 		FROM pg_attribute a
 		JOIN pg_class c ON c.oid = a.attrelid
 		JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -189,6 +190,7 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 		Name, Type        string
 		NotNull           bool
 		Default, Identity string
+		Generated         bool
 	}
 	columnRows, err := pgx.CollectRows(rows, pgx.RowToStructByPos[columnRow])
 	if err != nil {
@@ -199,6 +201,7 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 			rel.Columns = append(rel.Columns, Column{
 				Name: r.Name, Type: r.Type, NotNull: r.NotNull,
 				Default: r.Default, Identity: identityKinds[r.Identity],
+				Generated: r.Generated,
 			})
 		}
 	}
