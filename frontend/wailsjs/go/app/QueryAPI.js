@@ -14,6 +14,10 @@ export function CloseSession(arg1) {
   return window['go']['app']['QueryAPI']['CloseSession'](arg1);
 }
 
+export function CopyResult(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['app']['QueryAPI']['CopyResult'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function Find(arg1, arg2, arg3, arg4) {
   return window['go']['app']['QueryAPI']['Find'](arg1, arg2, arg3, arg4);
 }

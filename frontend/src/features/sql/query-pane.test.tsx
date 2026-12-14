@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { AppError, connections, query } from "@/api"
+import { AppError, clipboard, connections, query } from "@/api"
 import { connectionKey } from "@/features/connections/connection-key"
 import { makeConnection } from "@/test/fixtures"
 import { renderWithProviders } from "@/test/render"
@@ -14,6 +14,7 @@ import { useTabsStore } from "./tabs-store"
 vi.mock("@/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api")>()),
   connections: { list: vi.fn() },
+  clipboard: { setText: vi.fn() },
   query: {
     openSession: vi.fn(),
     closeSession: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock("@/api", async (importOriginal) => ({
     getPage: vi.fn(),
     getSortedPage: vi.fn(),
     find: vi.fn(),
+    copyResult: vi.fn(),
     newRunId: vi.fn(),
     statements: vi.fn(),
   },
@@ -995,5 +997,28 @@ describe("the details of a row", () => {
     await user.click(screen.getByRole("button", { name: "Copy name" }))
 
     expect(await navigator.clipboard.readText()).toBe("ann")
+  })
+})
+
+describe("copying a whole result", () => {
+  it("asks the backend for every row and puts the text on the clipboard", async () => {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([statement({ set: set([["1", "ann"]]) })]),
+    )
+    vi.mocked(query.copyResult).mockResolvedValue({
+      text: "id,name\n1,ann\n",
+      rows: 1,
+      cut: 0,
+    })
+    const user = renderPane("select id, name from users")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await user.click(await screen.findByRole("button", { name: "Copy" }))
+    await user.click(screen.getByRole("menuitem", { name: "CSV" }))
+
+    await waitFor(() =>
+      expect(clipboard.setText).toHaveBeenCalledWith("id,name\n1,ann\n"),
+    )
+    expect(query.copyResult).toHaveBeenCalledWith("set-1", "csv", "", -1, false)
   })
 })

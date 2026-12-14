@@ -389,6 +389,13 @@ export const strings = {
       `Query failed on line ${line}, column ${column}`,
     resizeColumn: (column: string) => `Resize column ${column}`,
     sortedHere: "Sorted here, not in the query.",
+    copyResult: "Copy",
+    copyAs: { csv: "CSV", json: "JSON", insert: "INSERT" },
+    copiedResult: (rows: number, format: string) =>
+      `Copied ${rows} ${rows === 1 ? "row" : "rows"} as ${format}.`,
+    copiedCut: (count: number) =>
+      `${count} binary ${count === 1 ? "value was" : "values were"} too long to keep whole, and ${count === 1 ? "is" : "are"} cut in the copy.`,
+    copyFailed: "The result could not be copied.",
     rowDetails: "Row details",
     closeRowDetails: "Close row details",
     rowTitle: (number: number) => `Row ${number}`,

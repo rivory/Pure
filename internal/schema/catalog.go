@@ -154,6 +154,7 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 			continue
 		}
 		rel := Relation{
+			OID:          uint32(r.OID),
 			Name:         r.Name,
 			Kind:         relationKinds[r.Kind],
 			ParentSchema: r.ParentSchema,

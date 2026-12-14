@@ -49,6 +49,7 @@ type queryService interface {
 	GetPage(resultID string, offset, limit int) (query.Page, error)
 	GetSortedPage(resultID string, offset, limit, column int, desc bool) (query.Page, error)
 	Find(resultID, needle string, column int, desc bool) (query.Found, error)
+	Copy(resultID, format, table string, column int, desc bool) (query.Copied, error)
 	// Close closes every session.
 	Close()
 }
@@ -405,6 +406,18 @@ func (a *QueryAPI) Find(resultID string, needle string, column int, desc bool) (
 	}
 
 	return found, nil
+}
+
+// CopyResult writes every row kept of a result set as text for the clipboard:
+// format is "csv", "json" or "insert", table the name the INSERTs write to, and
+// column and desc the sort on screen, column -1 for none.
+func (a *QueryAPI) CopyResult(resultID string, format string, table string, column int, desc bool) (query.Copied, error) {
+	copied, err := a.svc().Copy(resultID, format, table, column, desc)
+	if err != nil {
+		return query.Copied{}, fail("CopyResult", err)
+	}
+
+	return copied, nil
 }
 
 // Cancel stops the run with the given ID. A run that ended already is a

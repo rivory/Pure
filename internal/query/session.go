@@ -53,6 +53,8 @@ type Request struct {
 
 // Column describes a column of a result set.
 type Column struct {
+	// TableOID is the table the column was read from, 0 for an expression.
+	TableOID uint32 `json:"tableOid"`
 	Name     string `json:"name"`
 	TypeOID  uint32 `json:"typeOid"`
 	TypeName string `json:"typeName"`
@@ -388,7 +390,7 @@ func (s *Session) readRows(rows pgx.Rows) (*ResultSet, error) {
 	oids := make([]uint32, len(fds))
 	for i, fd := range fds {
 		oids[i] = fd.DataTypeOID
-		set.Columns[i] = Column{Name: fd.Name, TypeOID: fd.DataTypeOID}
+		set.Columns[i] = Column{Name: fd.Name, TypeOID: fd.DataTypeOID, TableOID: fd.TableOID}
 		if t, ok := types.TypeForOID(fd.DataTypeOID); ok {
 			set.Columns[i].TypeName = t.Name
 		}

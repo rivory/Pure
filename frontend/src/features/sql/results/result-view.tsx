@@ -9,6 +9,7 @@ import type { TabRun } from "../session-store"
 import type { ResultSet } from "@/api"
 import { ErrorCard, type GoToError } from "./error-card"
 import { collectNotices, NoticesTable } from "./notices-table"
+import { CopyResultMenu } from "./copy-result-menu"
 import { RowDetailsButton } from "./row-panel"
 import { RowsFooter } from "./rows-footer"
 import { RowsTable, type Mark } from "./rows-table"
@@ -243,6 +244,7 @@ function Done({
     <>
       <FindBar find={find} />
       <RowDetailsButton />
+      <CopyResultMenu tabId={tabId} set={shownSet} />
     </>
   )
   if (!result) return null

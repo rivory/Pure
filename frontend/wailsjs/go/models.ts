@@ -80,6 +80,7 @@ export namespace model {
 export namespace query {
 	
 	export class Column {
+	    tableOid: number;
 	    name: string;
 	    typeOid: number;
 	    typeName: string;
@@ -90,9 +91,26 @@ export namespace query {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tableOid = source["tableOid"];
 	        this.name = source["name"];
 	        this.typeOid = source["typeOid"];
 	        this.typeName = source["typeName"];
+	    }
+	}
+	export class Copied {
+	    text: string;
+	    rows: number;
+	    cut: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Copied(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.text = source["text"];
+	        this.rows = source["rows"];
+	        this.cut = source["cut"];
 	    }
 	}
 	export class Match {
@@ -450,6 +468,7 @@ export namespace schema {
 	    }
 	}
 	export class Relation {
+	    oid: number;
 	    name: string;
 	    kind: string;
 	    parentSchema?: string;
@@ -466,6 +485,7 @@ export namespace schema {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.oid = source["oid"];
 	        this.name = source["name"];
 	        this.kind = source["kind"];
 	        this.parentSchema = source["parentSchema"];

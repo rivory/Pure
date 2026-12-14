@@ -196,11 +196,11 @@ func (s *resultStore) ordered(id string, column int, desc bool) ([][]any, []int,
 		s.mu.Unlock()
 		return rows, nil, nil
 	}
-	if column < 0 || column >= len(e.types) {
+	if column < 0 || column >= len(e.columns) {
 		s.mu.Unlock()
 		return nil, nil, apperr.New(apperr.CodeValidation, "That column is not in the result.")
 	}
-	kind := kindOf(e.types[column])
+	kind := kindOf(e.columns[column].TypeName)
 	if e.orderColumn != column || e.orderDesc != desc {
 		order = nil
 	}

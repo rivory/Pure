@@ -62,6 +62,13 @@ func (e *Engine) Find(resultID, needle string, column int, desc bool) (Found, er
 	return e.results.find(resultID, needle, column, desc)
 }
 
+// Copy writes every row kept of a result set as CSV, JSON or INSERT statements,
+// in the order of GetSortedPage, or of GetPage when column is -1. table is the
+// name the INSERTs write to, as SQL.
+func (e *Engine) Copy(resultID, format, table string, column int, desc bool) (Copied, error) {
+	return e.results.copy(resultID, format, table, column, desc)
+}
+
 // GetSortedPage is GetPage with the rows in the order of one column.
 func (e *Engine) GetSortedPage(resultID string, offset, limit, column int, desc bool) (Page, error) {
 	return e.results.sortedPage(resultID, offset, limit, column, desc)

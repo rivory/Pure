@@ -39,8 +39,9 @@ type stored struct {
 	rows    [][]any
 	bytes   int64
 	used    uint64
-	// The type of each column, to sort by, and the last order made (see sort.go).
-	types       []string
+	// The columns, to sort by and to name what is copied, and the last order made
+	// (see sort.go).
+	columns     []Column
 	order       []int
 	orderColumn int
 	orderDesc   bool
@@ -88,16 +89,12 @@ func (f *filler) add(row []any, size int64) bool {
 
 // put stores the finished set under id.
 func (f *filler) put(id string, columns ...Column) {
-	types := make([]string, len(columns))
-	for i, c := range columns {
-		types[i] = c.TypeName
-	}
 
 	f.s.mu.Lock()
 	defer f.s.mu.Unlock()
 
 	f.s.clock++
-	f.s.sets[id] = &stored{id: id, session: f.session, rows: f.rows, bytes: f.bytes, used: f.s.clock, types: types}
+	f.s.sets[id] = &stored{id: id, session: f.session, rows: f.rows, bytes: f.bytes, used: f.s.clock, columns: columns}
 }
 
 // discard gives back what the filler charged, for a statement that failed.

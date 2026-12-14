@@ -2,6 +2,7 @@ import {
   Cancel,
   CloseAllSessions,
   CloseSession,
+  CopyResult,
   Find,
   GetPage,
   GetSortedPage,
@@ -93,6 +94,18 @@ export function find(
   desc: boolean,
 ): Promise<query.Found> {
   return call(() => Find(resultId, needle, column, desc))
+}
+
+// copyResult writes every row kept of a result set as text: CSV, JSON or INSERT
+// statements into `table`, in the order on screen (column -1 for none).
+export function copyResult(
+  resultId: string,
+  format: "csv" | "json" | "insert",
+  table: string,
+  column: number,
+  desc: boolean,
+): Promise<query.Copied> {
+  return call(() => CopyResult(resultId, format, table, column, desc))
 }
 
 // cancel stops the run with this ID. Once the run has ended it rejects with
