@@ -157,7 +157,7 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Connections: add, edit, delete and switch; URL paste; TLS modes up to verify-full; keychain or session passwords
 - [x] First run, schema tree with completion, query tabs with their own sessions, transactions, guards and paging
 - [x] Results: sorting in Go, column widths, notices, error marks in the editor; command palette and shortcuts
-- [ ] **Results and transactions (S4, S5):** find in results, row details, copy as CSV, JSON and INSERT, a Begin button, isolation levels, read-only and production flags, a statement timeout per connection
+- [ ] **Results and transactions (S4, S5):** find in results, copy as CSV, JSON and INSERT, a Begin button, isolation levels, read-only and production flags, a statement timeout per connection
 - [ ] **History and objects (S6, S7, S8):** query history and saved queries (with folders), a structure tab and a `CREATE TABLE` view, functions, sequences and extensions in the tree, EXPLAIN with a plan viewer, export to a file
 - [ ] **Editing with review (S9):** staged cell edits and row deletes, reviewed with before and after values and applied in one transaction; read-only tables without a primary key
 - [ ] **Relations and connections (R, 3b):** a relations map from the foreign keys, an SSH tunnel, duplicate and test from the connection manager
