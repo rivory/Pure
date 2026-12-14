@@ -535,6 +535,7 @@ export function QueryPane({
 
       <GuardDialog
         detail={run.needsConfirm?.detail ?? null}
+        production={run.needsConfirm?.production ?? false}
         onCancel={() =>
           useSessionStore.getState().patch(tabId, { needsConfirm: null })
         }

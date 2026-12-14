@@ -244,6 +244,8 @@ export const strings = {
       savePassword: "Save the password in the system keychain",
       readOnly: "Read only",
       readOnlyHint: "Guards against mistakes. SQL can still turn it off.",
+      production: "Production",
+      productionHint: "Asks before running anything that is not a read.",
       statementTimeout: "Statement timeout (seconds)",
       statementTimeoutHint: "For query tabs. Empty means no limit.",
       savePasswordHint:
@@ -469,6 +471,7 @@ export const strings = {
         .join(" "),
     runAgain: "Run again",
     confirmTitle: "This script changes data in bulk",
+    confirmProductionTitle: "This writes to a production database",
     confirmBody: "Nothing ran. Run it only if you mean it.",
     confirmRun: "Run anyway",
     confirmCancel: "Cancel",

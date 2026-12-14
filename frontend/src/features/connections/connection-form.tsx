@@ -69,6 +69,7 @@ function defaultValues(
     useSystemRoots: mode === "edit" && isVerifyMode(sslMode) && !sslRootCert,
     savePassword: mode === "add" ? true : (connection?.savePassword ?? false),
     readOnly: connection?.readOnly ?? false,
+    production: connection?.production ?? false,
     statementTimeout: connection?.statementTimeout
       ? String(connection.statementTimeout)
       : "",
@@ -285,6 +286,7 @@ export function ConnectionForm({
       sslRootCert: verifies && !values.useSystemRoots ? values.sslRootCert : "",
       savePassword: keychain && values.savePassword,
       readOnly: values.readOnly,
+      production: values.production,
       statementTimeout: values.statementTimeout,
     })
     onSubmit(saved, values.password)
@@ -476,6 +478,17 @@ export function ConnectionForm({
           </span>
         </label>
       )}
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-ps-accent"
+          {...register("production")}
+        />
+        <span>
+          {text.production}
+          <span className="block text-ps-text2">{text.productionHint}</span>
+        </span>
+      </label>
       <label className="flex items-start gap-2 text-sm">
         <input
           type="checkbox"

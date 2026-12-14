@@ -31,6 +31,7 @@ export namespace model {
 	    sslRootCert: string;
 	    savePassword: boolean;
 	    readOnly: boolean;
+	    production: boolean;
 	    statementTimeout: number;
 	
 	    static createFrom(source: any = {}) {
@@ -51,6 +52,7 @@ export namespace model {
 	        this.sslRootCert = source["sslRootCert"];
 	        this.savePassword = source["savePassword"];
 	        this.readOnly = source["readOnly"];
+	        this.production = source["production"];
 	        this.statementTimeout = source["statementTimeout"];
 	    }
 	}

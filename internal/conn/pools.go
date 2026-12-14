@@ -405,5 +405,5 @@ func readOnly(conn model.Connection, config *pgx.ConnConfig) {
 // password) and the root certificate, which the DSN does not hold.
 func poolSettings(conn model.Connection, database string) string {
 	sum := sha256.Sum256([]byte(conn.SSLRootCert))
-	return fmt.Sprintf("%s|%x|%t|%d", conn.DSNFor(database), sum, conn.ReadOnly, conn.StatementTimeout)
+	return fmt.Sprintf("%s|%x|%t|%d|%t", conn.DSNFor(database), sum, conn.ReadOnly, conn.StatementTimeout, conn.Production)
 }

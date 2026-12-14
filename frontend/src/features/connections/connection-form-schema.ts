@@ -44,6 +44,7 @@ export const connectionFormSchema = z
     useSystemRoots: z.boolean(),
     savePassword: z.boolean(),
     readOnly: z.boolean(),
+    production: z.boolean(),
     statementTimeout: timeoutSchema,
   })
   .superRefine((values, ctx) => {

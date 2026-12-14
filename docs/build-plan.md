@@ -249,6 +249,7 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
 - **Built (transaction list):** asked for by the owner; not on the canvas. While a transaction is open, a table above the result lists every statement run in it since it began, failed ones too, so it can be read before Commit (the last 500). It empties on Commit, Rollback or a lost connection. A rollback to a savepoint is listed like any statement and does not mark what it undid.
 - **Built (isolation):** an arrow beside Begin offers Read committed, Repeatable read and Serializable, and a Read only check. The mode is written beside the badge. A plain Begin leaves the server's default.
 - **Built (connection safety):** a connection can be read only (every session starts with `default_transaction_read_only`, schema reads included) and can have a statement timeout for query tabs. Both are under Advanced in the form. Read only is a guard against mistakes, not a permission. Changing either closes the open sessions of the connection.
+- **Built (production):** a connection marked Production asks before running anything that is not clearly a read, `DO` and `CALL` included; Begin, Commit and Rollback do not ask. It reads the words of the statement, so a function called by a `SELECT` can still write.
 
 ### Stage S6: history and saved queries (M)
 - Query history per connection, searchable in the Cmd+K palette. Saved queries with folders.

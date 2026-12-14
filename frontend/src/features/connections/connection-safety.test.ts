@@ -13,6 +13,7 @@ const values = {
   useSystemRoots: false,
   savePassword: false,
   readOnly: true,
+  production: true,
 }
 
 describe("the statement timeout", () => {

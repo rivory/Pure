@@ -1201,3 +1201,20 @@ describe("beginning with options", () => {
     )
   })
 })
+
+describe("a production connection", () => {
+  it("is named when it asks", async () => {
+    vi.mocked(query.run).mockRejectedValueOnce(
+      new AppError("CONFIRM_PRODUCTION", "writes", {
+        detail: "Statement 1: is not a read",
+      }),
+    )
+    const user = renderPane("insert into t values (1)")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "This writes to a production database",
+    )
+  })
+})

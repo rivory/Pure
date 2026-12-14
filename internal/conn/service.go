@@ -158,6 +158,7 @@ func toModel(sc store.Connection, position int) (model.Connection, error) {
 		SavePassword: sc.SavePassword,
 
 		ReadOnly:         sc.ReadOnly,
+		Production:       sc.Production,
 		StatementTimeout: sc.StatementTimeout,
 	}, nil
 }
@@ -178,6 +179,7 @@ func toStore(conn model.Connection) store.Connection {
 		SavePassword: conn.SavePassword,
 
 		ReadOnly:         conn.ReadOnly,
+		Production:       conn.Production,
 		StatementTimeout: conn.StatementTimeout,
 	}
 }

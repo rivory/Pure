@@ -61,6 +61,9 @@ type Connection struct {
 	// ReadOnly starts every session of the connection read only. It guards
 	// against mistakes, it is not a permission: SQL can turn it off.
 	ReadOnly bool `json:"readOnly"`
+	// Production makes a query tab ask before running anything that is not
+	// clearly a read.
+	Production bool `json:"production"`
 	// StatementTimeout stops a statement of a query tab after that many
 	// seconds. 0 leaves the server's setting.
 	StatementTimeout int `json:"statementTimeout"`
@@ -84,6 +87,7 @@ func (c Connection) LogValue() slog.Value {
 		slog.Bool("hasRootCert", c.SSLRootCert != ""),
 		slog.Bool("savePassword", c.SavePassword),
 		slog.Bool("readOnly", c.ReadOnly),
+		slog.Bool("production", c.Production),
 		slog.Int("statementTimeout", c.StatementTimeout),
 	)
 }
