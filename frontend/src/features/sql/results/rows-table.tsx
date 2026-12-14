@@ -19,7 +19,6 @@ import {
 } from "./column-widths"
 import { copyText, isNumericType, typeLabel } from "./format-cell"
 import { ResizeHandle } from "./resize-handle"
-import { RowPanel, useRowPanel } from "./row-panel"
 import type { CopyFormat } from "./copy-result-menu"
 import {
   addRange,
@@ -100,11 +99,6 @@ export function RowsTable({
   } | null>(null)
   const column = target && set.columns[target.column]
 
-  const panel = useRowPanel((s) => s.open)
-  const setPanel = useRowPanel((s) => s.setOpen)
-  // The row the panel shows: the last one gone to, if it is on this page.
-  const lead = selection ? selection.lead - firstRow : 0
-  const current = lead >= 0 && lead < rows.length ? lead : 0
   const count = selectedCount(selection)
 
   // Shift extends from the row gone to before, Cmd (Ctrl) picks one by one.
@@ -136,11 +130,8 @@ export function RowsTable({
       onCopy("tsv", selection.spans)
     } else if (command) {
       return
-    } else if (key === " ") {
-      setPanel(!panel)
-    } else if (key === "escape" && (panel || selection)) {
-      if (panel) setPanel(false)
-      else onSelect(null)
+    } else if (key === "escape" && selection) {
+      onSelect(null)
     } else if (key === "arrowdown" || key === "arrowup") {
       const by = key === "arrowdown" ? 1 : -1
       const next = selection
@@ -386,13 +377,6 @@ export function RowsTable({
           )}
         </ContextMenuContent>
       </ContextMenu>
-      {panel && rows[current] && (
-        <RowPanel
-          set={set}
-          row={rows[current]}
-          number={firstRow + current + 1}
-        />
-      )}
     </div>
   )
 }

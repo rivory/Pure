@@ -11,7 +11,6 @@ import { ErrorCard, type GoToError } from "./error-card"
 import { collectNotices, NoticesTable } from "./notices-table"
 import { CopyResultMenu, useCopyRows } from "./copy-result-menu"
 import { selectedCount } from "./selection"
-import { RowDetailsButton } from "./row-panel"
 import { RowsFooter } from "./rows-footer"
 import { RowsTable, type Mark } from "./rows-table"
 import { FindBar, useFind } from "./find"
@@ -254,7 +253,6 @@ function Done({
   const tools = shownSet && shownSet.rowCount > 0 && (
     <>
       <FindBar find={find} />
-      <RowDetailsButton />
       <CopyResultMenu tabId={tabId} set={shownSet} />
     </>
   )

@@ -7,7 +7,6 @@ import { connectionKey } from "@/features/connections/connection-key"
 import { makeConnection } from "@/test/fixtures"
 import { renderWithProviders } from "@/test/render"
 import { QueryPane } from "./query-pane"
-import { useRowPanel } from "./results/row-panel"
 import { useSessionStore } from "./session-store"
 import { useTabsStore } from "./tabs-store"
 
@@ -953,53 +952,6 @@ describe("find in a result", () => {
   })
 })
 
-describe("the details of a row", () => {
-  beforeEach(() => useRowPanel.setState({ open: false }))
-
-  async function run() {
-    vi.mocked(query.run).mockResolvedValue(
-      ran([
-        statement({
-          set: set([
-            ["1", "ann"],
-            ["2", null],
-          ]),
-        }),
-      ]),
-    )
-    const user = renderPane("select id, name from users")
-    await user.click(screen.getByRole("button", { name: /^Run/ }))
-    return user
-  }
-  const panel = () =>
-    screen.queryByRole("complementary", { name: "Row details" })
-
-  it("opens with Space on the clicked row, moves and closes", async () => {
-    const user = await run()
-
-    await user.click(await screen.findByRole("cell", { name: "ann" }))
-    await user.keyboard(" ")
-    expect(panel()).toHaveTextContent("Row 1")
-    expect(panel()).toHaveTextContent("ann")
-
-    await user.keyboard("{ArrowDown}")
-    expect(panel()).toHaveTextContent("Row 2")
-    expect(panel()).toHaveTextContent("NULL")
-
-    await user.keyboard("{Escape}")
-    expect(panel()).toBeNull()
-  })
-
-  it("opens from its button, and copies a field", async () => {
-    const user = await run()
-
-    await user.click(await screen.findByRole("button", { name: "Row details" }))
-    await user.click(screen.getByRole("button", { name: "Copy name" }))
-
-    expect(await navigator.clipboard.readText()).toBe("ann")
-  })
-})
-
 describe("copying a whole result", () => {
   it("asks the backend for every row and puts the text on the clipboard", async () => {
     vi.mocked(query.run).mockResolvedValue(
@@ -1032,7 +984,6 @@ describe("copying a whole result", () => {
 
 describe("selecting rows of a result", () => {
   async function run() {
-    useRowPanel.setState({ open: false })
     vi.mocked(query.run).mockResolvedValue(
       ran([
         statement({

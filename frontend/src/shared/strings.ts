@@ -407,10 +407,6 @@ export const strings = {
     copiedCut: (count: number) =>
       `${count} binary ${count === 1 ? "value was" : "values were"} too long to keep whole, and ${count === 1 ? "is" : "are"} cut in the copy.`,
     copyFailed: "The result could not be copied.",
-    rowDetails: "Row details",
-    closeRowDetails: "Close row details",
-    rowTitle: (number: number) => `Row ${number}`,
-    copyField: (column: string) => `Copy ${column}`,
     resultRows: "Result rows",
     find: "Find",
     findLabel: "Find in results",
