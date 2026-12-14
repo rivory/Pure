@@ -11,6 +11,7 @@ import { ErrorCard, type GoToError } from "./error-card"
 import { collectNotices, NoticesTable } from "./notices-table"
 import { RowsFooter } from "./rows-footer"
 import { RowsTable } from "./rows-table"
+import { showSortNotice } from "./sort-notice"
 import { StatementList, statementSummary } from "./statement-list"
 
 const text = strings.sql
@@ -180,17 +181,16 @@ function SetView({
       : []
   return (
     <>
-      {sort && (
-        <p className="flex-none px-4 pb-1 text-xs text-ps-muted">
-          {text.sortedHere}
-        </p>
-      )}
       <RowsTable
         set={set}
         rows={rows}
         firstRow={start}
         sort={sort}
-        onSort={(column) => void toggleSort(tabId, set, column, rows)}
+        onSort={(column) => {
+          // Not for the click that takes the sort away.
+          if (sort?.column !== column || !sort.desc) showSortNotice()
+          void toggleSort(tabId, set, column, rows)
+        }}
       />
       <RowsFooter
         set={set}

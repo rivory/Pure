@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AppError, connections, query } from "@/api"
 import { connectionKey } from "@/features/connections/connection-key"
@@ -856,6 +857,7 @@ describe("sorting a result", () => {
         total: 2,
       }),
     )
+    const notice = vi.spyOn(toast, "info")
     const user = renderPane("select id, name from users")
     await user.click(screen.getByRole("button", { name: /^Run/ }))
     const header = await screen.findByRole("columnheader", { name: /^name/ })
@@ -872,6 +874,12 @@ describe("sorting a result", () => {
       false,
     )
     expect(header).toHaveAttribute("aria-sort", "ascending")
+
+    // Told once that the query is not what sorts.
+    expect(notice).toHaveBeenCalledWith(
+      "Sorted here, not in the query.",
+      expect.objectContaining({ position: "top-center" }),
+    )
 
     await user.click(sortButton())
     await waitFor(() => expect(first()).toHaveTextContent("bob"))
