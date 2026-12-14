@@ -30,3 +30,17 @@ func TestResultCountsTheStatementsOfTheTransaction(t *testing.T) {
 		}
 	}
 }
+
+func TestAResultSaysWhereATransactionBegins(t *testing.T) {
+	f := newFixture(t, DefaultBudget)
+	s := f.open()
+
+	res := run(t, s, "select 1; begin; select 2; commit and chain; select 3; commit; select 4")
+
+	want := []bool{false, true, false, true, false, false, false}
+	for i, st := range res.Statements {
+		if st.TxBegan != want[i] {
+			t.Errorf("statement %d (%s): began = %v, want %v", i, st.Command, st.TxBegan, want[i])
+		}
+	}
+}

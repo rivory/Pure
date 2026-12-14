@@ -1131,3 +1131,41 @@ describe("the Begin button", () => {
     ).toBeInTheDocument()
   })
 })
+
+describe("the statements of a transaction", () => {
+  it("add up from run to run, and go with the transaction", async () => {
+    const inTx = (over: Record<string, unknown>) =>
+      ran([statement({ command: "INSERT", rowsAffected: 1, ...over })], {
+        txStatus: "in_transaction",
+        txStartedAt: Date.now(),
+        txStatements: 1,
+      })
+    vi.mocked(query.run)
+      .mockResolvedValueOnce(inTx({ command: "BEGIN", txBegan: true }))
+      .mockResolvedValue(inTx({}))
+    const user = renderPane("insert 1")
+    const log = () =>
+      screen.queryByRole("region", { name: "Statements of the transaction" })
+    const runIt = () => user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await user.click(screen.getByRole("button", { name: "Begin" }))
+    expect(log()).toBeNull()
+    await runIt()
+    await runIt()
+
+    await waitFor(() =>
+      expect(within(log()!).getAllByRole("row")).toHaveLength(3),
+    )
+    expect(log()).toHaveTextContent("1 row inserted")
+
+    vi.mocked(query.run).mockResolvedValueOnce(
+      ran([statement({ command: "COMMIT" })], {
+        txStartedAt: 0,
+        txStatements: 0,
+      }),
+    )
+    await user.click(screen.getByRole("button", { name: "Commit" }))
+
+    await waitFor(() => expect(log()).toBeNull())
+  })
+})

@@ -323,6 +323,8 @@ export const strings = {
     noConnection: "Select a connection to run SQL.",
     autoCommit: "Auto-commit",
     begin: "Begin",
+    txLog: "Statements of the transaction",
+    txLogDropped: (count: number) => `${count} earlier statements not listed.`,
     txOpen: (statements: number, age: string) =>
       `Transaction, ${
         statements === 0

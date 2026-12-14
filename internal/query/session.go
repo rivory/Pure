@@ -112,6 +112,9 @@ type StatementResult struct {
 	Set          *ResultSet      `json:"set,omitempty"`
 	Error        *StatementError `json:"error,omitempty"`
 	Notices      []Notice        `json:"notices,omitempty"`
+	// TxBegan: a transaction starts after this statement, so what ran before it
+	// is not part of it.
+	TxBegan bool `json:"txBegan,omitempty"`
 }
 
 // Result is the outcome of a run. It stops at the first statement that fails;
@@ -303,8 +306,8 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 			s.mu.Unlock()
 			return nil, err
 		}
+		s.followTx(wasIdle, &out)
 		res.Statements = append(res.Statements, out)
-		s.followTx(wasIdle, out)
 		if s.committedDDL(st, out) {
 			res.SchemaChanged = true
 		}
@@ -325,7 +328,7 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 
 // followTx keeps count of the open transaction through the statement just run,
 // which found the session idle or not.
-func (s *Session) followTx(wasIdle bool, out StatementResult) {
+func (s *Session) followTx(wasIdle bool, out *StatementResult) {
 	idle := s.cs.Conn.PgConn().TxStatus() == 'I'
 	switch {
 	case idle:
@@ -333,6 +336,7 @@ func (s *Session) followTx(wasIdle bool, out StatementResult) {
 	// COMMIT AND CHAIN ends one transaction and begins the next.
 	case wasIdle || out.Command == "COMMIT":
 		s.txStatements, s.txStartedAt = 0, time.Now().UnixMilli()
+		out.TxBegan = true
 	case out.Error == nil:
 		s.txStatements++
 	}

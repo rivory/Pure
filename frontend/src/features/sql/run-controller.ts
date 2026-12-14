@@ -1,4 +1,5 @@
 import { type AppError, query, toAppError } from "@/api"
+import type { QueryResult } from "@/api"
 import { strings } from "@/shared/strings"
 import { toastSuccess } from "@/shared/toast"
 import {
@@ -9,6 +10,7 @@ import {
   type TxStatus,
 } from "./session-store"
 import type { Selection } from "./results/selection"
+import { statementRows } from "./results/statement-list"
 import { useTabsStore } from "./tabs-store"
 
 // Runs a tab's SQL. The state is in the session store; these are plain
@@ -67,6 +69,7 @@ function sessionLost(
     sessionId: null,
     connectionKey: null,
     txStatus: "idle",
+    ...noLog,
     lost: { hadTx, connectionKey, database },
   }
 }
@@ -82,6 +85,37 @@ function transaction(result: {
     txStatements: result.txStatements,
     txStartedAt: result.txStartedAt,
   }
+}
+
+// The most statements of a transaction that are listed.
+export const MAX_TX_LOG = 500
+
+const noLog = { txLog: [], txLogDropped: 0 }
+
+// The list of the open transaction after a run of `sql`: what ran since it began,
+// failures too, and nothing once it has ended.
+export function nextTxLog(
+  run: Pick<TabRun, "txLog" | "txLogDropped">,
+  result: Pick<QueryResult, "statements" | "txStartedAt">,
+  sql: string,
+): Pick<TabRun, "txLog" | "txLogDropped"> {
+  if (!result.txStartedAt) return noLog
+
+  let log = run.txLog
+  let dropped = run.txLogDropped
+  const rows = statementRows(result.statements, sql)
+  result.statements.forEach((statement, i) => {
+    // The statement that begins one is not part of what it holds.
+    if (statement.txBegan) {
+      log = []
+      dropped = 0
+    } else {
+      const { sql, summary, failed, durationMs } = rows[i]
+      log = [...log, { sql, summary, failed, durationMs }]
+    }
+  })
+  const over = Math.max(log.length - MAX_TX_LOG, 0)
+  return { txLog: log.slice(over), txLogDropped: dropped + over }
 }
 
 // runTab runs the script on the tab's session, opening it on the first run on
@@ -126,6 +160,7 @@ export async function runTab(
       pageIndex: {},
       sort: {},
       selection: {},
+      ...nextTxLog(get(tabId), result, sql),
       ...transaction(result),
       runId: null,
       ...(result.schemaChanged
@@ -167,7 +202,7 @@ export async function beginTx(
   const { phase, txAction, txStatus } = get(tabId)
   if (phase === "running" || txAction || txStatus !== "idle") return
 
-  patch(tabId, { txAction: "begin", txError: null, lost: null })
+  patch(tabId, { txAction: "begin", txError: null, lost: null, ...noLog })
   try {
     const sessionId = await ensureSession(tabId, connectionUUID, database)
     const runId = query.newRunId()
@@ -214,6 +249,7 @@ export async function endTx(
     patch(tabId, {
       txAction: null,
       txError: failure,
+      ...(result.txStatus === "idle" ? noLog : {}),
       ...transaction(result),
       runId: null,
       ...(result.schemaChanged

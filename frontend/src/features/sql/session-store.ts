@@ -42,6 +42,10 @@ export interface TabRun {
   // milliseconds); 0 when there is none.
   txStatements: number
   txStartedAt: number
+  // The statements of the open transaction, and how many of the first ones were
+  // let go to keep the list short.
+  txLog: TxLogEntry[]
+  txLogDropped: number
   // Why the last Commit or Rollback failed.
   txError: string | null
   // How many times the tab has committed a change of the structure, so the
@@ -63,6 +67,13 @@ export interface TabRun {
 export interface Sort {
   column: number
   desc: boolean
+}
+
+export interface TxLogEntry {
+  sql: string
+  summary: string
+  failed: boolean
+  durationMs: number
 }
 
 export interface PageState {
@@ -92,6 +103,8 @@ export const emptyRun: TabRun = {
   txAction: null,
   txStatements: 0,
   txStartedAt: 0,
+  txLog: [],
+  txLogDropped: 0,
   txError: null,
   ddlCommits: 0,
   pages: {},

@@ -284,6 +284,7 @@ export namespace query {
 	    set?: ResultSet;
 	    error?: StatementError;
 	    notices?: Notice[];
+	    txBegan?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new StatementResult(source);
@@ -300,6 +301,7 @@ export namespace query {
 	        this.set = this.convertValues(source["set"], ResultSet);
 	        this.error = this.convertValues(source["error"], StatementError);
 	        this.notices = this.convertValues(source["notices"], Notice);
+	        this.txBegan = source["txBegan"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

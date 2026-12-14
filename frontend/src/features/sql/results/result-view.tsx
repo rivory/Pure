@@ -15,7 +15,12 @@ import { RowsFooter } from "./rows-footer"
 import { RowsTable, type Mark } from "./rows-table"
 import { FindBar, useFind } from "./find"
 import { showSortNotice } from "./sort-notice"
-import { StatementList, statementSummary } from "./statement-list"
+import {
+  StatementList,
+  statementRows,
+  statementSummary,
+} from "./statement-list"
+import { TxLog } from "./tx-log"
 
 const text = strings.sql
 
@@ -56,17 +61,32 @@ function useElapsed(startedAt: number | null, active: boolean): number {
 // What the result area shows for the state of a tab's run: nothing before the
 // first run, then the running line, the rows, the statements of a script, an
 // error, or what to do next.
-export function ResultView({
-  tabId,
-  run,
-  goToError,
-  onRunAgain,
-}: {
+export function ResultView(props: ResultViewProps) {
+  const { run } = props
+  // While a transaction is open, what it holds is listed above the last result.
+  const logged = run.txStatus !== "idle" && run.txLog.length > 0
+  return (
+    <>
+      {logged && <TxLog entries={run.txLog} dropped={run.txLogDropped} />}
+      <ResultBody {...props} logged={logged} />
+    </>
+  )
+}
+
+interface ResultViewProps {
   tabId: string
   run: TabRun
   goToError?: GoToError
   onRunAgain: () => void
-}) {
+}
+
+function ResultBody({
+  tabId,
+  run,
+  goToError,
+  onRunAgain,
+  logged,
+}: ResultViewProps & { logged: boolean }) {
   const seconds = useElapsed(run.startedAt, run.phase === "running")
   const slow = useSlow(run.phase === "running")
 
@@ -84,7 +104,7 @@ export function ResultView({
         return wasCancelled ? (
           <Cancelled run={run} onRunAgain={onRunAgain} />
         ) : (
-          <Done tabId={tabId} run={run} goToError={goToError} />
+          <Done tabId={tabId} run={run} goToError={goToError} logged={logged} />
         )
       }
       return (
@@ -114,7 +134,9 @@ export function ResultView({
       return <Cancelled run={run} onRunAgain={onRunAgain} />
 
     case "done":
-      return <Done tabId={tabId} run={run} goToError={goToError} />
+      return (
+        <Done tabId={tabId} run={run} goToError={goToError} logged={logged} />
+      )
   }
 }
 
@@ -227,10 +249,13 @@ function Done({
   tabId,
   run,
   goToError,
+  logged,
 }: {
   tabId: string
   run: TabRun
   goToError?: GoToError
+  // The statements are already listed above.
+  logged: boolean
 }) {
   const [view, setView] = useState<"rows" | "messages">("rows")
   const result = run.result
@@ -325,7 +350,9 @@ function Done({
         <NoticesTable notices={notices} />
       ) : (
         <>
-          <StatementList statements={statements} script={run.sql} />
+          {!logged && (
+            <StatementList rows={statementRows(statements, run.sql)} />
+          )}
           {failed?.error && (
             <>
               <div
