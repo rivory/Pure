@@ -10,7 +10,14 @@ import { copy } from "@/shared/lib/copy"
 import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
 import { Cell, ValueDialog, type Expanded } from "./cell"
+import {
+  resultKey,
+  useColumnWidths,
+  UUID_WIDTH,
+  type Width,
+} from "./column-widths"
 import { copyText, isNumericType, typeLabel } from "./format-cell"
+import { ResizeHandle } from "./resize-handle"
 
 const text = strings.sql
 
@@ -36,6 +43,27 @@ export function RowsTable({
     row?: unknown[]
   } | null>(null)
   const column = target && set.columns[target.column]
+
+  const key = resultKey(set.columns)
+  const widths = useColumnWidths((s) => s.widths[key])
+  const setWidth = useColumnWidths((s) => s.setWidth)
+  // The box that holds a column's content, at the width chosen for it.
+  const box = (i: number) => {
+    const typeName = set.columns[i]?.typeName ?? ""
+    // A uuid's box also holds its copy button.
+    const width: Width | undefined =
+      widths?.[i] ?? (typeName === "uuid" ? UUID_WIDTH : undefined)
+    return {
+      "data-column-box": true,
+      className: cn(
+        "flex items-center gap-1 overflow-hidden",
+        width === undefined && "max-w-80",
+        width === "fit" && "w-max max-w-[900px]",
+        isNumericType(typeName) && "justify-end",
+      ),
+      style: typeof width === "number" ? { width } : undefined,
+    }
+  }
 
   return (
     <ContextMenu>
@@ -63,12 +91,27 @@ export function RowsTable({
                       isNumericType(column.typeName) && "text-right",
                     )}
                   >
-                    {column.name}
-                    <span className="block font-sans text-xs text-ps-muted">
-                      {typeLabel(column.typeName)}
-                    </span>
+                    <div {...box(i)}>
+                      <div className="min-w-0">
+                        <span className="block truncate" title={column.name}>
+                          {column.name}
+                        </span>
+                        <span className="block truncate font-sans text-xs text-ps-muted">
+                          {typeLabel(column.typeName)}
+                        </span>
+                      </div>
+                    </div>
+                    <ResizeHandle
+                      column={column.name}
+                      onResize={(width) => setWidth(key, i, width)}
+                    />
                   </th>
                 ))}
+                {/* Takes the room left over, so a column is as wide as it says. */}
+                <th
+                  aria-hidden
+                  className="sticky top-0 w-full border-b border-ps-line bg-ps-card"
+                />
               </tr>
             </thead>
             <tbody>
@@ -88,15 +131,18 @@ export function RowsTable({
                           "text-right",
                       )}
                     >
-                      <Cell
-                        value={cell}
-                        typeName={set.columns[c]?.typeName ?? ""}
-                        column={set.columns[c]?.name ?? ""}
-                        row={firstRow + r + 1}
-                        onExpand={setExpanded}
-                      />
+                      <div {...box(c)}>
+                        <Cell
+                          value={cell}
+                          typeName={set.columns[c]?.typeName ?? ""}
+                          column={set.columns[c]?.name ?? ""}
+                          row={firstRow + r + 1}
+                          onExpand={setExpanded}
+                        />
+                      </div>
                     </td>
                   ))}
+                  <td aria-hidden className="border-b border-ps-line" />
                 </tr>
               ))}
             </tbody>

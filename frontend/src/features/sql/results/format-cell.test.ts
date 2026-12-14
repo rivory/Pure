@@ -16,10 +16,10 @@ describe("describeCell", () => {
     expect(describeCell("", "text")).toEqual({ text: "''", muted: true })
   })
 
-  it("shortens a uuid and keeps it whole to copy", () => {
+  it("keeps a uuid whole, for the column to cut, and to copy", () => {
     const id = "3f2a91c4-7b1e-4a52-9d30-1c8f5e2a7b60"
 
-    expect(describeCell(id, "uuid")).toEqual({ text: "3f2a91c4…", id })
+    expect(describeCell(id, "uuid")).toEqual({ text: id, id })
   })
 
   it("writes an array as PostgreSQL does", () => {
@@ -59,7 +59,7 @@ describe("describeCell", () => {
     const long = "x".repeat(LONG + 1)
 
     expect(describeCell(long, "text")).toEqual({
-      text: "x".repeat(LONG),
+      text: long,
       full: long,
     })
     expect(describeCell("a\nb", "text").full).toBe("a\nb")

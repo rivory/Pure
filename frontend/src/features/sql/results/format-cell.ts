@@ -1,8 +1,10 @@
 // How a value of a result is written, by the type of its column. The values are
 // the ones the backend sends (see query.Convert).
 
-// A value longer than this is cut in its cell and can be expanded.
+// A value longer than this can be expanded.
 export const LONG = 80
+// The most of a value put in a cell, however wide its column is made.
+export const SHOWN = 1000
 
 export interface Shown {
   // What the cell says.
@@ -66,12 +68,13 @@ export function describeCell(value: unknown, typeName: string): Shown {
   if (isJson(typeName)) {
     const json = typeof value === "string" ? value : JSON.stringify(value)
     return /^[[{]/.test(json) || json.length > LONG
-      ? { text: json.slice(0, LONG), full: pretty(json) }
+      ? { text: json.slice(0, SHOWN), full: pretty(json) }
       : { text: json }
   }
   if (typeName === "bytea" && typeof value === "string") return bytes(value)
+  // The column, not the text, decides how much of a uuid is seen.
   if (typeName === "uuid" && typeof value === "string") {
-    return { text: `${value.slice(0, 8)}…`, id: value }
+    return { text: value, id: value }
   }
 
   const written = Array.isArray(value)
@@ -80,7 +83,7 @@ export function describeCell(value: unknown, typeName: string): Shown {
       ? JSON.stringify(value)
       : String(value)
   return written.length > LONG || written.includes("\n")
-    ? { text: written.slice(0, LONG), full: written }
+    ? { text: written.slice(0, SHOWN), full: written }
     : { text: written }
 }
 

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AppError, connections, query } from "@/api"
@@ -777,5 +777,53 @@ describe("the right-click menu of a result", () => {
     await user.click(screen.getByRole("menuitem", { name: "Copy row" }))
 
     expect(await navigator.clipboard.readText()).toBe("ann\tNULL")
+  })
+})
+
+describe("the width of a result column", () => {
+  async function run() {
+    vi.mocked(query.run).mockResolvedValue(
+      ran([statement({ set: set([["1", "ann"]]) })]),
+    )
+    const user = renderPane("select id, name from users")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    return user
+  }
+  const box = () =>
+    screen
+      .getByRole("cell", { name: "ann" })
+      .querySelector<HTMLElement>("[data-column-box]")
+
+  it("follows a drag of the edge, and fits on a double click", async () => {
+    const user = await run()
+    const edge = await screen.findByRole("separator", {
+      name: "Resize column name",
+    })
+
+    fireEvent.pointerDown(edge, { button: 0, clientX: 100 })
+    fireEvent.pointerMove(window, { clientX: 300 })
+    fireEvent.pointerUp(window)
+    fireEvent.pointerMove(window, { clientX: 500 })
+
+    // jsdom measures nothing, so the drag starts from 0.
+    expect(box()).toHaveStyle({ width: "200px" })
+
+    await user.dblClick(edge)
+
+    expect(box()?.style.width).toBe("")
+    expect(box()).toHaveClass("w-max")
+  })
+
+  it("is kept when the query is run again", async () => {
+    const user = await run()
+    const edge = await screen.findByRole("separator", {
+      name: "Resize column name",
+    })
+
+    edge.focus()
+    await user.keyboard("{ArrowRight}")
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+
+    await waitFor(() => expect(box()).toHaveStyle({ width: "40px" }))
   })
 })

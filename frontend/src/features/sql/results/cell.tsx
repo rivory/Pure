@@ -1,6 +1,7 @@
 import { Copy } from "lucide-react"
 import { strings } from "@/shared/strings"
 import { copy } from "@/shared/lib/copy"
+import { cn } from "@/shared/lib/utils"
 import { Button } from "@/shared/ui/button"
 import {
   Dialog,
@@ -20,7 +21,7 @@ export interface Expanded {
   value: string
 }
 
-const small = "h-5 px-1.5 font-sans text-xs text-ps-muted"
+const small = "h-5 flex-none px-1.5 font-sans text-xs text-ps-muted"
 
 // What one cell shows of its value.
 export function Cell({
@@ -38,46 +39,40 @@ export function Cell({
 }) {
   const shown = describeCell(value, typeName)
 
-  if (shown.id) {
-    const id = shown.id
-    return (
-      <span className="inline-flex items-center gap-1">
-        <span title={id}>{shown.text}</span>
+  const id = shown.id
+  const full = shown.full
+  return (
+    <>
+      <span
+        title={id}
+        className={cn("min-w-0 truncate", shown.muted && "text-ps-muted")}
+      >
+        {shown.text}
+      </span>
+      {id && (
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="size-5 text-ps-muted"
+          className="size-5 flex-none text-ps-muted"
           aria-label={text.copyId(id)}
           onClick={() => void copy(id, text.copiedId)}
         >
           <Copy className="size-3" />
         </Button>
-      </span>
-    )
-  }
-
-  const full = shown.full
-  if (full === undefined) {
-    return (
-      <span className={shown.muted ? "text-ps-muted" : undefined}>
-        {shown.text}
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex items-center gap-1">
-      <span className="max-w-80 truncate">{shown.text}</span>
-      <Button
-        type="button"
-        variant="ghost"
-        className={small}
-        aria-label={text.expandValue(column, row)}
-        onClick={() => onExpand({ column, row, value: full })}
-      >
-        {text.expand}
-      </Button>
-    </span>
+      )}
+      {full !== undefined && (
+        <Button
+          type="button"
+          variant="ghost"
+          className={small}
+          aria-label={text.expandValue(column, row)}
+          onClick={() => onExpand({ column, row, value: full })}
+        >
+          {text.expand}
+        </Button>
+      )}
+    </>
   )
 }
 
