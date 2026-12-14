@@ -390,6 +390,7 @@ export const strings = {
     resizeColumn: (column: string) => `Resize column ${column}`,
     sortedHere: "Sorted here, not in the query.",
     dontShowAgain: "OK, don't show again",
+    closeNotice: "Close",
     expand: "Expand",
     expandValue: (column: string, row: number) =>
       `Expand ${column}, row ${row}`,

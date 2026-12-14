@@ -857,7 +857,7 @@ describe("sorting a result", () => {
         total: 2,
       }),
     )
-    const notice = vi.spyOn(toast, "info")
+    const notice = vi.spyOn(toast, "custom")
     const user = renderPane("select id, name from users")
     await user.click(screen.getByRole("button", { name: /^Run/ }))
     const header = await screen.findByRole("columnheader", { name: /^name/ })
@@ -877,7 +877,7 @@ describe("sorting a result", () => {
 
     // Told once that the query is not what sorts.
     expect(notice).toHaveBeenCalledWith(
-      "Sorted here, not in the query.",
+      expect.any(Function),
       expect.objectContaining({ position: "top-center" }),
     )
 
