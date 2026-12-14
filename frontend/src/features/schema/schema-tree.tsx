@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react"
-import { MoreHorizontal, Table2 } from "lucide-react"
+import { Info, MoreHorizontal } from "lucide-react"
 import { toAppError } from "@/api"
 import { useConnectionStore } from "@/features/connections/store"
 import { runTab } from "@/features/sql/run-controller"
@@ -24,6 +24,7 @@ import {
 } from "@/shared/ui/dropdown-menu"
 import { Input } from "@/shared/ui/input"
 import { Skeleton } from "@/shared/ui/skeleton"
+import { RelationIcon } from "./relation-icon"
 import { treeScope, useExpandStore } from "./expand-store"
 import { useRefreshSnapshot, useSnapshot } from "./queries"
 import {
@@ -292,6 +293,9 @@ export function SchemaTree({ database }: { database: string }) {
                       <span className="w-3 flex-none text-ps-muted" aria-hidden>
                         {row.hasChildren ? (row.open ? "⌄" : "›") : ""}
                       </span>
+                      {row.relation && (
+                        <RelationIcon kind={row.relation.kind} />
+                      )}
                       <span className="min-w-0 flex-1 truncate">
                         {row.label}
                       </span>
@@ -308,7 +312,7 @@ export function SchemaTree({ database }: { database: string }) {
                           }}
                           onDoubleClick={(e) => e.stopPropagation()}
                         >
-                          <Table2 aria-hidden="true" className="size-3.5" />
+                          <Info aria-hidden="true" className="size-3.5" />
                         </button>
                       )}
                       {row.detail && (

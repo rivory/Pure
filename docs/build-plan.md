@@ -260,7 +260,8 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
 ### Stage S7: structure, DDL and more objects (M)
 - The structure tab, a `CREATE TABLE` view of a table, and views, materialized views, functions, sequences and extensions in the tree, plus schema search in the palette.
 - **Built (structure tab):** opened from the button on a table in the tree or its right-click menu: columns, links, indexes, constraints and, for a table, the rebuilt CREATE TABLE. Read from the sidebar's snapshot, so Refresh updates it. Not kept across restarts. Not yet: view definitions, Show on map, other objects, extensions, schema search.
-- **To do (owner):** views, and materialized views, must be told apart from tables in the sidebar.
+- **Built (views told apart):** asked for by the owner: each relation has an icon, and views and materialized views have their own, in the link colour.
+- **Built (table search):** Cmd+P also finds tables and views of the active tab's database by name or column, system schemas left out. Enter opens the structure, Alt+Enter browses the rows.
 
 ### Stage S8: export and EXPLAIN (M)
 - Export to a file streams in Go as a job. An EXPLAIN and ANALYZE viewer.
