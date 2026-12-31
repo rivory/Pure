@@ -59,13 +59,13 @@ A saved connection whose password is unknown asks for it when activated. SSH tun
 
 ### Browsing the schema
 
-The sidebar shows the tables and views of one schema with their columns, then its functions, sequences and enum types. Choose the database and the schema in the selects; the filter searches the chosen schema. The **⋯** menu refreshes the structure and shows system schemas. Double-click a table, or press Alt+Enter, to open a tab with `select * from "schema"."table" limit 100;` and run it.
+The sidebar shows the tables and views of one schema, then its functions, sequences and enum types. Choose the database and the schema in the selects; the filter searches the chosen schema, by table, column or object name. The **⋯** menu refreshes the structure and shows system schemas. Double-click a table, or press Enter, to open a tab with `select * from "schema"."table" limit 100;` and run it.
 
-The structure button on a table, or its right-click menu, opens a **structure** tab: columns, links, indexes, constraints and the `CREATE TABLE` rebuilt from the catalog, with a copy button. For a view or a materialized view it shows the definition and the `CREATE VIEW` or `CREATE MATERIALIZED VIEW`. **Cmd/Ctrl+P** also finds the tables and views of the current database by name or by column; Enter opens the structure, Alt+Enter browses the rows.
+The structure button on a table, its right-click menu or Alt+Enter opens a **structure** tab: columns, links, indexes, constraints and the `CREATE TABLE` rebuilt from the catalog, with a copy button. For a view or a materialized view it shows the definition and the `CREATE VIEW` or `CREATE MATERIALIZED VIEW`. **Cmd/Ctrl+P** also finds the tables and views of the current database by name or by column; Enter opens the rows, Alt+Enter the structure.
 
 ### Running SQL
 
-- Cmd/Ctrl+Enter runs the statement at the cursor, or the selection. Cmd/Ctrl+Shift+Enter runs the selection, or the whole script.
+- Shift+Enter runs the statement at the cursor, or the selection. Cmd/Ctrl+Shift+Enter runs the selection, or the whole script.
 - A script stops at the first error. The error is underlined in the editor, and the result card offers "Go to line".
 - An `UPDATE` or `DELETE` without `WHERE`, a `TRUNCATE` or a `DROP` asks for confirmation first and lists the statements.
 - Press **Begin**, or run `BEGIN`, to open a transaction. While one is open, the tab shows **Commit** and **Rollback**, how many statements ran and for how long, and a list of everything run in it. Closing the tab asks first and rolls back. A commit is final.
@@ -106,7 +106,7 @@ Cmd is the modifier on macOS, Ctrl elsewhere.
 | Cmd/Ctrl+N | New query tab |
 | Cmd/Ctrl+W | Close the tab (never the last one) |
 | Cmd/Ctrl+Shift+T | Reopen the last closed tab that had text |
-| Cmd/Ctrl+Enter | Run the statement at the cursor, or the selection |
+| Shift+Enter | Run the statement at the cursor, or the selection |
 | Cmd/Ctrl+Shift+Enter | Run the selection, or the whole script |
 | Cmd/Ctrl+. | Cancel the run |
 | Alt+Esc | Start completion in the editor |

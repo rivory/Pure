@@ -102,7 +102,7 @@ export const strings = {
     searchPlaceholder: "Search tables and queries, or type > for commands",
     tables: "Tables",
     column: (name: string) => `column ${name}`,
-    hintBrowse: "browse rows",
+    hintStructure: "show structure",
     history: "History",
     saved: "Saved",
     today: (time: string) => `today ${time}`,
@@ -316,7 +316,7 @@ export const strings = {
     matchesElsewhere: (n: number, schema: string) =>
       `${n} ${n === 1 ? "match" : "matches"} in ${schema}`,
     filterLabel: "Filter tables, columns and objects",
-    treeLabel: "Tables and columns",
+    treeLabel: "Tables and objects",
     objectKinds: {
       function: "function",
       procedure: "procedure",
@@ -324,7 +324,7 @@ export const strings = {
       sequence: "sequence",
       enum: "enum type",
     } as Record<string, string>,
-    hint: "Click a table to open its columns. Double-click to browse its rows.",
+    hint: "Double-click a table to browse its rows. Right-click for its structure.",
     noMatch: (query: string) => `Nothing is called \u201c${query}\u201d.`,
     empty: (database: string) => `No tables yet in ${database}.`,
     loadFailed: "Could not read the database structure.",
@@ -387,8 +387,8 @@ export const strings = {
     nullCell: "NULL",
     run: "Run",
     cancel: "Cancel",
-    runKeyMac: "⌘↵",
-    runKeyOther: "Ctrl ↵",
+    runKeyMac: "⇧↵",
+    runKeyOther: "Shift ↵",
     runAllKeyMac: "⇧⌘↵",
     runAllKeyOther: "Ctrl Shift ↵",
     runAllHint: (key: string) =>

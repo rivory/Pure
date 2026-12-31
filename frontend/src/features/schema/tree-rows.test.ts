@@ -85,35 +85,32 @@ describe("flattenTree", () => {
     ])
   })
 
-  it("opens a table to its columns, with the key marked", () => {
+  it("does not open a table to its columns", () => {
     const rows = flattenTree(
       shop,
       options({ open: new Set([relationId("public", "orders")]) }),
     )
 
-    expect(
-      rows
-        .filter((r) => r.kind === "column")
-        .map((r) => [r.label, r.detail, r.depth]),
-    ).toEqual([
-      ["id", "integer, key", 1],
-      ["customer_email", "text", 1],
+    expect(rows.map((r) => [r.label, r.hasChildren, r.open])).toEqual([
+      ["orders", false, false],
+      ["big_orders", false, false],
     ])
   })
 
-  it("opens only the tables with a matching column when filtering", () => {
+  it("finds a table by a column, and says which", () => {
     const rows = flattenTree(shop, options({ filter: "EMAIL" }))
 
-    expect(rows.map((r) => [r.kind, r.label])).toEqual([
-      ["relation", "orders"],
-      ["column", "customer_email"],
+    expect(rows.map((r) => [r.label, r.detail])).toEqual([
+      ["orders", "column customer_email"],
     ])
   })
 
-  it("keeps a table whose name matches closed, and leaves out the rest", () => {
+  it("finds a table by its name, and leaves out the rest", () => {
     const rows = flattenTree(shop, options({ filter: "big" }))
 
-    expect(rows.map((r) => [r.label, r.open])).toEqual([["big_orders", false]])
+    expect(rows.map((r) => [r.label, r.detail])).toEqual([
+      ["big_orders", "view"],
+    ])
   })
 
   it("shows nothing when nothing matches, or for a schema that is gone", () => {
