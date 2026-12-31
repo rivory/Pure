@@ -172,6 +172,10 @@ export const strings = {
       title: "Settings",
       keywords: ["preferences", "motion", "animation", "appearance"],
     },
+    showRelations: {
+      title: "Show relations",
+      keywords: ["foreign", "keys", "links", "map", "joins", "references"],
+    },
     toggleSidebar: {
       title: "Toggle sidebar",
       keywords: ["collapse", "expand", "hide", "show", "navigation"],
@@ -319,6 +323,71 @@ export const strings = {
       updatedTitle: "Connection updated",
       updatedDescription: "Connection updated and reconnected successfully.",
     },
+  },
+
+  relations: {
+    title: "Relations",
+    show: "Show relations",
+    close: "Close",
+    viewLabel: "View",
+    views: { table: "One table", list: "List" },
+    reading: "Reading the relations…",
+    failed: "Could not read the relations",
+    empty: (database: string) => `No foreign keys in ${database}`,
+    emptyHint:
+      "Tables here are not linked in the database, so there is nothing to show.",
+    // One table.
+    showing: (table: string) =>
+      `Showing ${table} and the tables it links with.`,
+    partition: (table: string) =>
+      `${table} is a partition. Keys made for the whole table are shown on`,
+    pointsTo: (n: number) => `Points to ${n.toLocaleString()}`,
+    pointedAt: (n: number) => `Pointed at by ${n.toLocaleString()}`,
+    pointsToNone: (table: string) => `${table} does not point to any table.`,
+    pointedAtNone: (table: string) => `No table points to ${table}.`,
+    via: (from: string, to: string) => `${from} to ${to}`,
+    linkDetails: (via: string) => `${via}, link details`,
+    itself: (table: string) => `${table} (itself)`,
+    more: (n: number) => `Show ${n.toLocaleString()} more`,
+    fewer: "Show fewer",
+    moreColumns: (n: number) => `${n.toLocaleString()} more columns`,
+    // List.
+    column: "Column",
+    target: "Points to",
+    onDelete: "On delete",
+    indexed: "Indexed",
+    yes: "yes",
+    no: "no",
+    // Details.
+    details: "Details",
+    totals: (tables: number, links: number, connection: string) =>
+      `${tables.toLocaleString()} ${tables === 1 ? "table" : "tables"}, ${links.toLocaleString()} ${links === 1 ? "link" : "links"}${connection ? ` on ${connection}` : ""}`,
+    back: (table: string) => `Back to ${table}`,
+    find: "Find a table",
+    findPlaceholder: (n: number) => `Search ${n.toLocaleString()} tables`,
+    findMore: (n: number) =>
+      n === 1
+        ? "1 more table matches. Keep typing to narrow it."
+        : `${n.toLocaleString()} more tables match. Keep typing to narrow it.`,
+    findNone: (query: string) =>
+      `No table has \u201c${query}\u201d in its name.`,
+    browse: "Browse rows",
+    linkTitle: (from: string, to: string) => `${from} to ${to}`,
+    linkEnds: (from: string, to: string) => `${from} points to ${to}`,
+    closeLink: "Close the link",
+    constraint: (name: string) => `Constraint ${name}`,
+    deleteRule: (rule: string, from: string, to: string) =>
+      rule === "cascade"
+        ? `Deleting a row of ${to} also deletes the rows of ${from} that point to it.`
+        : rule === "set null"
+          ? `Deleting a row of ${to} keeps the rows of ${from} that point to it, with the link emptied.`
+          : rule === "set default"
+            ? `Deleting a row of ${to} keeps the rows of ${from} that point to it, with the link set to its default.`
+            : `A row of ${to} cannot be deleted while rows of ${from} point to it.`,
+    noIndex: (end: string) =>
+      `No index on ${end}. Joins and deletes may be slow on a large table.`,
+    openSql: "Open in SQL editor",
+    sqlTitle: (from: string, to: string) => `${from} and ${to}`,
   },
 
   schema: {

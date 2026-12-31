@@ -939,6 +939,9 @@ export namespace schema {
 	    toSchema: string;
 	    toTable: string;
 	    toColumns: string[];
+	    onDelete: string;
+	    indexed: boolean;
+	    inherited: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ForeignKey(source);
@@ -953,6 +956,9 @@ export namespace schema {
 	        this.toSchema = source["toSchema"];
 	        this.toTable = source["toTable"];
 	        this.toColumns = source["toColumns"];
+	        this.onDelete = source["onDelete"];
+	        this.indexed = source["indexed"];
+	        this.inherited = source["inherited"];
 	    }
 	}
 	export class Index {

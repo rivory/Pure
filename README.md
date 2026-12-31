@@ -26,12 +26,12 @@ pureSQL connects to a PostgreSQL server, shows its schemas and tables, and runs 
 
 There is no release build yet, so build from source.
 
-| | |
-|---|---|
-| **Go** | 1.26 or newer (`go.mod`) |
-| **Wails CLI** | v2.17.1, the version in `go.mod` |
-| **Node.js** | 22 (CI). The frontend tests need 22.19 or newer |
-| **Platforms** | macOS, Windows and Linux (CI builds all three) |
+|                    |                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| **Go**             | 1.26 or newer (`go.mod`)                                                                       |
+| **Wails CLI**      | v2.17.1, the version in `go.mod`                                                               |
+| **Node.js**        | 22 (CI). The frontend tests need 22.19 or newer                                                |
+| **Platforms**      | macOS, Windows and Linux (CI builds all three)                                                 |
 | **Linux packages** | `build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev`; build with `-tags webkit2_41` |
 
 ```sh
@@ -62,6 +62,10 @@ A saved connection whose password is unknown asks for it when activated. SSH tun
 The sidebar shows the tables and views of one schema, then its functions, sequences and enum types. Choose the database and the schema in the selects; the filter searches the chosen schema, by table, column or object name. The **⋯** menu refreshes the structure and shows system schemas. Double-click a table, or press Enter, to open a tab with `select * from "schema"."table" limit 100;` and run it.
 
 The structure button on a table, its right-click menu or Alt+Enter opens a **structure** tab: columns, links, indexes, constraints and the `CREATE TABLE` rebuilt from the catalog, with a copy button. For a view or a materialized view it shows the definition and the `CREATE VIEW` or `CREATE MATERIALIZED VIEW`. **Cmd/Ctrl+P** also finds the tables and views of the current database by name or by column; Enter opens the rows, Alt+Enter the structure.
+
+### Relations
+
+**Show relations**, in a structure tab, in the right-click menu of a table or in the commands (Cmd/Ctrl+Shift+P), shows how tables link through their foreign keys. **One table** puts a table between those it points to and those that point to it: click one to move there, or search for it by name. **List** has every foreign key with its delete rule and whether an index covers it. The details of a link warn about a missing index and open the `JOIN` of its two tables in the editor, without running it.
 
 ### Running SQL
 
@@ -97,24 +101,24 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 
 Cmd is the modifier on macOS, Ctrl elsewhere.
 
-| Shortcut | Action |
-|---|---|
-| Cmd/Ctrl+P | Search tables, saved queries and history (`>` for commands) |
-| Cmd/Ctrl+Shift+P | Commands |
-| Cmd/Ctrl+S | Save the query; in the results, review the staged changes |
-| F2 | Edit the selected cell of the results |
-| Cmd/Ctrl+Shift+S | Save it under another name |
-| Shift+Alt+F | Format SQL (in the editor) |
-| Cmd/Ctrl+, | Settings (theme, motion) |
-| Cmd/Ctrl+B | Show or hide the sidebar |
-| Cmd/Ctrl+N | New query tab |
-| Cmd/Ctrl+W | Close the tab (never the last one) |
-| Cmd/Ctrl+Shift+T | Reopen the last closed tab that had text |
-| Shift+Enter | Run the statement at the cursor, or the selection |
-| Cmd/Ctrl+Shift+Enter | Run the selection, or the whole script |
-| Cmd/Ctrl+. | Cancel the run |
-| Cmd/Ctrl+E | Export the result to a file, or show the export going on |
-| Alt+Esc | Start completion in the editor |
+| Shortcut             | Action                                                      |
+| -------------------- | ----------------------------------------------------------- |
+| Cmd/Ctrl+P           | Search tables, saved queries and history (`>` for commands) |
+| Cmd/Ctrl+Shift+P     | Commands                                                    |
+| Cmd/Ctrl+S           | Save the query; in the results, review the staged changes   |
+| F2                   | Edit the selected cell of the results                       |
+| Cmd/Ctrl+Shift+S     | Save it under another name                                  |
+| Shift+Alt+F          | Format SQL (in the editor)                                  |
+| Cmd/Ctrl+,           | Settings (theme, motion)                                    |
+| Cmd/Ctrl+B           | Show or hide the sidebar                                    |
+| Cmd/Ctrl+N           | New query tab                                               |
+| Cmd/Ctrl+W           | Close the tab (never the last one)                          |
+| Cmd/Ctrl+Shift+T     | Reopen the last closed tab that had text                    |
+| Shift+Enter          | Run the statement at the cursor, or the selection           |
+| Cmd/Ctrl+Shift+Enter | Run the selection, or the whole script                      |
+| Cmd/Ctrl+.           | Cancel the run                                              |
+| Cmd/Ctrl+E           | Export the result to a file, or show the export going on    |
+| Alt+Esc              | Start completion in the editor                              |
 
 ## Development
 
@@ -131,8 +135,14 @@ Vite reloads the frontend on every save, and the Go side prints to the terminal.
 - **Calling a Go method.** Bound methods are on `window.go.app` and return promises. Paste one line at a time:
 
   ```js
-  window.go.app.ConnectionsAPI.ListConnections().then(cs => { window.id = cs[0].uuid; console.log(cs.map(c => c.name)) })
-  window.go.app.SchemaAPI.GetSnapshot(window.id, "", false).then(s => { window.snap = s; console.log(s) })
+  window.go.app.ConnectionsAPI.ListConnections().then((cs) => {
+    window.id = cs[0].uuid;
+    console.log(cs.map((c) => c.name));
+  });
+  window.go.app.SchemaAPI.GetSnapshot(window.id, "", false).then((s) => {
+    window.snap = s;
+    console.log(s);
+  });
   ```
 
 - **Bound methods changed.** Run `wails generate module`, then `git checkout frontend/wailsjs/runtime` (it only changes file modes).
@@ -160,11 +170,11 @@ docker exec -i pg psql -U postgres < dump.sql
 
 Welcome shows when no connection is saved. To see it again, quit the app and move its data folder aside. The folder holds `pureSQL.db` (saved connections and tabs) and `pureSQL.log`.
 
-| System | Data folder |
-|---|---|
-| macOS | `~/Library/Application Support/pureSQL` |
-| Linux | `~/.config/pureSQL` |
-| Windows | `%AppData%\pureSQL` |
+| System  | Data folder                             |
+| ------- | --------------------------------------- |
+| macOS   | `~/Library/Application Support/pureSQL` |
+| Linux   | `~/.config/pureSQL`                     |
+| Windows | `%AppData%\pureSQL`                     |
 
 On macOS, for example: `mv ~/Library/Application\ Support/pureSQL ~/Library/Application\ Support/pureSQL.bak`, run `wails dev`, then quit the app, delete the new folder and move the backup back. Saved passwords stay in the keychain (service `pureSQL`).
 
@@ -189,7 +199,8 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Editing with review: staged cell edits and row deletes, applied in one transaction
 - [x] Export of a result to a file, with every row of a result that was cut short
 - [x] A plan viewer for EXPLAIN and EXPLAIN ANALYZE
-- [ ] **Relations and connections (R, 3b):** a relations map from the foreign keys, an SSH tunnel, duplicate and test from the connection manager
+- [x] Relations from the foreign keys: one table with what it links to, a list, and the `JOIN` of a link
+- [ ] **Relations and connections (R, 3b):** the drawn relations map with a path finder, an SSH tunnel, duplicate and test from the connection manager
 - [ ] **Polish (P):** Windows and Linux builds run by hand (CI only builds them), a screen-reader pass, performance on large databases
 - [ ] **AI phase (A0 to A5):** model spike, AI guard (read-only transactions, escape-attempt tests), Ask AI engine and screens, linear workflows, a library and external providers
 

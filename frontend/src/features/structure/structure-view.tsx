@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { toAppError, type Relation, type Snapshot } from "@/api"
+import { hasRelations } from "@/features/relations/graph"
+import { useRelationsStore } from "@/features/relations/store"
 import { useSnapshotFor } from "@/features/schema/queries"
 import { browseTable } from "@/features/schema/schema-tree"
 import { copy } from "@/shared/lib/copy"
@@ -66,6 +68,16 @@ export function StructureView({ target }: { target: Target }) {
         >
           {text.browse}
         </Button>
+        {hasRelations(data, schema, rel.kind) && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => useRelationsStore.getState().open(target)}
+          >
+            {strings.relations.show}
+          </Button>
+        )}
         {hasDdl && (
           <Button
             type="button"

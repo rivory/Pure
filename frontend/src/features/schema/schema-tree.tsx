@@ -2,6 +2,8 @@ import { useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { Info, MoreHorizontal } from "lucide-react"
 import { toAppError } from "@/api"
 import { useConnectionStore } from "@/features/connections/store"
+import { hasRelations } from "@/features/relations/graph"
+import { useRelationsStore } from "@/features/relations/store"
 import { runTab } from "@/features/sql/run-controller"
 import { needsQuotes } from "@/features/sql/schema-namespace"
 import { useTabsStore } from "@/features/sql/tabs-store"
@@ -106,6 +108,8 @@ export function SchemaTree({ database }: { database: string }) {
   const treeRef = useRef<HTMLDivElement>(null)
   // The row that was right-clicked.
   const [menuRow, setMenuRow] = useState<TreeRow | null>(null)
+  // What a menu item does once the menu has closed.
+  const afterMenu = useRef<(() => void) | null>(null)
   const current = rows.find((r) => r.id === focusId) ?? rows[0]
 
   const focusRow = (id: string) => {
@@ -124,6 +128,18 @@ export function SchemaTree({ database }: { database: string }) {
         table: row.label,
       })
     }
+  }
+
+  // The focus goes to the row first, so that closing the layer comes back to it.
+  const relations = (row: TreeRow) => {
+    if (!activeKey) return
+    focusRow(row.id)
+    useRelationsStore.getState().open({
+      connectionId: activeKey,
+      database,
+      schema: row.schema,
+      table: row.label,
+    })
   }
 
   // The rows of a table, or its structure when the role may not read it.
@@ -338,7 +354,12 @@ export function SchemaTree({ database }: { database: string }) {
                 )}
               </div>
             </ContextMenuTrigger>
-            <ContextMenuContent>
+            <ContextMenuContent
+              onClosed={() => {
+                afterMenu.current?.()
+                afterMenu.current = null
+              }}
+            >
               {menuRow?.kind === "relation" && (
                 <ContextMenuItem
                   disabled={!menuRow.canSelect}
@@ -352,6 +373,20 @@ export function SchemaTree({ database }: { database: string }) {
                   {strings.structure.show}
                 </ContextMenuItem>
               )}
+              {menuRow?.relation &&
+                hasRelations(
+                  snapshot,
+                  menuRow.schema,
+                  menuRow.relation.kind,
+                ) && (
+                  <ContextMenuItem
+                    onSelect={() => {
+                      afterMenu.current = () => relations(menuRow)
+                    }}
+                  >
+                    {strings.relations.show}
+                  </ContextMenuItem>
+                )}
               {menuRow && (
                 <ContextMenuItem
                   onSelect={() => void copy(sqlName(menuRow), text.copiedName)}
