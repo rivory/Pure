@@ -86,6 +86,13 @@ func (f fakeQuery) Copy(string, string, string, int, bool, []query.Span) (query.
 	return query.Copied{}, nil
 }
 
+func (f fakeQuery) Export(_ context.Context, spec query.ExportSpec, path string, report func(query.ExportProgress)) error {
+	report(query.ExportProgress{Rows: 2, Total: 2})
+	return f.err
+}
+
+func (f fakeQuery) ExportPreview(query.ExportSpec) (string, error) { return "id\n1\n", f.err }
+
 func (f fakeQuery) Find(string, string, int, bool) (query.Found, error) {
 	return query.Found{}, nil
 }
@@ -137,6 +144,7 @@ func calls(err error) map[string]error {
 		_, out["OpenSession"] = q.OpenSession("x", "")
 	}
 	_, out["GetPage"] = q.GetPage("x", 0, 10)
+	_, out["ExportPreview"] = q.ExportPreview(query.ExportSpec{Format: "csv"})
 
 	return out
 }
@@ -223,7 +231,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 	}{
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetSnapshot", "ListDatabaseNames"}},
-		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "CopyResult", "Find", "GetPage", "GetSortedPage", "OpenSession", "Run", "Statements"}},
+		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "CopyResult", "ExportPreview", "ExportResult", "Find", "GetPage", "GetSortedPage", "OpenSession", "Run", "Statements"}},
 		{&TabsAPI{}, []string{"LoadTabs", "SaveTabs"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
 		{&SettingsAPI{}, nil},
@@ -271,6 +279,8 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&QueryAPI{}, "Run", "string,string,query.Request -> *query.Result,error"},
 		{&QueryAPI{}, "GetPage", "string,int,int -> query.Page,error"},
 		{&QueryAPI{}, "CopyResult", "string,string,string,int,bool,[]query.Span -> query.Copied,error"},
+		{&QueryAPI{}, "ExportResult", "string,query.ExportSpec,string -> string,error"},
+		{&QueryAPI{}, "ExportPreview", "query.ExportSpec -> string,error"},
 		{&QueryAPI{}, "Find", "string,string,int,bool -> query.Found,error"},
 		{&QueryAPI{}, "GetSortedPage", "string,int,int,int,bool -> query.Page,error"},
 		{&QueryAPI{}, "Cancel", "string -> error"},
@@ -678,5 +688,63 @@ func TestStatementsIsAListEvenWhenThereIsNone(t *testing.T) {
 	got := q.Statements("select 1; select ';'")
 	if len(got) != 2 || got[1].SQL != "select ';'" || got[1].Start != 10 {
 		t.Errorf("Statements = %+v", got)
+	}
+}
+
+// fakeSaver answers the save dialog, and keeps what it was asked.
+type fakeSaver struct {
+	path string
+	err  error
+	name string
+}
+
+func (f *fakeSaver) Save(_ context.Context, name string, _ exportFormat) (string, error) {
+	f.name = name
+	return f.path, f.err
+}
+
+func TestExportResultRunsAsAJob(t *testing.T) {
+	const id = "6f1c1f2e-7d1f-4c0a-9d9f-0a1b2c3d4e5f"
+	events := make(chan string, 10)
+	registry := jobs.New(func(_ context.Context, name string, _ any) { events <- name })
+	saver := &fakeSaver{path: "/tmp/a.csv"}
+	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, runs: registry, files: saver}
+
+	path, err := q.ExportResult(id, query.ExportSpec{Format: "csv"}, "a/b: c")
+	if err != nil || path != "/tmp/a.csv" || saver.name != "a-b- c.csv" {
+		t.Fatalf("ExportResult = %q, %v, offered %q", path, err, saver.name)
+	}
+	for _, want := range []string{"job:" + id + ":progress", "job:" + id + ":done"} {
+		select {
+		case got := <-events:
+			if got != want {
+				t.Errorf("event = %s, want %s", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no event %s", want)
+		}
+	}
+}
+
+func TestExportResultStartsNothingWithoutAPath(t *testing.T) {
+	registry := jobs.New(func(context.Context, string, any) { t.Error("an event") })
+	export := func(saver *fakeSaver, id, format string) (string, error) {
+		q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, runs: registry, files: saver}
+		return q.ExportResult(id, query.ExportSpec{Format: format}, "")
+	}
+	const id = "6f1c1f2e-7d1f-4c0a-9d9f-0a1b2c3d4e5f"
+
+	saver := &fakeSaver{}
+	if path, err := export(saver, id, "json"); path != "" || err != nil || saver.name != "result.json" {
+		t.Errorf("a dismissed dialog = %q, %v, offered %q", path, err, saver.name)
+	}
+	if _, err := export(&fakeSaver{err: errors.New("no dialog")}, id, "csv"); codeOf(t, err) != apperr.CodeInternal {
+		t.Errorf("a failed dialog = %v", err)
+	}
+	if _, err := export(&fakeSaver{path: "/x"}, id, "tsv"); codeOf(t, err) != apperr.CodeValidation {
+		t.Errorf("tsv = %v, want VALIDATION", err)
+	}
+	if _, err := export(&fakeSaver{path: "/x"}, "nope", "csv"); codeOf(t, err) != apperr.CodeValidation {
+		t.Errorf("a bad id = %v, want VALIDATION", err)
 	}
 }

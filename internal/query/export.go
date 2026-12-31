@@ -3,6 +3,7 @@ package query
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 
@@ -11,8 +12,8 @@ import (
 	"pureSQL/internal/apperr"
 )
 
-// The whole of a result set as text for the clipboard. It is written here
-// because the screen only holds the page it shows.
+// A result set as text, for the clipboard and for files (see export_file.go). It
+// is written here because the screen only holds the page it shows.
 
 // Span is a run of rows, To included, numbered in the order asked for.
 type Span struct {
@@ -48,10 +49,28 @@ type Copied struct {
 	Cut int `json:"cut"`
 }
 
-func (s *resultStore) copy(id, format, table string, column int, desc bool, spans []Span) (Copied, error) {
+// chosen is the rows of a result set to write, in the order asked for.
+type chosen struct {
+	columns   []Column
+	rows      [][]any
+	order     []int // nil for the order they were read in
+	positions []int
+}
+
+func (c chosen) len() int { return len(c.positions) }
+
+func (c chosen) row(i int) []any {
+	at := c.positions[i]
+	if c.order != nil {
+		at = c.order[at]
+	}
+	return c.rows[at]
+}
+
+func (s *resultStore) choose(id string, column int, desc bool, spans []Span) (chosen, error) {
 	rows, order, err := s.ordered(id, column, desc)
 	if err != nil {
-		return Copied{}, err
+		return chosen{}, err
 	}
 	s.mu.Lock()
 	var columns []Column
@@ -60,43 +79,114 @@ func (s *resultStore) copy(id, format, table string, column int, desc bool, span
 	}
 	s.mu.Unlock()
 	if columns == nil {
-		return Copied{}, discarded()
+		return chosen{}, discarded()
 	}
-
 	positions, err := picked(len(rows), spans)
+	if err != nil {
+		return chosen{}, err
+	}
+	return chosen{columns: columns, rows: rows, order: order, positions: positions}, nil
+}
+
+func (s *resultStore) copy(id, format, table string, column int, desc bool, spans []Span) (Copied, error) {
+	c, err := s.choose(id, column, desc, spans)
 	if err != nil {
 		return Copied{}, err
 	}
-	out := Copied{Rows: len(positions)}
-	row := func(i int) []any {
-		if order != nil {
-			return rows[order[positions[i]]]
-		}
-		return rows[positions[i]]
-	}
-	for at := range positions {
-		for c, v := range row(at) {
-			if _, cut := wholeBytea(v, columns[c].TypeName); cut {
-				out.Cut++
-			}
-		}
-	}
 
 	var b strings.Builder
-	switch format {
-	case "csv":
-		writeCSV(&b, columns, len(positions), row)
-	case "json":
-		writeJSON(&b, columns, len(positions), row)
-	case "insert":
-		writeInserts(&b, table, columns, len(positions), row)
-	case "tsv":
-		writeTSV(&b, columns, len(positions), row)
-	default:
-		return Copied{}, apperr.New(apperr.CodeValidation, "A result is copied as csv, json, insert or tsv.")
+	enc, err := newEncoder(&textWriter{w: &b}, format, c.columns, encoding{table: table, header: true})
+	if err != nil {
+		return Copied{}, err
 	}
+	out := Copied{Rows: c.len()}
+	enc.begin()
+	for i := range c.len() {
+		row := c.row(i)
+		out.Cut += cutValues(row, c.columns)
+		enc.row(row)
+	}
+	enc.end()
 	out.Text = b.String()
 	return out, nil
+}
+
+// textWriter counts what it writes, and stops at the first error, which it
+// keeps: the encoders need not look at each write.
+type textWriter struct {
+	w     io.Writer
+	bytes int64
+	err   error
+}
+
+func (t *textWriter) put(s string) {
+	if t.err != nil {
+		return
+	}
+	n, err := io.WriteString(t.w, s)
+	t.bytes += int64(n)
+	t.err = err
+}
+
+// encoder writes a result as text, a row at a time.
+type encoder interface {
+	begin()
+	row(values []any)
+	end()
+}
+
+// encoding is what the formats let the user choose.
+type encoding struct {
+	// table is the name the INSERTs write to, as SQL.
+	table string
+	// header and nullWord are for CSV: the names of the columns first, and NULL
+	// as that word and not as nothing.
+	header, nullWord bool
+}
+
+func newEncoder(w *textWriter, format string, columns []Column, how encoding) (encoder, error) {
+	switch format {
+	case "csv":
+		return &csvEncoder{w: w, columns: columns, how: how}, nil
+	case "json":
+		return &jsonEncoder{w: w, columns: columns, keys: jsonKeys(columns)}, nil
+	case "insert":
+		return &insertEncoder{w: w, columns: columns, head: insertHead(how.table, columns)}, nil
+	case "tsv":
+		return &tsvEncoder{w: w, columns: columns}, nil
+	}
+	return nil, apperr.New(apperr.CodeValidation, "A result is written as csv, json, insert or tsv.")
+}
+
+// cutValues counts the bytea values of a row too long to have been kept whole.
+func cutValues(row []any, columns []Column) int {
+	n := 0
+	for i, v := range row {
+		switch columns[i].TypeName {
+		case "bytea":
+			if _, cut := wholeBytea(v, "bytea"); cut {
+				n++
+			}
+		case "_bytea":
+			n += cutInList(v)
+		}
+	}
+	return n
+}
+
+func cutInList(v any) int {
+	list, ok := v.([]any)
+	if !ok {
+		if _, cut := wholeBytea(v, "bytea"); cut {
+			return 1
+		}
+		return 0
+	}
+	n := 0
+	for _, e := range list {
+		n += cutInList(e)
+	}
+	return n
 }
 
 // wholeBytea drops the size that follows a cut value, and says it was cut.
@@ -144,60 +234,96 @@ func arrayLiteral(list []any) string {
 	return "{" + strings.Join(parts, ",") + "}"
 }
 
-// writeTSV writes rows as a spreadsheet pastes them: no header, a tab between
+// tsvEncoder writes rows as a spreadsheet pastes them: no header, a tab between
 // the values, and quotes around those that hold one, or a line break.
-func writeTSV(b *strings.Builder, columns []Column, n int, row func(int) []any) {
-	for at := range n {
-		if at > 0 {
-			b.WriteByte('\n')
-		}
-		for i, v := range row(at) {
-			if i > 0 {
-				b.WriteByte('\t')
-			}
-			s := "NULL"
-			if v != nil {
-				s = plain(v, columns[i].TypeName)
-			}
-			if strings.ContainsAny(s, "\t\r\n") {
-				s = `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
-			}
-			b.WriteString(s)
-		}
-	}
+type tsvEncoder struct {
+	w       *textWriter
+	columns []Column
+	started bool
 }
 
-// writeCSV writes NULL as nothing and the empty string as "", as COPY does.
-func writeCSV(b *strings.Builder, columns []Column, n int, row func(int) []any) {
-	field := func(s string) {
-		if s == "" || strings.ContainsAny(s, ",\"\r\n") || strings.TrimSpace(s) != s {
-			s = `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
-		}
-		b.WriteString(s)
+func (e *tsvEncoder) begin() {}
+func (e *tsvEncoder) end()   {}
+
+func (e *tsvEncoder) row(values []any) {
+	if e.started {
+		e.w.put("\n")
 	}
-	for i, c := range columns {
+	e.started = true
+	for i, v := range values {
 		if i > 0 {
-			b.WriteByte(',')
+			e.w.put("\t")
 		}
-		field(c.Name)
-	}
-	b.WriteByte('\n')
-	for at := range n {
-		for i, v := range row(at) {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			if v != nil {
-				field(plain(v, columns[i].TypeName))
-			}
+		s := "NULL"
+		if v != nil {
+			s = plain(v, e.columns[i].TypeName)
 		}
-		b.WriteByte('\n')
+		if strings.ContainsAny(s, "\t\r\n") {
+			s = quoteCSV(s)
+		}
+		e.w.put(s)
 	}
 }
 
-// writeJSON writes a list of objects, with the keys in the order of the columns.
-// Numbers and JSON columns keep the digits and the shape the server sent.
-func writeJSON(b *strings.Builder, columns []Column, n int, row func(int) []any) {
+// csvEncoder writes NULL as nothing and the empty string as "", as COPY does. A
+// text that starts like a formula is written as it is: changing it would change
+// the data for every program that is not a spreadsheet.
+type csvEncoder struct {
+	w       *textWriter
+	columns []Column
+	how     encoding
+}
+
+func quoteCSV(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
+
+func (e *csvEncoder) field(s string) {
+	if s == "" || strings.ContainsAny(s, ",\"\r\n") || strings.TrimSpace(s) != s || e.how.nullWord && s == "NULL" {
+		s = quoteCSV(s)
+	}
+	e.w.put(s)
+}
+
+func (e *csvEncoder) begin() {
+	if !e.how.header {
+		return
+	}
+	for i, c := range e.columns {
+		if i > 0 {
+			e.w.put(",")
+		}
+		e.field(c.Name)
+	}
+	e.w.put("\n")
+}
+
+func (e *csvEncoder) row(values []any) {
+	for i, v := range values {
+		if i > 0 {
+			e.w.put(",")
+		}
+		switch {
+		case v != nil:
+			e.field(plain(v, e.columns[i].TypeName))
+		case e.how.nullWord:
+			e.w.put("NULL")
+		}
+	}
+	e.w.put("\n")
+}
+
+func (e *csvEncoder) end() {}
+
+// jsonEncoder writes a list of objects, with the keys in the order of the
+// columns. Numbers and JSON columns keep the digits and the shape the server
+// sent.
+type jsonEncoder struct {
+	w       *textWriter
+	columns []Column
+	keys    []string
+	started bool
+}
+
+func jsonKeys(columns []Column) []string {
 	keys := make([]string, len(columns))
 	seen := map[string]int{}
 	for i, c := range columns {
@@ -208,25 +334,29 @@ func writeJSON(b *strings.Builder, columns []Column, n int, row func(int) []any)
 		}
 		keys[i] = jsonText(name)
 	}
-
-	b.WriteString("[")
-	for at := range n {
-		if at > 0 {
-			b.WriteByte(',')
-		}
-		b.WriteString("\n  {")
-		for i, v := range row(at) {
-			if i > 0 {
-				b.WriteString(", ")
-			}
-			b.WriteString(keys[i])
-			b.WriteString(": ")
-			b.WriteString(jsonValue(v, columns[i].TypeName))
-		}
-		b.WriteByte('}')
-	}
-	b.WriteString("\n]\n")
+	return keys
 }
+
+func (e *jsonEncoder) begin() { e.w.put("[") }
+
+func (e *jsonEncoder) row(values []any) {
+	if e.started {
+		e.w.put(",")
+	}
+	e.started = true
+	e.w.put("\n  {")
+	for i, v := range values {
+		if i > 0 {
+			e.w.put(", ")
+		}
+		e.w.put(e.keys[i])
+		e.w.put(": ")
+		e.w.put(jsonValue(v, e.columns[i].TypeName))
+	}
+	e.w.put("}")
+}
+
+func (e *jsonEncoder) end() { e.w.put("\n]\n") }
 
 func jsonValue(v any, typeName string) string {
 	v, _ = wholeBytea(v, typeName)
@@ -242,8 +372,14 @@ func jsonValue(v any, typeName string) string {
 	return jsonText(v)
 }
 
-// writeInserts writes one statement for each row.
-func writeInserts(b *strings.Builder, table string, columns []Column, n int, row func(int) []any) {
+// insertEncoder writes one statement for each row.
+type insertEncoder struct {
+	w       *textWriter
+	columns []Column
+	head    string
+}
+
+func insertHead(table string, columns []Column) string {
 	if table == "" {
 		table = "table_name"
 	}
@@ -251,17 +387,21 @@ func writeInserts(b *strings.Builder, table string, columns []Column, n int, row
 	for i, c := range columns {
 		names[i] = pgx.Identifier{c.Name}.Sanitize()
 	}
-	head := fmt.Sprintf("INSERT INTO %s (%s) VALUES (", table, strings.Join(names, ", "))
-	for at := range n {
-		b.WriteString(head)
-		for i, v := range row(at) {
-			if i > 0 {
-				b.WriteString(", ")
-			}
-			b.WriteString(literal(v, columns[i].TypeName))
+	return fmt.Sprintf("INSERT INTO %s (%s) VALUES (", table, strings.Join(names, ", "))
+}
+
+func (e *insertEncoder) begin() {}
+func (e *insertEncoder) end()   {}
+
+func (e *insertEncoder) row(values []any) {
+	e.w.put(e.head)
+	for i, v := range values {
+		if i > 0 {
+			e.w.put(", ")
 		}
-		b.WriteString(");\n")
+		e.w.put(literal(v, e.columns[i].TypeName))
 	}
+	e.w.put(");\n")
 }
 
 // literal is a value as SQL writes it, with standard_conforming_strings on.

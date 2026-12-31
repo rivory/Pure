@@ -105,7 +105,7 @@ func newApp(paths config.Paths) *App {
 	a.Connections = &ConnectionsAPI{base: a.baseContext, svc: func() connectionService { return a.current().conns }, files: wailsFiles{}}
 	a.Schema = &SchemaAPI{base: a.baseContext, svc: func() schemaService { return a.current().schema }}
 	a.History = &HistoryAPI{base: a.baseContext, store: a.historyStore}
-	a.Query = &QueryAPI{base: a.baseContext, svc: func() queryService { return a.current().query }, runs: a.jobs, history: a.History}
+	a.Query = &QueryAPI{base: a.baseContext, svc: func() queryService { return a.current().query }, runs: a.jobs, files: wailsFiles{}, history: a.History}
 	a.Saved = &SavedAPI{base: a.baseContext, store: a.savedStore}
 	a.Tabs = &TabsAPI{base: a.baseContext, store: a.tabStore}
 	a.Window = &WindowAPI{base: a.baseContext, rt: wailsWindow{}}

@@ -45,6 +45,8 @@ type stored struct {
 	order       []int
 	orderColumn int
 	orderDesc   bool
+	// The statement, when an export can run it again (ResultSet.Rerunnable).
+	sql string
 }
 
 func discarded() error {
@@ -62,6 +64,7 @@ type filler struct {
 	session string
 	rows    [][]any
 	bytes   int64
+	sql     string
 }
 
 // The rows start as an empty list, not nil: a result with none reaches the
@@ -94,7 +97,7 @@ func (f *filler) put(id string, columns ...Column) {
 	defer f.s.mu.Unlock()
 
 	f.s.clock++
-	f.s.sets[id] = &stored{id: id, session: f.session, rows: f.rows, bytes: f.bytes, used: f.s.clock, columns: columns}
+	f.s.sets[id] = &stored{id: id, session: f.session, rows: f.rows, bytes: f.bytes, used: f.s.clock, columns: columns, sql: f.sql}
 }
 
 // discard gives back what the filler charged, for a statement that failed.
@@ -104,6 +107,19 @@ func (f *filler) discard() {
 
 	f.s.used -= f.bytes
 	f.rows, f.bytes = nil, 0
+}
+
+// statement is the SQL that made a set and the session it ran on, "" when it is
+// not to be run again.
+func (s *resultStore) statement(id string) (sql, session string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	e := s.sets[id]
+	if e == nil {
+		return "", "", discarded()
+	}
+	return e.sql, e.session, nil
 }
 
 // evictLocked drops the set read the longest ago. It reports whether there was one.

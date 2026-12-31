@@ -36,7 +36,10 @@ const maxSafeInt = 1<<53 - 1
 //   - bytea is \x followed by hex. Past 1024 bytes it is cut, followed by an
 //     ellipsis and the size of the whole value in bytes.
 //   - an array is an array of converted values; a range is its text, as in [1,5).
-func Convert(oid uint32, v any) any {
+func Convert(oid uint32, v any) any { return convert(oid, v, maxBytea) }
+
+// convert is Convert with its own limit for bytea, 0 for none.
+func convert(oid uint32, v any, limit int) any {
 	switch x := v.(type) {
 	case nil:
 		return nil
@@ -68,7 +71,7 @@ func Convert(oid uint32, v any) any {
 	case float64:
 		return float(x, 64)
 	case []byte:
-		return byteaText(x)
+		return byteaText(x, limit)
 	case [16]byte:
 		return uuidText(x)
 	case time.Time:
@@ -92,7 +95,7 @@ func Convert(oid uint32, v any) any {
 	case []any:
 		out := make([]any, len(x))
 		for i, e := range x {
-			out[i] = Convert(0, e)
+			out[i] = convert(0, e, limit)
 		}
 		return out
 	case map[string]any:
@@ -130,9 +133,9 @@ func float(f float64, bits int) any {
 	return f
 }
 
-func byteaText(b []byte) string {
-	if len(b) > maxBytea {
-		return `\x` + hex.EncodeToString(b[:maxBytea]) + "…" + strconv.Itoa(len(b))
+func byteaText(b []byte, limit int) string {
+	if limit > 0 && len(b) > limit {
+		return `\x` + hex.EncodeToString(b[:limit]) + "…" + strconv.Itoa(len(b))
 	}
 	return `\x` + hex.EncodeToString(b)
 }

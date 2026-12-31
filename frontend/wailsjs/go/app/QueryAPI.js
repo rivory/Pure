@@ -18,6 +18,14 @@ export function CopyResult(arg1, arg2, arg3, arg4, arg5, arg6) {
   return window['go']['app']['QueryAPI']['CopyResult'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
+export function ExportPreview(arg1) {
+  return window['go']['app']['QueryAPI']['ExportPreview'](arg1);
+}
+
+export function ExportResult(arg1, arg2, arg3) {
+  return window['go']['app']['QueryAPI']['ExportResult'](arg1, arg2, arg3);
+}
+
 export function Find(arg1, arg2, arg3, arg4) {
   return window['go']['app']['QueryAPI']['Find'](arg1, arg2, arg3, arg4);
 }

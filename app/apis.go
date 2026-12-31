@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"pureSQL/internal/apperr"
+	"pureSQL/internal/jobs"
 	"pureSQL/internal/model"
 	"pureSQL/internal/query"
 	"pureSQL/internal/schema"
@@ -51,13 +53,16 @@ type queryService interface {
 	GetSortedPage(resultID string, offset, limit, column int, desc bool) (query.Page, error)
 	Find(resultID, needle string, column int, desc bool) (query.Found, error)
 	Copy(resultID, format, table string, column int, desc bool, spans []query.Span) (query.Copied, error)
+	Export(ctx context.Context, spec query.ExportSpec, path string, report func(query.ExportProgress)) error
+	ExportPreview(spec query.ExportSpec) (string, error)
 	// Close closes every session.
 	Close()
 }
 
 // runTracker is what QueryAPI needs of the job registry: to stop a run by its
-// ID (see Run).
+// ID (see Run), and to export in the background.
 type runTracker interface {
+	StartAs(parent context.Context, id string, fn jobs.Func) error
 	Track(parent context.Context, id string) (context.Context, func(), error)
 	Cancel(id string) error
 }
@@ -68,7 +73,7 @@ type fileChooser interface {
 	Choose(ctx context.Context, title string, patterns string) (string, error)
 }
 
-// wailsFiles is the native open dialog of the Wails runtime.
+// wailsFiles is the native file dialogs of the Wails runtime.
 type wailsFiles struct{}
 
 func (wailsFiles) Choose(ctx context.Context, title, patterns string) (string, error) {
@@ -76,6 +81,46 @@ func (wailsFiles) Choose(ctx context.Context, title, patterns string) (string, e
 		Title:   title,
 		Filters: []runtime.FileFilter{{DisplayName: "Certificates", Pattern: patterns}},
 	})
+}
+
+// fileSaver asks the user where to save a file.
+type fileSaver interface {
+	// Save returns the path chosen, or "" if the user cancelled. The dialog asks
+	// before it gives the path of a file that exists.
+	Save(ctx context.Context, name string, format exportFormat) (string, error)
+}
+
+func (wailsFiles) Save(ctx context.Context, name string, format exportFormat) (string, error) {
+	return runtime.SaveFileDialog(ctx, runtime.SaveDialogOptions{
+		Title:                "Export results",
+		DefaultFilename:      name,
+		CanCreateDirectories: true,
+		Filters:              []runtime.FileFilter{{DisplayName: format.label, Pattern: "*." + format.extension}},
+	})
+}
+
+// exportFormat is a format as the save dialog shows it.
+type exportFormat struct{ label, extension string }
+
+var exportFormats = map[string]exportFormat{
+	"csv":    {"CSV", "csv"},
+	"json":   {"JSON", "json"},
+	"insert": {"SQL", "sql"},
+}
+
+// fileName makes a name the save dialog can offer from a title, which can hold
+// what no file name may.
+func fileName(title, extension string) string {
+	name := strings.Trim(strings.Map(func(r rune) rune {
+		if r < ' ' || strings.ContainsRune(`/\:*?"<>|`, r) {
+			return '-'
+		}
+		return r
+	}, title), " .")
+	if name == "" {
+		name = "result"
+	}
+	return name + "." + extension
 }
 
 // maxCertificateSize bounds the file read as a certificate: a file of several
@@ -298,6 +343,8 @@ type QueryAPI struct {
 	base func() context.Context
 	svc  func() queryService
 	runs runTracker
+	// files is the save dialog of ExportResult.
+	files fileSaver
 	// history keeps what was run; nil keeps nothing.
 	history *HistoryAPI
 }
@@ -429,7 +476,47 @@ func (a *QueryAPI) CopyResult(resultID string, format string, table string, colu
 	return copied, nil
 }
 
-// Cancel stops the run with the given ID. A run that ended already is a
+// ExportResult asks where to save, then writes a result to that file in the
+// background: jobID (a UUID, not in use) names the events, "job:<id>:progress"
+// with an ExportProgress, then "done" or "error", and Cancel stops it. The
+// caller listens before it calls, because a short export can end before this
+// returns. suggestedName is the file name to offer, without its extension. It
+// returns the path, or "" when the user closed the dialog and nothing began.
+func (a *QueryAPI) ExportResult(jobID string, spec query.ExportSpec, suggestedName string) (string, error) {
+	format, ok := exportFormats[spec.Format]
+	if !ok {
+		return "", fail("ExportResult", apperr.New(apperr.CodeValidation, "A result is exported as csv, json or insert."))
+	}
+	path, err := a.files.Save(a.base(), fileName(suggestedName, format.extension), format)
+	if err != nil {
+		return "", fail("ExportResult", err)
+	}
+	if path == "" {
+		return "", nil
+	}
+
+	svc := a.svc()
+	err = a.runs.StartAs(a.base(), jobID, func(ctx context.Context, report func(any)) error {
+		return fail("ExportResult", svc.Export(ctx, spec, path, func(p query.ExportProgress) { report(p) }))
+	})
+	if err != nil {
+		return "", fail("ExportResult", err)
+	}
+
+	return path, nil
+}
+
+// ExportPreview returns the first lines ExportResult would write.
+func (a *QueryAPI) ExportPreview(spec query.ExportSpec) (string, error) {
+	text, err := a.svc().ExportPreview(spec)
+	if err != nil {
+		return "", fail("ExportPreview", err)
+	}
+
+	return text, nil
+}
+
+// Cancel stops the run or the export with the given ID. A run that ended already is a
 // NOT_FOUND error, which the caller can ignore.
 func (a *QueryAPI) Cancel(id string) error {
 	return fail("Cancel", a.runs.Cancel(id))
