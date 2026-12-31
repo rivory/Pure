@@ -58,6 +58,14 @@ func (f *fakeConns) Delete(ctx context.Context, _ string) error {
 	f.ctx = ctx
 	return f.err
 }
+func (f *fakeConns) Duplicate(ctx context.Context, _ string) (model.Connection, error) {
+	f.ctx = ctx
+	return model.Connection{Name: "a copy"}, f.err
+}
+func (f *fakeConns) TestSaved(ctx context.Context, _ string) error {
+	f.ctx = ctx
+	return f.err
+}
 func (f *fakeConns) KeychainAvailable() bool { return f.err == nil }
 
 type fakeSchema struct{ err error }
@@ -131,6 +139,8 @@ func calls(err error) map[string]error {
 	out["SetActiveConnection"] = conns.SetActiveConnection(model.Connection{})
 	out["Connect"] = conns.Connect("x", "pw")
 	out["DeleteConnection"] = conns.DeleteConnection("x")
+	_, out["DuplicateConnection"] = conns.DuplicateConnection("x")
+	out["TestConnection"] = conns.TestConnection("x")
 	_, out["ListDatabaseNames"] = sch.ListDatabaseNames("x")
 	_, out["GetSnapshot"] = sch.GetSnapshot("x", "", false)
 	if err != nil { // a fake cannot build a session for the success case
@@ -221,7 +231,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		api  any
 		want []string
 	}{
-		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
+		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "DuplicateConnection", "KeychainAvailable", "ListConnections", "SetActiveConnection", "TestConnection", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetSnapshot", "ListDatabaseNames"}},
 		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "CopyResult", "Find", "GetPage", "GetSortedPage", "OpenSession", "Run", "Statements"}},
 		{&TabsAPI{}, []string{"LoadTabs", "SaveTabs"}},
@@ -260,6 +270,8 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&ConnectionsAPI{}, "Connect", "string,string -> error"},
 		{&ConnectionsAPI{}, "DeleteConnection", "string -> error"},
 		{&ConnectionsAPI{}, "DescribeCertificate", "string -> []model.CertificateInfo,error"},
+		{&ConnectionsAPI{}, "DuplicateConnection", "string -> model.Connection,error"},
+		{&ConnectionsAPI{}, "TestConnection", "string -> error"},
 		{&ConnectionsAPI{}, "KeychainAvailable", " -> bool"},
 		{&ConnectionsAPI{}, "UpdateConnection", "model.Connection,string -> error"},
 		{&ConnectionsAPI{}, "SetActiveConnection", "model.Connection -> error"},

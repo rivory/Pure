@@ -28,6 +28,8 @@ type connectionService interface {
 	SetActive(ctx context.Context, c model.Connection) error
 	Connect(ctx context.Context, id, password string) error
 	Delete(ctx context.Context, id string) error
+	Duplicate(ctx context.Context, id string) (model.Connection, error)
+	TestSaved(ctx context.Context, id string) error
 	KeychainAvailable() bool
 }
 
@@ -202,6 +204,30 @@ func (a *ConnectionsAPI) DeleteConnection(connUUID string) error {
 	defer cancel()
 
 	return fail("DeleteConnection", a.svc().Delete(ctx, connUUID))
+}
+
+// DuplicateConnection saves a copy of a connection, named "X copy", and returns
+// it. Its password is copied inside Go. An unknown UUID is a NOT_FOUND error.
+func (a *ConnectionsAPI) DuplicateConnection(connUUID string) (model.Connection, error) {
+	ctx, cancel := withTimeout(a.base(), connectionsTimeout)
+	defer cancel()
+
+	copied, err := a.svc().Duplicate(ctx, connUUID)
+	if err != nil {
+		return model.Connection{}, fail("DuplicateConnection", err)
+	}
+
+	return copied, nil
+}
+
+// TestConnection checks that the server accepts a saved connection, without
+// making it the active one. PASSWORD_REQUIRED means that its password is not
+// known in this session.
+func (a *ConnectionsAPI) TestConnection(connUUID string) error {
+	ctx, cancel := withTimeout(a.base(), connectionsTimeout)
+	defer cancel()
+
+	return fail("TestConnection", a.svc().TestSaved(ctx, connUUID))
 }
 
 // DescribeCertificate returns the name, issuer and end of validity of each

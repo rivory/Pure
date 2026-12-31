@@ -406,6 +406,8 @@ func TestUnavailableService(t *testing.T) {
 		"UpdateConnection": func() error {
 			return svc.Update(bg, model.Connection{}, "")
 		},
+		"Duplicate":           func() error { _, err := svc.Duplicate(bg, "x"); return err },
+		"TestSaved":           func() error { return svc.TestSaved(bg, "x") },
 		"SetActiveConnection": func() error { return svc.SetActive(bg, model.Connection{}) },
 		"Resolve":             func() error { _, err := svc.Resolve(bg, "x"); return err },
 		"Active":              func() error { _, err := svc.Active(bg); return err },
