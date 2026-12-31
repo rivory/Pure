@@ -223,7 +223,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 	}{
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetSnapshot", "ListDatabaseNames"}},
-		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "CopyResult", "Find", "GetPage", "GetSortedPage", "OpenSession", "Run", "Statements"}},
+		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "CopyResult", "Explain", "Find", "GetPage", "GetSortedPage", "OpenSession", "Run", "Statements"}},
 		{&TabsAPI{}, []string{"LoadTabs", "SaveTabs"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
 		{&SettingsAPI{}, nil},
@@ -269,6 +269,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&QueryAPI{}, "CloseSession", "string -> error"},
 		{&QueryAPI{}, "CloseAllSessions", " -> error"},
 		{&QueryAPI{}, "Run", "string,string,query.Request -> *query.Result,error"},
+		{&QueryAPI{}, "Explain", "string,string,query.ExplainRequest -> *query.Plan,error"},
 		{&QueryAPI{}, "GetPage", "string,int,int -> query.Page,error"},
 		{&QueryAPI{}, "CopyResult", "string,string,string,int,bool,[]query.Span -> query.Copied,error"},
 		{&QueryAPI{}, "Find", "string,string,int,bool -> query.Found,error"},
@@ -628,6 +629,12 @@ func TestRunNeedsAUUIDAndAnOpenSession(t *testing.T) {
 	}
 	if _, err := q.Run("s", "6f1c1c28-4a52-4f0b-9d2e-2d9f5a3b7c11", query.Request{}); codeOf(t, err) != apperr.CodeNotFound {
 		t.Errorf("an unknown session = %v, want NOT_FOUND", err)
+	}
+	if _, err := q.Explain("s", "not-a-uuid", query.ExplainRequest{}); codeOf(t, err) != apperr.CodeValidation {
+		t.Errorf("Explain with a run id that is not a UUID = %v, want VALIDATION", err)
+	}
+	if _, err := q.Explain("s", "6f1c1c28-4a52-4f0b-9d2e-2d9f5a3b7c11", query.ExplainRequest{}); codeOf(t, err) != apperr.CodeNotFound {
+		t.Errorf("Explain of an unknown session = %v, want NOT_FOUND", err)
 	}
 	if registry.Len() != 0 {
 		t.Error("a failed run stayed registered")
