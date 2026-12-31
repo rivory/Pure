@@ -65,6 +65,17 @@ Things we want to remember but are not building yet.
 - Size limits for very large scripts, and a "Start fresh" that clears the saved tabs.
 - How it fits with grouping tabs by connection (see "Tabs that follow their connection"): the groups and the colours are restored as well.
 
+## CSV files for Excel
+
+**Status:** parked (December 2026). Exports are plain CSV: UTF-8 without a BOM, commas, LF, values unchanged.
+
+**The idea:** a "For Excel" choice in the export dialog. Excel on Windows reads a CSV without a BOM in the system's code page, so accents break when the file is opened with a double click, and in many regions it expects semicolons.
+
+**To work out when we come back to it:**
+
+- One choice that sets the BOM, the separator and CRLF together, or one for each.
+- Whether that choice also protects from formulas (a value starting with `=`, `+`, `-` or `@`), which changes the data, so never by default.
+
 ## Open design decisions from the canvas redesign
 
 **Status:** deferred (December 2026). The redesign on the "pureSQL redesign" canvas is complete. These are the points where Claude made a proposal and the decision was left open. Nothing here is built, and none of it blocks the rest of the design.
