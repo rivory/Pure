@@ -413,6 +413,30 @@ func (a *QueryAPI) Run(sessionID string, runID string, request query.Request) (*
 	return res, nil
 }
 
+// Explain returns the plan of one statement on a session, and measures it by
+// running it when request.Analyze is set. Either way nothing it writes is kept,
+// and it is not in the history. runID works as in Run. An error of the statement
+// is in the plan; measuring a statement that writes answers CONFIRM_REQUIRED or
+// CONFIRM_PRODUCTION until request.Confirmed is set.
+func (a *QueryAPI) Explain(sessionID string, runID string, request query.ExplainRequest) (*query.Plan, error) {
+	ctx, release, err := a.runs.Track(a.base(), runID)
+	if err != nil {
+		return nil, fail("Explain", err)
+	}
+	defer release()
+
+	s, ok := a.svc().Session(sessionID)
+	if !ok {
+		return nil, fail("Explain", apperr.New(apperr.CodeNotFound, "This tab has no connection open. Open it again."))
+	}
+	plan, err := s.Explain(ctx, request)
+	if err != nil {
+		return nil, fail("Explain", err)
+	}
+
+	return plan, nil
+}
+
 // Statements cuts a script into its statements, with their byte offsets in it,
 // so that the editor can run the one under the cursor. It does not talk to the
 // server.

@@ -74,6 +74,12 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - Every run is kept in the connection's history, the last 1,000. Passwords written as `PASSWORD '...'` or `password=...` are masked.
 - **Cmd/Ctrl+S** saves a query under a name for its connection, and writes back to it afterwards.
 
+### Reading a plan
+
+- **Explain** (or the "Explain query" command) shows the plan of the selection, or of the statement at the cursor, without running it. It shares the result area with the rows, under **Plan**.
+- **Run with ANALYZE** runs the statement and shows the rows, the time and the share of each step, with the slowest one marked. What it writes is rolled back, also inside your own open transaction. Sequences and effects outside the database are not, so a statement that writes asks first.
+- **Copy JSON** copies the whole plan as the server sent it. Running an `EXPLAIN` you typed shows its rows as usual; there, `EXPLAIN ANALYZE` of a write is not rolled back.
+
 ### Results
 
 - The first 500 rows come with the run; later pages are read from the server (25 to 500 rows per page).
@@ -182,7 +188,7 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Functions, sequences and enum types in the tree
 - [x] Editing with review: staged cell edits and row deletes, applied in one transaction
 - [x] Export of a result to a file, with every row of a result that was cut short
-- [ ] **Plans (S8):** EXPLAIN with a plan viewer
+- [x] A plan viewer for EXPLAIN and EXPLAIN ANALYZE
 - [ ] **Relations and connections (R, 3b):** a relations map from the foreign keys, an SSH tunnel, duplicate and test from the connection manager
 - [ ] **Polish (P):** Windows and Linux builds run by hand (CI only builds them), a screen-reader pass, performance on large databases
 - [ ] **AI phase (A0 to A5):** model spike, AI guard (read-only transactions, escape-attempt tests), Ask AI engine and screens, linear workflows, a library and external providers

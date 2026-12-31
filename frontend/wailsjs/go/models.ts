@@ -314,6 +314,22 @@ export namespace query {
 		}
 	}
 	
+	export class ExplainRequest {
+	    sql: string;
+	    analyze: boolean;
+	    confirmed: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ExplainRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sql = source["sql"];
+	        this.analyze = source["analyze"];
+	        this.confirmed = source["confirmed"];
+	    }
+	}
 	export class Span {
 	    from: number;
 	    to: number;
@@ -477,24 +493,6 @@ export namespace query {
 	        this.rowIds = source["rowIds"];
 	    }
 	}
-	export class Request {
-	    sql: string;
-	    policy: string;
-	    confirmed: boolean;
-	    unrecorded?: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new Request(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.sql = source["sql"];
-	        this.policy = source["policy"];
-	        this.confirmed = source["confirmed"];
-	        this.unrecorded = source["unrecorded"];
-	    }
-	}
 	export class StatementError {
 	    code: string;
 	    sqlState: string;
@@ -515,6 +513,107 @@ export namespace query {
 	        this.detail = source["detail"];
 	        this.hint = source["hint"];
 	        this.position = source["position"];
+	    }
+	}
+	export class PlanNode {
+	    depth: number;
+	    parent: number;
+	    title: string;
+	    relation?: string;
+	    filter?: string;
+	    sortKey?: string;
+	    sortMethod?: string;
+	    cost: number;
+	    planRows: number;
+	    rows: number;
+	    removed: number;
+	    loops: number;
+	    totalMs: number;
+	    selfMs: number;
+	    slowest: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new PlanNode(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.depth = source["depth"];
+	        this.parent = source["parent"];
+	        this.title = source["title"];
+	        this.relation = source["relation"];
+	        this.filter = source["filter"];
+	        this.sortKey = source["sortKey"];
+	        this.sortMethod = source["sortMethod"];
+	        this.cost = source["cost"];
+	        this.planRows = source["planRows"];
+	        this.rows = source["rows"];
+	        this.removed = source["removed"];
+	        this.loops = source["loops"];
+	        this.totalMs = source["totalMs"];
+	        this.selfMs = source["selfMs"];
+	        this.slowest = source["slowest"];
+	    }
+	}
+	export class Plan {
+	    nodes: PlanNode[];
+	    analyzed: boolean;
+	    planningMs: number;
+	    executionMs: number;
+	    triggerMs: number;
+	    json: string;
+	    error?: StatementError;
+	
+	    static createFrom(source: any = {}) {
+	        return new Plan(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.nodes = this.convertValues(source["nodes"], PlanNode);
+	        this.analyzed = source["analyzed"];
+	        this.planningMs = source["planningMs"];
+	        this.executionMs = source["executionMs"];
+	        this.triggerMs = source["triggerMs"];
+	        this.json = source["json"];
+	        this.error = this.convertValues(source["error"], StatementError);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class Request {
+	    sql: string;
+	    policy: string;
+	    confirmed: boolean;
+	    unrecorded?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Request(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sql = source["sql"];
+	        this.policy = source["policy"];
+	        this.confirmed = source["confirmed"];
+	        this.unrecorded = source["unrecorded"];
 	    }
 	}
 	export class ResultSet {

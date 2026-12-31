@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import type { AppError, QueryResult } from "@/api"
+import type { AppError, Plan, QueryResult, StatementError } from "@/api"
 
 // What a query tab is doing, apart from its text. It lives here and not in the
 // tabs store: it is not saved with the tab, and it changes while a run goes on.
@@ -37,7 +37,11 @@ export interface TabRun {
     before: string
     detail: string
     production: boolean
+    // It is asked for to measure the statement (see TabPlan), not to run it.
+    analyze: boolean
   } | null
+  // The plan of the last statement explained, or null; a run takes it away.
+  plan: TabPlan | null
   // Set when the connection was lost: the banner offers to reconnect.
   lost: { hadTx: boolean; connectionKey: string; database: string } | null
   reconnecting: boolean
@@ -67,6 +71,20 @@ export interface TabRun {
   sort: Record<string, Sort>
   // The rows selected in a result set.
   selection: Record<string, Selection>
+}
+
+export interface TabPlan {
+  // The statement that was explained, and the editor's text before it.
+  sql: string
+  before: string
+  estimate: Plan | null
+  // The plan with the rows and times of a run (EXPLAIN ANALYZE).
+  measured: Plan | null
+  // Why the last explain gave no plan. It has no sqlState when it was refused
+  // before it reached the server.
+  error: StatementError | null
+  // What the result area shows; "rows" is the result of the last run.
+  shown: "rows" | "estimate" | "measured"
 }
 
 export interface Sort {
@@ -105,6 +123,7 @@ export const emptyRun: TabRun = {
   sqlBefore: "",
   error: null,
   needsConfirm: null,
+  plan: null,
   lost: null,
   reconnecting: false,
   txAction: null,

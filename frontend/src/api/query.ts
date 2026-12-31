@@ -5,6 +5,7 @@ import {
   CloseAllSessions,
   CloseSession,
   CopyResult,
+  Explain,
   ExportPreview,
   ExportResult,
   Find,
@@ -79,6 +80,20 @@ export function rerun(
       unrecorded: true,
     }),
   )
+}
+
+// explain returns the plan of one statement; with analyze, it runs to be measured,
+// and what it wrote is rolled back. A statement that fails or is cancelled is in
+// the plan (error). Measuring one that writes rejects with CONFIRM_REQUIRED or
+// CONFIRM_PRODUCTION until confirmed is set.
+export function explain(
+  sessionId: string,
+  runId: string,
+  sql: string,
+  analyze: boolean = false,
+  confirmed: boolean = false,
+): Promise<query.Plan> {
+  return call(() => Explain(sessionId, runId, { sql, analyze, confirmed }))
 }
 
 // statements cuts a script into its statements. start and end are byte offsets

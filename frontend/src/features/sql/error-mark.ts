@@ -16,18 +16,30 @@ export interface ErrorMark {
 // A word, a quoted name or a string, else one character.
 const TOKEN = /^(?:[A-Za-z0-9_$\u0080-￿]+|"[^"\n]*"?|'[^'\n]*'?|.)/
 
-// The mark of the last run's failed statement, or null when it has no position
-// or the text that was run has been edited since: the position would be wrong.
-export function errorMark(text: string, run: TabRun): ErrorMark | null {
+// The error on screen, of the last run or of the plan, and the text it is about.
+function shownError(run: TabRun) {
+  if (run.phase === "running") return null
+  if (run.plan && run.plan.shown !== "rows") {
+    const { error, sql, before } = run.plan
+    return { error, sql, before }
+  }
   if (run.phase !== "done") return null
   const error = run.result?.statements.find((s) => s.error)?.error
+  return { error, sql: run.sql, before: run.sqlBefore }
+}
+
+// The mark of the failed statement, or null when it has no position or the text
+// that was run has been edited since: the position would be wrong.
+export function errorMark(text: string, run: TabRun): ErrorMark | null {
+  const shown = shownError(run)
+  const error = shown?.error
   if (!error || error.position < 0) return null
-  const ran = run.sqlBefore + run.sql
+  const ran = shown.before + shown.sql
   // Typing straight after it changes the statement too.
   if (!text.startsWith(ran) || !/^(?:$|[\s;])/.test(text.slice(ran.length)))
     return null
 
-  const byte = byteLength(run.sqlBefore) + error.position
+  const byte = byteLength(shown.before) + error.position
   let from = indexOfByte(text, byte)
   // "at end of input": there is nothing after it to underline.
   if (from >= text.length) from = text.trimEnd().length - 1

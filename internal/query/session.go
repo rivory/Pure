@@ -268,9 +268,9 @@ func (s *Session) Close(ctx context.Context) error {
 	return s.cs.Close(ctx)
 }
 
-// start takes the session for one piece of work: a run, an export or a change of
-// rows. The context it returns ends with ctx, or when the session closes; release
-// gives the session back.
+// start takes the session for one piece of work: a run, an export, a plan or a
+// change of rows. The context it returns ends with ctx, or when the session
+// closes; release gives the session back.
 func (s *Session) start(ctx context.Context) (runCtx context.Context, release func(), err error) {
 	if !s.runMu.TryLock() {
 		return nil, nil, s.busy()

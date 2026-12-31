@@ -270,6 +270,7 @@ export function ReviewDialog({ tabId }: { tabId: string }) {
       <GuardDialog
         detail={reviewing?.confirm ?? null}
         production
+        analyze={false}
         onCancel={() =>
           useStagedStore.setState(({ reviewing: now }) => ({
             reviewing: now && { ...now, confirm: null },

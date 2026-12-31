@@ -4,6 +4,7 @@ import {
   Cancel,
   CloseAllSessions,
   CloseSession,
+  Explain,
   GetPage,
   OpenSession,
   Run,
@@ -20,6 +21,7 @@ vi.mock("../../wailsjs/go/app/QueryAPI", () => ({
   Cancel: vi.fn(),
   CloseAllSessions: vi.fn(),
   CloseSession: vi.fn(),
+  Explain: vi.fn(),
   GetPage: vi.fn(),
   OpenSession: vi.fn(),
   Run: vi.fn(),
@@ -105,6 +107,24 @@ describe("query", () => {
     expect(Run).toHaveBeenLastCalledWith("s1", "r2", {
       sql: "delete from t",
       policy: "user",
+      confirmed: true,
+    })
+  })
+
+  it("explain sends the statement, neither measured nor confirmed unless asked", async () => {
+    vi.mocked(Explain).mockResolvedValue({ nodes: [] } as never)
+
+    await query.explain("s1", "r1", "select 1")
+    expect(Explain).toHaveBeenLastCalledWith("s1", "r1", {
+      sql: "select 1",
+      analyze: false,
+      confirmed: false,
+    })
+
+    await query.explain("s1", "r2", "delete from t", true, true)
+    expect(Explain).toHaveBeenLastCalledWith("s1", "r2", {
+      sql: "delete from t",
+      analyze: true,
       confirmed: true,
     })
   })
