@@ -140,7 +140,7 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
   return (
     <Command
       label={strings.palette.label}
-      // Alt+Enter on a table browses its rows instead.
+      // Alt+Enter on a table shows its structure instead of its rows.
       onKeyDown={(e) => {
         if (e.key !== "Enter" || !e.altKey) return
         const value = e.currentTarget
@@ -149,7 +149,7 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
         const entry = tables.entries.find((t) => tableValue(t) === value)
         if (!entry) return
         e.preventDefault()
-        openTable(entry, true)
+        openTable(entry, false)
       }}
       filter={(value, search, keywords) =>
         value.startsWith(TABLE_VALUE) ||
@@ -173,7 +173,7 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
         {showTables && (
           <TableGroup
             entries={tables.entries}
-            onOpen={(entry) => openTable(entry, false)}
+            onOpen={(entry) => openTable(entry, true)}
           />
         )}
         {showSaved && (
@@ -269,7 +269,7 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
         </span>
         {showTables && (
           <span className="flex items-center gap-1">
-            <Kbd>{isMac ? "⌥↵" : "Alt ↵"}</Kbd> {strings.palette.hintBrowse}
+            <Kbd>{isMac ? "⌥↵" : "Alt ↵"}</Kbd> {strings.palette.hintStructure}
           </span>
         )}
         <span className="flex items-center gap-1">

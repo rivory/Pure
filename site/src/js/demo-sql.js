@@ -93,7 +93,7 @@
         '<div class="aw-ed"><pre class="ed__nums" aria-hidden="true"></pre><div class="ed__field"><pre class="ed__hl" aria-hidden="true"><code></code></pre>' +
         '<textarea class="ed__ta" id="sq-ta" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="SQL editor" aria-describedby="sq-help" aria-autocomplete="list" aria-controls="sq-list"></textarea>' +
         '<ul class="ed__list" id="sq-list" role="listbox" aria-label="Suggestions" hidden></ul><span class="ed__probe" aria-hidden="true">0000000000</span></div></div>' +
-        '<div class="aw-bar"><button type="button" class="abtn abtn--primary" data-run>Run<kbd>⌘↵</kbd></button><span class="aw-hint" id="sq-help">Cmd or Ctrl+Enter runs. Tab accepts a suggestion, Esc closes it.</span></div>' +
+        '<div class="aw-bar"><button type="button" class="abtn abtn--primary" data-run>Run<kbd>⇧↵</kbd></button><span class="aw-hint" id="sq-help">Shift+Enter runs. Tab accepts a suggestion, Esc closes it.</span></div>' +
         '<div class="aw-out" data-out></div>';
       var tools = host.parentNode.querySelector('[data-tools]');
       if (tools) tools.innerHTML = '<span class="tools__k" id="sq-ex">Load an example</span>' + EX.map(function (e, i) { return '<button type="button" class="chip" data-ex="' + i + '" aria-describedby="sq-ex">' + esc(e.name) + '</button>'; }).join('');
@@ -201,7 +201,7 @@
       ta.addEventListener('click', closeList);
       ta.addEventListener('keydown', function (e) {
         var open = !list.hidden;
-        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runNow(false); return; }
+        if (e.shiftKey && e.key === 'Enter') { e.preventDefault(); runNow(false); return; }
         if ((e.ctrlKey || e.metaKey) && e.key === ' ') { e.preventDefault(); suggest(true); return; }
         if (!open) return;
         if (e.key === 'ArrowDown') { e.preventDefault(); choose(S.at + 1); }

@@ -109,7 +109,7 @@ describe("SchemaPanel", () => {
     expect(schema.getSnapshot).not.toHaveBeenCalled()
   })
 
-  it("lists the tables of public, without a schema row, and opens one to its columns", async () => {
+  it("lists the tables of public, without a schema row or their columns", async () => {
     activate("a")
     const user = userEvent.setup()
     renderPanel()
@@ -117,8 +117,8 @@ describe("SchemaPanel", () => {
     await user.click(await item("orders"))
 
     expect(screen.queryByRole("treeitem", { name: "public" })).toBeNull()
-    expect(await item("orders")).toHaveAttribute("aria-expanded", "true")
-    expect(screen.getByText("customer_email")).toBeInTheDocument()
+    expect(await item("orders")).not.toHaveAttribute("aria-expanded")
+    expect(screen.queryByText(/customer_email/)).toBeNull()
     expect(screen.getByText("view")).toBeInTheDocument()
     expect(screen.getByRole("combobox", { name: "Schema" })).toHaveTextContent(
       "public",
@@ -135,7 +135,7 @@ describe("SchemaPanel", () => {
       screen.getByLabelText("Filter tables, columns and objects"),
       "email",
     )
-    expect(screen.getByText("customer_email")).toBeInTheDocument()
+    expect(screen.getByText("column customer_email")).toBeInTheDocument()
     expect(screen.queryByRole("treeitem", { name: "big_orders" })).toBeNull()
 
     await user.clear(
@@ -267,7 +267,7 @@ describe("SchemaPanel", () => {
     expect(runTab).toHaveBeenCalledTimes(1)
   })
 
-  it("moves and opens with the keyboard", async () => {
+  it("moves with the keyboard: Enter for the rows, Alt+Enter for the structure", async () => {
     activate("a")
     const user = userEvent.setup()
     renderPanel()
@@ -275,14 +275,70 @@ describe("SchemaPanel", () => {
     orders.focus()
 
     await user.keyboard("{ArrowRight}")
-    expect(orders).toHaveAttribute("aria-expanded", "true")
-    // Down to the first column, then left goes back to its table.
-    await user.keyboard("{ArrowDown}{ArrowLeft}")
     expect(orders).toHaveFocus()
-    await user.keyboard("{ArrowLeft}")
-    expect(orders).toHaveAttribute("aria-expanded", "false")
     await user.keyboard("{ArrowDown}")
     expect(await item("big_orders")).toHaveFocus()
+    await user.keyboard("{ArrowUp}{Enter}")
+    expect(runTab).toHaveBeenCalledTimes(1)
+    expect(useTabsStore.getState().tabs.at(-1)).toMatchObject({
+      kind: "query",
+      title: "orders",
+    })
+
+    await user.keyboard("{Alt>}{Enter}{/Alt}")
+    expect(runTab).toHaveBeenCalledTimes(1)
+    expect(useTabsStore.getState().tabs.at(-1)).toMatchObject({
+      kind: "table",
+      table: "orders",
+    })
+  })
+
+  it("opens a partitioned table to its partitions with the keyboard", async () => {
+    activate("a")
+    const parts = makeSnapshot([
+      {
+        name: "public",
+        tables: [{ name: "events" }, { name: "events_2026" }],
+      },
+    ])
+    Object.assign(parts.schemas[0].relations[1], {
+      parentSchema: "public",
+      parent: "events",
+    })
+    vi.mocked(schema.getSnapshot).mockResolvedValue(parts)
+    const user = userEvent.setup()
+    renderPanel()
+    const events = await item("events")
+    events.focus()
+
+    await user.keyboard("{ArrowRight}")
+    expect(events).toHaveAttribute("aria-expanded", "true")
+    await user.keyboard("{ArrowRight}")
+    expect(await item("events_2026")).toHaveFocus()
+    await user.keyboard("{ArrowLeft}{ArrowLeft}")
+    expect(events).toHaveFocus()
+    expect(events).toHaveAttribute("aria-expanded", "false")
+    await user.keyboard(" ")
+    expect(events).toHaveAttribute("aria-expanded", "true")
+  })
+
+  it("opens the structure of a table the role cannot read", async () => {
+    activate("a")
+    const locked = makeSnapshot([
+      { name: "public", tables: [{ name: "secret" }] },
+    ])
+    Object.assign(locked.schemas[0].relations[0], { canSelect: false })
+    vi.mocked(schema.getSnapshot).mockResolvedValue(locked)
+    const user = userEvent.setup()
+    renderPanel()
+
+    await user.dblClick(await item("secret"))
+
+    expect(runTab).not.toHaveBeenCalled()
+    expect(useTabsStore.getState().tabs.at(-1)).toMatchObject({
+      kind: "table",
+      table: "secret",
+    })
   })
 
   it("shows the error with its code, and reads again on Retry", async () => {

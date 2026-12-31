@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -214,7 +214,7 @@ describe("QueryPane", () => {
 
     await user.click(screen.getByRole("button", { name: /^Run/ }))
     await screen.findByText("Cancelled after 6 s")
-    await user.click(screen.getByRole("button", { name: /^Run\s?(⌘|Ctrl)/ }))
+    await user.click(screen.getByRole("button", { name: /^Run\s?(⇧|Shift)/ }))
 
     expect(screen.getByText("Cancelled after 6 s")).toBeInTheDocument()
     expect(screen.queryByText(/Query failed/)).toBeNull()
@@ -668,7 +668,43 @@ describe("what runs", () => {
     await waitFor(() => expect(sent()).toBe("select 1"))
   })
 
-  it("is everything with Shift", async () => {
+  const editorBox = () => document.querySelector<HTMLElement>(".cm-content")!
+
+  it("is the statement at the cursor with Shift+Enter in the editor", async () => {
+    const user = renderScript()
+    act(() => editorBox().focus())
+
+    await user.keyboard("{Shift>}{Enter}{/Shift}")
+
+    await waitFor(() => expect(sent()).toBe("select 1"))
+    expect(query.run).toHaveBeenCalledTimes(1)
+    expect(useTabsStore.getState().tabs[0]).toMatchObject({ queryText: script })
+  })
+
+  it("runs once with Shift+Enter on the Run button, and from nowhere in particular", async () => {
+    const user = renderScript()
+    screen.getByRole("button", { name: /^Run/ }).focus()
+    await user.keyboard("{Shift>}{Enter}{/Shift}")
+    await waitFor(() => expect(query.run).toHaveBeenCalledTimes(1))
+
+    await screen.findByRole("button", { name: /^Run/ })
+    act(() => (document.activeElement as HTMLElement | null)?.blur())
+    await user.keyboard("{Shift>}{Enter}{/Shift}")
+    await waitFor(() => expect(query.run).toHaveBeenCalledTimes(2))
+  })
+
+  it("is nothing with Mod+Enter (Ctrl here), which leaves the text alone", async () => {
+    const user = renderScript()
+    act(() => editorBox().focus())
+
+    await user.keyboard("{Control>}{Enter}{/Control}")
+
+    expect(query.statements).not.toHaveBeenCalled()
+    expect(query.run).not.toHaveBeenCalled()
+    expect(useTabsStore.getState().tabs[0]).toMatchObject({ queryText: script })
+  })
+
+  it("is everything with Cmd+Shift+Enter", async () => {
     const user = renderScript()
     screen.getByRole("button", { name: /^Run/ }).focus()
 
@@ -939,6 +975,7 @@ describe("find in a result", () => {
 
     await user.keyboard("{Shift>}{Enter}{/Shift}")
     expect(screen.getByText("2 of 2")).toBeInTheDocument()
+    expect(query.run).toHaveBeenCalledTimes(1)
 
     await user.keyboard("{Escape}")
     expect(cell("ann")).not.toHaveAttribute("data-found")
