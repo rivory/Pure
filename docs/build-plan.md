@@ -275,6 +275,7 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
   - **What can be edited:** the rows of a plain `SELECT` from one table that shows its whole primary key. A view, a join, a grouping, a key column, a generated column or a key of an unusual type is read-only, and a double-click says why. So are rows read inside an open transaction.
   - **How it is written** (`internal/query/changes.go`, `apply.go`): every row is locked and its shown values compared with what was read, before the first write; each statement must touch exactly one row, or all is rolled back. Values are parameters. A value too long for its column is refused, not cut. At most 1,000 rows at a time.
   - **Known limits:** a number is rounded to the scale of its column and a trigger can change a value, as with any UPDATE. Only the columns in the result are compared, so a change to another column is not a conflict.
+  - **Linked rows** (`linked.go`): when rows are deleted, the review names the other tables that a foreign key would change: those that lose rows (`ON DELETE CASCADE`, followed through further tables) and those whose link is cleared (`SET NULL`, `SET DEFAULT`). Tables linked directly have a count, up to 1,000+, when it is quick and exact. If the check fails, the review says so. Not covered: what triggers do, and `ON UPDATE` actions set off by a cleared link.
   - Not built: inserting rows, the row inspector of the canvas.
 
 ### Stage R: relations map (M)
