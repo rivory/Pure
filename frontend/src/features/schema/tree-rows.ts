@@ -4,13 +4,13 @@ import { strings } from "@/shared/strings"
 const objectKinds = strings.schema.objectKinds
 
 // The rows of the sidebar tree, as a flat list: the tables and views of one
-// schema, their columns (and partitions) when they are open, then its
-// functions, sequences and enum types. The component only
-// draws them. The rules are the canvas's (Sql.dc.html, "tree"), except that the
-// schema is chosen in a select and is not a row: a filter opens a table only
-// when one of its columns matches, showing just the matching columns.
+// schema, then its functions, sequences and enum types. The component only draws
+// them. Unlike the canvas (Sql.dc.html, "tree"), the schema is chosen in a
+// select and is not a row, and a table does not open to its columns: they are in
+// its structure tab. Only a partitioned table opens, to its partitions. The
+// filter still searches the columns, and the row says which one matched.
 
-export type RowKind = "relation" | "column" | "object" | "more"
+export type RowKind = "relation" | "object" | "more"
 
 export interface TreeRow {
   // Stable across renders: `t:schema.table`.
@@ -18,8 +18,8 @@ export interface TreeRow {
   kind: RowKind
   depth: number
   label: string
-  // At the right edge: the kind of a relation ("table"), the type of a column
-  // ("integer, key").
+  // At the right edge: the kind ("table"), or the column that matched the filter
+  // when the name did not ("column email").
   detail: string
   hasChildren: boolean
   open: boolean
@@ -48,15 +48,6 @@ export const MAX_ROWS = 500
 
 export const relationId = (schema: string, name: string) =>
   `t:${schema}.${name}`
-
-// The names of the columns that are part of the primary key.
-function keyColumns(rel: Relation): Set<string> {
-  const keys = new Set<string>()
-  for (const c of rel.constraints) {
-    if (c.kind === "primary") c.columns.forEach((col) => keys.add(col))
-  }
-  return keys
-}
 
 // The partitions in a schema of each table of that schema, by parent name. A
 // partition whose parent is in another schema is listed on its own.
@@ -91,16 +82,19 @@ export const objectLabel = (o: SchemaObject) =>
 const objectMatches = (q: string) => (o: SchemaObject) =>
   !q || objectLabel(o).toLowerCase().includes(q)
 
-const columnHits = (rel: Relation, q: string) =>
-  q ? rel.columns.filter((c) => c.name.toLowerCase().includes(q)) : []
+const nameMatches = (rel: Relation, q: string) =>
+  rel.name.toLowerCase().includes(q)
+
+const columnHit = (rel: Relation, q: string) =>
+  rel.columns.find((c) => c.name.toLowerCase().includes(q))
 
 // Whether a relation, or one of its partitions, matches the filter by its own
 // name or a column's.
 function matcher(children: Map<string, Relation[]>, q: string) {
   const matches = (rel: Relation): boolean =>
     !q ||
-    rel.name.toLowerCase().includes(q) ||
-    columnHits(rel, q).length > 0 ||
+    nameMatches(rel, q) ||
+    columnHit(rel, q) !== undefined ||
     (children.get(rel.name) ?? []).some(matches)
   return matches
 }
@@ -125,36 +119,22 @@ export function flattenTree(
   const emit = (rel: Relation, depth: number) => {
     const id = relationId(node.name, rel.name)
     const partitions = (children.get(rel.name) ?? []).filter(matches)
-    const hits = columnHits(rel, q)
-    const isOpen = q ? hits.length > 0 || partitions.length > 0 : open.has(id)
+    const hasChildren = partitions.length > 0
+    const isOpen = hasChildren && (q !== "" || open.has(id))
+    const hit = q && !nameMatches(rel, q) ? columnHit(rel, q) : undefined
     push({
       id,
       kind: "relation",
       depth,
       label: rel.name,
-      detail: rel.kind,
-      hasChildren: rel.columns.length > 0 || partitions.length > 0,
+      detail: hit ? strings.palette.column(hit.name) : rel.kind,
+      hasChildren,
       open: isOpen,
       canSelect: rel.canSelect,
       schema: node.name,
       relation: rel,
     })
     if (!isOpen) return
-
-    const keys = keyColumns(rel)
-    for (const col of q ? hits : rel.columns) {
-      push({
-        id: `${id}.${col.name}`,
-        kind: "column",
-        depth: depth + 1,
-        label: col.name,
-        detail: keys.has(col.name) ? `${col.type}, key` : col.type,
-        hasChildren: false,
-        open: false,
-        canSelect: rel.canSelect,
-        schema: node.name,
-      })
-    }
     for (const child of partitions) emit(child, depth + 1)
   }
   for (const rel of top.filter(matches)) emit(rel, 0)
