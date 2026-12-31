@@ -66,6 +66,10 @@ async function open(snapshot: Snapshot = shop, table?: string) {
   } else {
     await user.click(screen.getByRole("button", { name: "Open" }))
   }
+  // The map has its own tests.
+  if (snapshot.foreignKeys.length > 0) {
+    await user.click(await screen.findByRole("button", { name: "One table" }))
+  }
   return user
 }
 
@@ -268,7 +272,9 @@ describe("the states", () => {
     vi.mocked(schema.getSnapshot).mockResolvedValue(shop)
     await user.click(button("Try again"))
 
-    expect(await screen.findByText(/^Showing users/)).toBeVisible()
+    expect(
+      await screen.findByRole("list", { name: "Map of the linked tables" }),
+    ).toBeVisible()
   })
 
   it("says when the database has no foreign keys", async () => {

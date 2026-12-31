@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { X } from "lucide-react"
-import { connectionKey } from "@/features/connections/connection-key"
-import { useConnections } from "@/features/connections/queries"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/input"
@@ -22,25 +20,25 @@ const FOUND = 6
 // the way back. `table` is the one in the middle, if there is one.
 export function TableDetails({
   graph,
-  connectionId,
   title,
+  totals,
   table,
   back,
   onBack,
   onGo,
   onBrowse,
+  onFindPath,
 }: {
   graph: Graph
-  connectionId: string
   title: string
+  totals: string
   table?: GraphTable
   back?: GraphTable
   onBack: () => void
   onGo: (table: GraphTable) => void
   onBrowse: (table: GraphTable) => void
+  onFindPath: () => void
 }) {
-  const { data: connections } = useConnections()
-  const connection = connections?.find((c) => connectionKey(c) === connectionId)
   const [query, setQuery] = useState("")
   const total = useMemo(() => findTables(graph, "").length, [graph])
   const found = useMemo(() => findTables(graph, query), [graph, query])
@@ -54,9 +52,7 @@ export function TableDetails({
     <>
       <div>
         <h3 className="text-base font-medium wrap-anywhere">{title}</h3>
-        <p className="text-xs text-ps-muted">
-          {text.totals(total, graph.links.length, connection?.name ?? "")}
-        </p>
+        <p className="text-xs text-ps-muted">{totals}</p>
       </div>
       {back && (
         <Button
@@ -108,17 +104,21 @@ export function TableDetails({
             ? text.findMore(found.length - FOUND)
             : ""}
       </p>
-      {table && (
-        <Button
-          type="button"
-          size="sm"
-          className="self-start"
-          disabled={!table.canSelect}
-          onClick={() => onBrowse(table)}
-        >
-          {text.browse}
+      <div className="flex flex-wrap gap-2">
+        {table && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={!table.canSelect}
+            onClick={() => onBrowse(table)}
+          >
+            {text.browse}
+          </Button>
+        )}
+        <Button type="button" size="sm" variant="outline" onClick={onFindPath}>
+          {text.findPath}
         </Button>
-      )}
+      </div>
     </>
   )
 }

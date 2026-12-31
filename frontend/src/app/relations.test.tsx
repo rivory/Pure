@@ -63,11 +63,11 @@ beforeEach(() => {
 // Through the commands: Shift+Cmd+P, then its name.
 async function openLayer(user: ReturnType<typeof userEvent.setup>) {
   await user.keyboard("{Shift>}{Meta>}P{/Meta}{/Shift}")
-  await screen.findByRole("option", { name: /Show relations/ })
-  await user.keyboard("show relations{Enter}")
+  await screen.findByRole("option", { name: /Show on map/ })
+  await user.keyboard("show on map{Enter}")
 }
 
-describe("Show relations", () => {
+describe("Show on map", () => {
   it("opens from the commands, and gives the focus back to the editor", async () => {
     const user = userEvent.setup()
     renderWithProviders(<App />)
@@ -93,17 +93,18 @@ describe("Show relations", () => {
       user.pointer({ keys: "[MouseRight]", target })
     await menu(await screen.findByRole("treeitem", { name: "recent" }))
     expect(screen.getByRole("menuitem", { name: "Copy name" })).toBeVisible()
-    expect(
-      screen.queryByRole("menuitem", { name: "Show relations" }),
-    ).toBeNull()
+    expect(screen.queryByRole("menuitem", { name: "Show on map" })).toBeNull()
     await user.keyboard("{Escape}")
 
     const row = screen.getByRole("treeitem", { name: "users" })
     await menu(row)
-    await user.click(screen.getByRole("menuitem", { name: "Show relations" }))
+    await user.click(screen.getByRole("menuitem", { name: "Show on map" }))
 
-    expect(within(await layer()).getByText(/^Showing users/)).toBeVisible()
-    await user.keyboard("{Escape}")
+    expect(
+      within(await layer()).getByRole("button", { name: /^users, points to/ }),
+    ).toHaveAttribute("aria-pressed", "true")
+    // The first one lets go of the table.
+    await user.keyboard("{Escape}{Escape}")
 
     await closed()
     await waitFor(() => expect(row).toHaveFocus())
@@ -120,11 +121,11 @@ describe("Show relations", () => {
     })
     renderWithProviders(<App />)
 
-    await user.click(
-      await screen.findByRole("button", { name: "Show relations" }),
-    )
+    await user.click(await screen.findByRole("button", { name: "Show on map" }))
 
-    expect(within(await layer()).getByText(/^Showing users/)).toBeVisible()
+    expect(
+      within(await layer()).getByRole("button", { name: /^users, points to/ }),
+    ).toHaveAttribute("aria-pressed", "true")
   })
 
   it("puts the focus in the editor of the tab it opens", async () => {
@@ -132,9 +133,10 @@ describe("Show relations", () => {
     renderWithProviders(<App />)
     await openLayer(user)
     await layer()
+    await user.click(await screen.findByRole("button", { name: "List" }))
     await user.click(
       await screen.findByRole("button", {
-        name: "user_id to id, link details",
+        name: "orders.user_id",
       }),
     )
 
