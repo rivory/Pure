@@ -28,6 +28,9 @@ func newKeychain() secrets.Store { return keychain{secrets.NewMemory()} }
 // bg is the context of calls that need none.
 var bg = context.Background()
 
+// creds are the credentials of a connection without a tunnel.
+func creds(password string) model.Credentials { return model.Credentials{Password: password} }
+
 // newService returns a service on a temporary store and an in-memory secrets
 // store.
 func newService(t *testing.T) (*Service, secrets.Store) {

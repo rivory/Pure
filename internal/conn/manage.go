@@ -14,7 +14,7 @@ import (
 )
 
 // Duplicate saves a copy of a connection, last in the list, and returns it as
-// the frontend sees it. What is known of its password is copied too, here and
+// the frontend sees it. What is known of its secrets is copied too, here and
 // never through the frontend; a copy whose password is not known asks for it.
 // It does not connect.
 func (c *Service) Duplicate(ctx context.Context, id string) (model.Connection, error) {
@@ -36,6 +36,11 @@ func (c *Service) Duplicate(ctx context.Context, id string) (model.Connection, e
 		return model.Connection{}, err
 	}
 
+	sshSecret, err := c.sshSecret(id, model.SSH(source.SSH), source.SavePassword)
+	if err != nil {
+		return model.Connection{}, err
+	}
+
 	names := make(map[string]bool, len(stored))
 	for _, sc := range stored {
 		names[sc.Name] = true
@@ -45,20 +50,30 @@ func (c *Service) Duplicate(ctx context.Context, id string) (model.Connection, e
 	copied.Name = copyName(source.Name, names)
 	copied.CreatedAt = time.Time{} // now
 
-	saved := known && source.SavePassword && c.hasKeychain()
+	copies := map[string]string{}
+	if known {
+		copies[copied.ID] = password
+	}
+	if sshSecret != "" {
+		copies[sshKey(copied.ID)] = sshSecret
+	}
+	saved := source.SavePassword && c.hasKeychain()
 	if saved {
-		if err := c.secrets.Set(copied.ID, password); err != nil {
-			return model.Connection{}, fmt.Errorf("store password: %w", err)
+		for key, secret := range copies {
+			if err := c.secrets.Set(key, secret); err != nil {
+				_ = c.deleteSecrets(copied.ID)
+				return model.Connection{}, fmt.Errorf("store password: %w", err)
+			}
 		}
 	}
 	if err := c.store.SaveConnection(ctx, copied); err != nil {
 		if saved {
-			_ = c.secrets.Delete(copied.ID) // do not leave an orphaned secret
+			_ = c.deleteSecrets(copied.ID) // do not leave an orphaned secret
 		}
 		return model.Connection{}, err
 	}
-	if known {
-		c.sessionSet(copied.ID, password)
+	for key, secret := range copies {
+		c.sessionSet(key, secret)
 	}
 
 	sc, position, err := c.find(ctx, copied.ID)

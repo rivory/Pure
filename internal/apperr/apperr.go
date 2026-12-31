@@ -18,6 +18,7 @@ import (
 	"pureSQL/internal/logx"
 	"pureSQL/internal/model"
 	"pureSQL/internal/secrets"
+	"pureSQL/internal/sshtunnel"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -46,6 +47,18 @@ const (
 	CodeConfirmProduction = "CONFIRM_PRODUCTION"
 	// CodePermissionDenied: the role may not read this (SQLSTATE 42501).
 	CodePermissionDenied = "PERMISSION_DENIED"
+	// CodeSSHHostUnknown: the SSH server is not known yet. SSHHost has its
+	// fingerprint. Ask the user to check it, call TrustSSHHost, and try again.
+	CodeSSHHostUnknown = "SSH_HOST_UNKNOWN"
+	// CodeSSHHostChanged: the SSH server showed another key than the known one.
+	// Refused: the message names the file and line to edit.
+	CodeSSHHostChanged = "SSH_HOST_CHANGED"
+	CodeSSHAuthFailed  = "SSH_AUTH_FAILED"
+	// CodeSSHSecretRequired: like CodePasswordRequired, for the SSH password or
+	// the passphrase of the key.
+	CodeSSHSecretRequired = "SSH_SECRET_REQUIRED"
+	// CodeSSHFailed: any other failure of the tunnel; the message says which.
+	CodeSSHFailed = "SSH_FAILED"
 )
 
 // WireJSON selects what the frontend receives for an error. Wails sends the
@@ -64,8 +77,17 @@ type Error struct {
 	Detail string `json:"detail,omitempty"`
 	// Retryable is true when trying again later may succeed.
 	Retryable bool `json:"retryable"`
+	// SSHHost comes with CodeSSHHostUnknown only.
+	SSHHost *SSHHost `json:"sshHost,omitempty"`
 
 	cause error
+}
+
+// SSHHost is a server the user is asked to trust.
+type SSHHost struct {
+	Address     string `json:"address"` // host:port
+	KeyType     string `json:"keyType"`
+	Fingerprint string `json:"fingerprint"`
 }
 
 // Error returns the message shown to the user.
@@ -91,8 +113,9 @@ func Wrap(code string, err error) *Error {
 
 // From returns err as an *Error. An *Error anywhere in the chain is returned
 // unchanged, nil gives nil, and anything else is classified here. The message
-// is the original text of the error, except for a server that refused TLS,
-// whose message says what to change (the original stays reachable as the cause).
+// is the original text of the error, except for a server that refused TLS and for
+// a tunnel, whose messages say what to change (the original stays reachable as
+// the cause).
 func From(err error) *Error {
 	if err == nil {
 		return nil
@@ -111,6 +134,11 @@ func From(err error) *Error {
 
 // classify sets the code of e, and the retry flag and detail that go with it.
 func classify(err error, e *Error) {
+	var tunnel *sshtunnel.Error
+	if errors.As(err, &tunnel) {
+		classifySSH(tunnel, e)
+		return
+	}
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) {
 		e.Detail = logx.Redact(pg.Detail)
@@ -139,6 +167,31 @@ func classify(err error, e *Error) {
 	default:
 		// Includes model.ErrUnavailable.
 		e.Code = CodeInternal
+	}
+}
+
+// classifySSH sets the code of an error of the SSH tunnel. The message is the
+// tunnel's own, without what the database driver wraps around it.
+func classifySSH(err *sshtunnel.Error, e *Error) {
+	e.Message = logx.Redact(err.Error())
+
+	var unknown *sshtunnel.UnknownHostError
+	var changed *sshtunnel.ChangedHostError
+	switch {
+	case errors.As(err, &unknown):
+		e.Code = CodeSSHHostUnknown
+		e.SSHHost = &SSHHost{Address: unknown.Address, KeyType: unknown.KeyType, Fingerprint: unknown.Fingerprint}
+	case errors.As(err, &changed):
+		e.Code = CodeSSHHostChanged
+	case errors.Is(err, sshtunnel.ErrSecretRequired):
+		e.Code = CodeSSHSecretRequired
+	case errors.Is(err, sshtunnel.ErrAuthFailed):
+		e.Code = CodeSSHAuthFailed
+	case errors.Is(err, context.Canceled):
+		e.Code = CodeCancelled
+	default:
+		e.Code = CodeSSHFailed
+		e.Retryable = err.Step == sshtunnel.StepReach || err.Step == sshtunnel.StepForward
 	}
 }
 

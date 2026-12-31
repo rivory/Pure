@@ -65,7 +65,7 @@ func TestAddThenList(t *testing.T) {
 	svc, _, _ := offlineService(t, t.TempDir())
 
 	for _, name := range []string{"first", "second"} {
-		if _, err := svc.Add(bg, newConn(name, "pw"), "pw"); err != nil {
+		if _, err := svc.Add(bg, newConn(name, "pw"), creds("pw")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -104,7 +104,7 @@ func TestListConnectionsEmptyIsNotNull(t *testing.T) {
 
 func TestListConnectionsJSONHasNoPassword(t *testing.T) {
 	svc, _, _ := offlineService(t, t.TempDir())
-	if _, err := svc.Add(bg, newConn("c", "hunter2-secret"), "hunter2-secret"); err != nil {
+	if _, err := svc.Add(bg, newConn("c", "hunter2-secret"), creds("hunter2-secret")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -135,7 +135,7 @@ func TestAddStoresPasswordInSecretsOnly(t *testing.T) {
 	svc, sec, tested := offlineService(t, dir)
 	const pw = "needle-7f3a91"
 
-	if _, err := svc.Add(bg, newConn("c", ""), pw); err != nil {
+	if _, err := svc.Add(bg, newConn("c", ""), creds(pw)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -181,7 +181,7 @@ func TestAddIgnoresClientUUIDAndType(t *testing.T) {
 	in.Type = model.Mysql
 	in.Uuid = save(t, svc, newConn("other", "x")).Uuid // an existing id
 
-	if _, err := svc.Add(bg, in, "pw"); err != nil {
+	if _, err := svc.Add(bg, in, creds("pw")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -201,7 +201,7 @@ func TestAddFailedTestSavesNothing(t *testing.T) {
 	boom := errors.New("connection refused")
 	svc.testConn = func(context.Context, model.Connection) error { return boom }
 
-	if _, err := svc.Add(bg, newConn("c", ""), "pw"); !errors.Is(err, boom) {
+	if _, err := svc.Add(bg, newConn("c", ""), creds("pw")); !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want %v", err, boom)
 	}
 
@@ -215,7 +215,7 @@ func TestAddFailedTestSavesNothing(t *testing.T) {
 
 func TestUpdateKeepsOrPassword(t *testing.T) {
 	svc, sec, tested := offlineService(t, t.TempDir())
-	if _, err := svc.Add(bg, newConn("c", ""), "old"); err != nil {
+	if _, err := svc.Add(bg, newConn("c", ""), creds("old")); err != nil {
 		t.Fatal(err)
 	}
 	conns, _ := svc.List(bg)
@@ -225,7 +225,7 @@ func TestUpdateKeepsOrPassword(t *testing.T) {
 	edit.Type = model.Mysql // the client cannot change it
 
 	// An empty password keeps the current one, and tests with it.
-	if err := svc.Update(bg, edit, ""); err != nil {
+	if err := svc.Update(bg, edit, creds("")); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := sec.Get(edit.Uuid.String()); got != "old" {
@@ -243,7 +243,7 @@ func TestUpdateKeepsOrPassword(t *testing.T) {
 	}
 
 	// A new password replaces it.
-	if err := svc.Update(bg, edit, "new"); err != nil {
+	if err := svc.Update(bg, edit, creds("new")); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := sec.Get(edit.Uuid.String()); got != "new" {
@@ -256,7 +256,7 @@ func TestUpdateKeepsOrPassword(t *testing.T) {
 
 func TestUpdateFailedTestChangesNothing(t *testing.T) {
 	svc, sec, _ := offlineService(t, t.TempDir())
-	if _, err := svc.Add(bg, newConn("c", ""), "old"); err != nil {
+	if _, err := svc.Add(bg, newConn("c", ""), creds("old")); err != nil {
 		t.Fatal(err)
 	}
 	conns, _ := svc.List(bg)
@@ -264,7 +264,7 @@ func TestUpdateFailedTestChangesNothing(t *testing.T) {
 	edit.Name = "renamed"
 	svc.testConn = func(context.Context, model.Connection) error { return errors.New("nope") }
 
-	if err := svc.Update(bg, edit, "new"); err == nil {
+	if err := svc.Update(bg, edit, creds("new")); err == nil {
 		t.Fatal("update succeeded")
 	}
 	after, _ := svc.List(bg)
@@ -284,7 +284,7 @@ func TestUpdateUnknownConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := svc.Update(bg, in, "pw"); !errors.Is(err, ErrConnectionNotFound) {
+	if err := svc.Update(bg, in, creds("pw")); !errors.Is(err, ErrConnectionNotFound) {
 		t.Errorf("err = %v, want ErrConnectionNotFound", err)
 	}
 }
@@ -299,7 +299,7 @@ func TestUpdateWithoutSecretAndEmptyPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := svc.Update(bg, saved, ""); err != nil {
+	if err := svc.Update(bg, saved, creds("")); err != nil {
 		t.Fatalf("edit after a restart: %v", err)
 	}
 	if _, err := sec.Get(saved.Uuid.String()); !errors.Is(err, secrets.ErrNotFound) {
@@ -354,7 +354,7 @@ func TestSetActiveConnectionUnknownUUID(t *testing.T) {
 
 func TestResolveUsesSecretsAndEscapes(t *testing.T) {
 	svc, sec, _ := offlineService(t, t.TempDir())
-	if _, err := svc.Add(bg, newConn("c", ""), reservedPassword); err != nil {
+	if _, err := svc.Add(bg, newConn("c", ""), creds(reservedPassword)); err != nil {
 		t.Fatal(err)
 	}
 	conns, _ := svc.List(bg)
@@ -400,13 +400,14 @@ func TestUnavailableService(t *testing.T) {
 	calls := map[string]func() error{
 		"ListConnections": func() error { _, err := svc.List(bg); return err },
 		"AddConnection": func() error {
-			_, err := svc.Add(bg, model.Connection{}, "")
+			_, err := svc.Add(bg, model.Connection{}, creds(""))
 			return err
 		},
 		"UpdateConnection": func() error {
-			return svc.Update(bg, model.Connection{}, "")
+			return svc.Update(bg, model.Connection{}, creds(""))
 		},
 		"Duplicate":           func() error { _, err := svc.Duplicate(bg, "x"); return err },
+		"TrustSSHHost":        func() error { return svc.TrustSSHHost("h:22", "x") },
 		"TestSaved":           func() error { return svc.TestSaved(bg, "x") },
 		"SetActiveConnection": func() error { return svc.SetActive(bg, model.Connection{}) },
 		"Resolve":             func() error { _, err := svc.Resolve(bg, "x"); return err },

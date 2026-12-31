@@ -18,6 +18,7 @@ import (
 
 	"pureSQL/internal/model"
 	"pureSQL/internal/secrets"
+	"pureSQL/internal/sshtunnel"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -110,6 +111,43 @@ func TestFromMapsEveryRow(t *testing.T) {
 				t.Errorf("the original error is not reachable with errors.Is")
 			}
 		})
+	}
+}
+
+func TestFromMapsTheTunnel(t *testing.T) {
+	unknown := &sshtunnel.UnknownHostError{Address: "h:22", KeyType: "ssh-ed25519", Fingerprint: "SHA256:x"}
+	changed := &sshtunnel.ChangedHostError{Address: "h:22", File: "/f", Line: 3}
+	for _, tc := range []struct {
+		step      sshtunnel.Step
+		cause     error
+		code      string
+		retryable bool
+	}{
+		{sshtunnel.StepHostKey, unknown, CodeSSHHostUnknown, false},
+		{sshtunnel.StepHostKey, changed, CodeSSHHostChanged, false},
+		{sshtunnel.StepHostKey, errors.New("unreadable"), CodeSSHFailed, false},
+		{sshtunnel.StepSignIn, sshtunnel.ErrSecretRequired, CodeSSHSecretRequired, false},
+		{sshtunnel.StepSignIn, sshtunnel.ErrAuthFailed, CodeSSHAuthFailed, false},
+		{sshtunnel.StepSignIn, nil, CodeSSHFailed, false},
+		{sshtunnel.StepReach, context.Canceled, CodeCancelled, false},
+		{sshtunnel.StepReach, context.DeadlineExceeded, CodeSSHFailed, true},
+		{sshtunnel.StepReach, syscall.ECONNREFUSED, CodeSSHFailed, true},
+		{sshtunnel.StepForward, errors.New("no"), CodeSSHFailed, true},
+	} {
+		err := &sshtunnel.Error{Step: tc.step, Msg: "what to do", Err: tc.cause}
+		// As it comes from a pool that reconnects: wrapped by the driver.
+		got := From(&connectFailure{fmt.Errorf("dial error: %w", err)})
+		if got.Code != tc.code || got.Retryable != tc.retryable || got.Message != "what to do" {
+			t.Errorf("%s, %v: got %+v, want %s", tc.step, tc.cause, got, tc.code)
+		}
+		if (got.SSHHost != nil) != (tc.code == CodeSSHHostUnknown) {
+			t.Errorf("%s, %v: SSHHost = %v", tc.step, tc.cause, got.SSHHost)
+		}
+	}
+
+	wire := format(&sshtunnel.Error{Step: sshtunnel.StepHostKey, Msg: "m", Err: unknown}, true)
+	if want := `"sshHost":{"address":"h:22","keyType":"ssh-ed25519","fingerprint":"SHA256:x"}`; !strings.Contains(wire, want) {
+		t.Errorf("wire = %s, want %s", wire, want)
 	}
 }
 

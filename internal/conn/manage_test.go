@@ -15,7 +15,7 @@ func TestDuplicateCopiesTheRowAndItsPassword(t *testing.T) {
 	svc, sec, tested := offlineService(t, t.TempDir())
 	in := newConn("local", "")
 	in.Database, in.ReadOnly, in.Production, in.StatementTimeout = "shop", true, true, 30
-	source, err := svc.Add(bg, in, "needle-pw")
+	source, err := svc.Add(bg, in, creds("needle-pw"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestDuplicateCopiesTheRowAndItsPassword(t *testing.T) {
 
 func TestDuplicateNumbersTheCopies(t *testing.T) {
 	svc, _, _ := offlineService(t, t.TempDir())
-	source, _ := svc.Add(bg, newConn("local", ""), "pw")
+	source, _ := svc.Add(bg, newConn("local", ""), creds("pw"))
 
 	id := source.Uuid.String()
 	for _, want := range []string{"local copy", "local copy 2", "local copy 3"} {
@@ -63,7 +63,7 @@ func TestDuplicateOfAnUnsavedPassword(t *testing.T) {
 	svc, spy := spyService(t)
 	in := newConn("c", "")
 	in.SavePassword = false
-	source, _ := svc.Add(bg, in, "typed")
+	source, _ := svc.Add(bg, in, creds("typed"))
 
 	copied, err := svc.Duplicate(bg, source.Uuid.String())
 	if err != nil {
@@ -93,7 +93,7 @@ func TestDuplicateFailures(t *testing.T) {
 		t.Errorf("err = %v, want ErrConnectionNotFound", err)
 	}
 
-	source, _ := svc.Add(bg, newConn("c", ""), "pw")
+	source, _ := svc.Add(bg, newConn("c", ""), creds("pw"))
 	spy.setErr = errors.New("keychain locked")
 	if _, err := svc.Duplicate(bg, source.Uuid.String()); err == nil {
 		t.Error("a keychain failure was not reported")
@@ -105,7 +105,7 @@ func TestDuplicateFailures(t *testing.T) {
 
 func TestTestSaved(t *testing.T) {
 	svc, sec, tested := offlineService(t, t.TempDir())
-	source, _ := svc.Add(bg, newConn("c", ""), "pw")
+	source, _ := svc.Add(bg, newConn("c", ""), creds("pw"))
 	id := source.Uuid.String()
 
 	if err := svc.TestSaved(bg, id); err != nil {

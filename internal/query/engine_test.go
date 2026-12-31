@@ -43,7 +43,7 @@ func newFixture(t *testing.T, budget int64) *fixture {
 
 	c := server
 	c.Name, c.Database, c.Type = "test", db, model.Postgres
-	saved, err := svc.Add(bg, c, server.Password)
+	saved, err := svc.Add(bg, c, model.Credentials{Password: server.Password})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,14 +363,14 @@ func TestRenameKeepsTheSessionsButANewPasswordClosesThem(t *testing.T) {
 
 	renamed := f.saved
 	renamed.Name = "renamed"
-	if err := f.conns.Update(bg, renamed, ""); err != nil {
+	if err := f.conns.Update(bg, renamed, model.Credentials{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := run(t, s, "show search_path").Statements[0].Set.Rows[0][0]; got != "pg_catalog, public" {
 		t.Errorf("after a rename search_path = %v", got)
 	}
 
-	if err := f.conns.Update(bg, renamed, f.server.Password+""); err != nil {
+	if err := f.conns.Update(bg, renamed, model.Credentials{Password: f.server.Password}); err != nil {
 		t.Fatal(err)
 	}
 	// The same password: the settings did not change, the tab stays.
@@ -386,7 +386,7 @@ func TestATerminatedBackendBreaksTheSessionNotTheEngine(t *testing.T) {
 	})
 	c := role
 	c.Name, c.Database, c.Type = "role", f.saved.Database, model.Postgres
-	saved, err := f.conns.Add(bg, c, role.Password)
+	saved, err := f.conns.Add(bg, c, model.Credentials{Password: role.Password})
 	if err != nil {
 		t.Fatal(err)
 	}

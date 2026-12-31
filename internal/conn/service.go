@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"pureSQL/internal/model"
 	"pureSQL/internal/secrets"
+	"pureSQL/internal/sshtunnel"
 	"pureSQL/internal/store"
 	"sync"
 	"time"
@@ -52,9 +53,10 @@ type Service struct {
 	// switchMu makes concurrent switches apply in order.
 	switchMu sync.Mutex
 
-	// session holds the passwords of this run, by connection UUID: the ones
-	// typed by the user and, once read, the ones from the keychain (so that it
-	// is read once per run). It is never written to disk.
+	// session holds the secrets of this run, by connection UUID (and sshKey, for
+	// the secret of its tunnel): the ones typed by the user and, once read, the
+	// ones from the keychain (so that it is read once per run). It is never
+	// written to disk.
 	sessMu  sync.Mutex
 	session map[string]string
 
@@ -64,6 +66,12 @@ type Service struct {
 	poolsClosed bool
 	// retireHooks are called when a connection's pools are retired, see OnRetire.
 	retireHooks []func(uuid.UUID)
+
+	// The SSH tunnels, see tunnels.go.
+	hostKeys      *sshtunnel.HostKeys // nil trusts no server
+	tunnelMu      sync.Mutex          // guards the fields below
+	tunnels       map[tunnelKey]*sshtunnel.Dialer
+	tunnelsClosed bool
 
 	// sessions are the dedicated connections of the SQL tabs, by connection
 	// UUID (see OpenSession). They are outside the pools: a tab keeps its
@@ -87,13 +95,17 @@ type activeConnection struct {
 // New returns a service that keeps connection details in st and passwords in
 // sec. The caller owns both and closes them after Close.
 func New(st *store.Store, sec secrets.Store) *Service {
-	return &Service{
+	c := &Service{
 		appCtx:      context.Background(),
 		store:       st,
 		secrets:     sec,
-		testConn:    TestConnection,
 		idleTimeout: poolIdleTimeout,
 	}
+	c.testConn = func(ctx context.Context, conn model.Connection) error {
+		return TestConnection(ctx, conn, c.hostKeys)
+	}
+
+	return c
 }
 
 // Unavailable returns a service whose storage backed methods all fail with
@@ -117,14 +129,23 @@ func (c *Service) ready() error {
 }
 
 // TestConnection checks that the server accepts conn, with a connection of its
-// own that is closed at once.
-func TestConnection(ctx context.Context, conn model.Connection) error {
-	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+// own that is closed at once. With a tunnel, that is one of its own too. keys
+// are the known SSH servers.
+func TestConnection(ctx context.Context, conn model.Connection, keys *sshtunnel.HostKeys) error {
+	ctx, cancel := context.WithTimeout(ctx, connectTimeoutOf(conn))
 	defer cancel()
 
 	config, err := pgxConfig(conn, conn.EffectiveDatabase())
 	if err != nil {
 		return err
+	}
+	if conn.SSH.Enabled {
+		tunnel := newTunnel(conn, keys)
+		defer tunnel.Close()
+		if err := connectTunnel(ctx, tunnel); err != nil {
+			return err
+		}
+		useTunnel(config.ConnConfig, tunnel)
 	}
 	c, err := pgx.ConnectConfig(ctx, config.ConnConfig)
 	if err != nil {
@@ -160,6 +181,8 @@ func toModel(sc store.Connection, position int) (model.Connection, error) {
 		ReadOnly:         sc.ReadOnly,
 		Production:       sc.Production,
 		StatementTimeout: sc.StatementTimeout,
+
+		SSH: model.SSH(sc.SSH),
 	}, nil
 }
 
@@ -181,6 +204,8 @@ func toStore(conn model.Connection) store.Connection {
 		ReadOnly:         conn.ReadOnly,
 		Production:       conn.Production,
 		StatementTimeout: conn.StatementTimeout,
+
+		SSH: store.SSH(conn.SSH),
 	}
 }
 
@@ -253,7 +278,26 @@ func (c *Service) password(id string, save bool) (string, error) {
 	return pw, nil
 }
 
-// Resolve returns the saved connection with the given UUID and its password
+// sshKey is where the secret of a connection's tunnel is kept, in the keychain
+// and in the session.
+func sshKey(id string) string { return id + "/ssh" }
+
+// sshSecret returns the SSH password or passphrase of a connection, like
+// password does, or "" when it is not known: only the tunnel can tell whether
+// it needs one.
+func (c *Service) sshSecret(id string, ssh model.SSH, save bool) (string, error) {
+	if !ssh.UsesSecret() {
+		return "", nil
+	}
+	secret, err := c.password(sshKey(id), save)
+	if errors.Is(err, ErrPasswordRequired) {
+		return "", nil
+	}
+
+	return secret, err
+}
+
+// Resolve returns the saved connection with the given UUID and its secrets
 // filled in, ready for GetDSN. The result must not be sent to the frontend.
 func (c *Service) Resolve(ctx context.Context, id string) (model.Connection, error) {
 	if err := c.ready(); err != nil {
@@ -269,6 +313,10 @@ func (c *Service) Resolve(ctx context.Context, id string) (model.Connection, err
 		return model.Connection{}, err
 	}
 	conn.Password, err = c.password(id, sc.SavePassword)
+	if err != nil {
+		return model.Connection{}, err
+	}
+	conn.SSHSecret, err = c.sshSecret(id, conn.SSH, sc.SavePassword)
 	if err != nil {
 		return model.Connection{}, err
 	}
@@ -305,17 +353,21 @@ func (c *Service) List(ctx context.Context) ([]model.Connection, error) {
 // saves it, and returns it as the frontend sees it (no password). The UUID is
 // always generated here, whatever the frontend sends.
 //
-// The password is kept for this session. With SavePassword it also goes to the
+// The secrets are kept for this session. With SavePassword they also go to the
 // keychain; on a computer without one, SavePassword is turned off, and the
 // returned connection says so.
-func (c *Service) Add(ctx context.Context, conn model.Connection, password string) (model.Connection, error) {
+func (c *Service) Add(ctx context.Context, conn model.Connection, creds model.Credentials) (model.Connection, error) {
 	if err := c.ready(); err != nil {
 		return model.Connection{}, err
 	}
 
 	conn.Uuid = uuid.New()
 	conn.Type = model.Postgres
-	conn.Password = password
+	conn.SSH = conn.SSH.Normalized()
+	conn.Password = creds.Password
+	if conn.SSH.UsesSecret() {
+		conn.SSHSecret = creds.SSHSecret
+	}
 	conn.SavePassword = conn.SavePassword && c.hasKeychain()
 	if err := conn.Validate(); err != nil {
 		return model.Connection{}, err
@@ -326,17 +378,18 @@ func (c *Service) Add(ctx context.Context, conn model.Connection, password strin
 
 	id := conn.Uuid.String()
 	if conn.SavePassword {
-		if err := c.secrets.Set(id, password); err != nil {
-			return model.Connection{}, fmt.Errorf("store password: %w", err)
+		if err := c.saveSecrets(id, conn); err != nil {
+			_ = c.deleteSecrets(id)
+			return model.Connection{}, err
 		}
 	}
 	if err := c.store.SaveConnection(ctx, toStore(conn)); err != nil {
 		if conn.SavePassword {
-			_ = c.secrets.Delete(id) // do not leave an orphaned secret
+			_ = c.deleteSecrets(id) // do not leave an orphaned secret
 		}
 		return model.Connection{}, err
 	}
-	c.sessionSet(id, password)
+	c.keepSecrets(id, conn)
 
 	sc, position, err := c.find(ctx, id)
 	if err != nil {
@@ -346,11 +399,43 @@ func (c *Service) Add(ctx context.Context, conn model.Connection, password strin
 	return toModel(sc, position)
 }
 
+// saveSecrets writes the secrets of a connection to the keychain.
+func (c *Service) saveSecrets(id string, conn model.Connection) error {
+	if err := c.secrets.Set(id, conn.Password); err != nil {
+		return fmt.Errorf("store password: %w", err)
+	}
+	if conn.SSHSecret == "" {
+		return nil
+	}
+	if err := c.secrets.Set(sshKey(id), conn.SSHSecret); err != nil {
+		return fmt.Errorf("store the SSH password: %w", err)
+	}
+
+	return nil
+}
+
+// deleteSecrets removes the secrets of a connection from the keychain.
+func (c *Service) deleteSecrets(id string) error {
+	return errors.Join(c.secrets.Delete(id), c.secrets.Delete(sshKey(id)))
+}
+
+// keepSecrets keeps the secrets of a connection that works for this session.
+func (c *Service) keepSecrets(id string, conn model.Connection) {
+	c.sessionSet(id, conn.Password)
+	if conn.SSHSecret == "" {
+		c.sessionDelete(sshKey(id))
+		return
+	}
+	c.sessionSet(sshKey(id), conn.SSHSecret)
+}
+
 // Update checks the new settings and that the server accepts them, then saves
-// them. An empty password keeps the current one. Turning SavePassword on writes
-// the password to the keychain; turning it off removes it from there. It is
+// them. An empty password keeps the current one, and so does an empty SSH
+// secret, unless the SSH server, the user or the way to sign in changed: the
+// secret of one server is never sent to another. Turning SavePassword on writes
+// the secrets to the keychain; turning it off removes them from there. They are
 // always kept for this session.
-func (c *Service) Update(ctx context.Context, conn model.Connection, password string) error {
+func (c *Service) Update(ctx context.Context, conn model.Connection, creds model.Credentials) error {
 	if err := c.ready(); err != nil {
 		return err
 	}
@@ -366,6 +451,7 @@ func (c *Service) Update(ctx context.Context, conn model.Connection, password st
 	// Without a known password (not saved, and not typed in this session) an
 	// empty one is tried as is: a server that wants one rejects it and the user
 	// is asked to enter it.
+	password := creds.Password
 	typed := password != ""
 	unknown := false
 	if !typed {
@@ -380,6 +466,20 @@ func (c *Service) Update(ctx context.Context, conn model.Connection, password st
 	}
 
 	conn.Password = password
+
+	conn.SSH = conn.SSH.Normalized()
+	sameSSH := conn.SSH == model.SSH(existing.SSH)
+	conn.SSHSecret = ""
+	sshTyped := creds.SSHSecret != "" && conn.SSH.UsesSecret()
+	if sshTyped {
+		conn.SSHSecret = creds.SSHSecret
+	} else if sameSSH {
+		conn.SSHSecret, err = c.sshSecret(id, conn.SSH, existing.SavePassword)
+		if err != nil {
+			return err
+		}
+	}
+
 	if err := conn.Validate(); err != nil {
 		return err
 	}
@@ -395,10 +495,21 @@ func (c *Service) Update(ctx context.Context, conn model.Connection, password st
 			return fmt.Errorf("store password: %w", err)
 		}
 	}
+	switch {
+	case conn.SavePassword && conn.SSHSecret != "" && (sshTyped || !existing.SavePassword):
+		if err := c.secrets.Set(sshKey(id), conn.SSHSecret); err != nil {
+			return fmt.Errorf("store the SSH password: %w", err)
+		}
+	case !sameSSH && existing.SavePassword && c.hasKeychain():
+		// Before the row too: the old secret must not outlive the old server.
+		if err := c.secrets.Delete(sshKey(id)); err != nil {
+			return fmt.Errorf("remove the saved SSH password: %w", err)
+		}
+	}
 	if err := c.store.SaveConnection(ctx, toStore(conn)); err != nil {
 		return err
 	}
-	c.sessionSet(id, password)
+	c.keepSecrets(id, conn)
 
 	// The pools were opened with the old settings.
 	c.refreshActive(conn)
@@ -408,9 +519,10 @@ func (c *Service) Update(ctx context.Context, conn model.Connection, password st
 	c.closeSessionsWhere(conn.Uuid, func(s *Session) bool {
 		return s.settings != poolSettings(conn, s.database)
 	})
+	c.retireTunnels(conn.Uuid, tunnelSettings(conn))
 
 	if !conn.SavePassword && existing.SavePassword {
-		if err := c.secrets.Delete(id); err != nil {
+		if err := c.deleteSecrets(id); err != nil {
 			return fmt.Errorf("remove the saved password: %w", err)
 		}
 	}
@@ -511,15 +623,16 @@ func (c *Service) SetActive(ctx context.Context, conn model.Connection) error {
 	return nil
 }
 
-// Connect makes a saved connection the active one with a password the user
-// typed, for a connection whose password is not known (ErrPasswordRequired) or
-// has changed. Like SetActive it uses the saved settings, and the previous
-// connection stays active if the server refuses. Only a password that worked is
+// Connect makes a saved connection the active one with the secrets the user
+// typed, for a connection whose password is not known (ErrPasswordRequired), or
+// whose SSH secret is not, or that have changed. An empty one is the one already
+// known, if any. Like SetActive it uses the saved settings, and the previous
+// connection stays active if the server refuses. Only secrets that worked are
 // kept: for this session, and in the keychain if the connection saves its
-// password (this also restores an entry that went missing). An empty password
-// is tried as is. A wrong one is an authentication error, never
+// password (this also restores an entry that went missing). Without a known
+// password, an empty one is tried as is. A wrong one is an authentication error, never
 // ErrPasswordRequired.
-func (c *Service) Connect(ctx context.Context, id, password string) error {
+func (c *Service) Connect(ctx context.Context, id string, creds model.Credentials) error {
 	if err := c.ready(); err != nil {
 		return err
 	}
@@ -537,15 +650,27 @@ func (c *Service) Connect(ctx context.Context, id, password string) error {
 	if err != nil {
 		return err
 	}
-	conn.Password = password
+	conn.Password, conn.SSHSecret = creds.Password, creds.SSHSecret
+	if conn.Password == "" {
+		conn.Password, err = c.password(id, sc.SavePassword)
+		if err != nil && !errors.Is(err, ErrPasswordRequired) {
+			return err
+		}
+	}
+	if conn.SSHSecret == "" || !conn.SSH.UsesSecret() {
+		conn.SSHSecret, err = c.sshSecret(id, conn.SSH, sc.SavePassword)
+		if err != nil {
+			return err
+		}
+	}
 
 	e, err := c.acquire(ctx, conn, conn.EffectiveDatabase())
 	if err != nil {
 		return err
 	}
-	c.sessionSet(id, password)
+	c.keepSecrets(id, conn)
 	if sc.SavePassword && c.hasKeychain() {
-		if err := c.secrets.Set(id, password); err != nil {
+		if err := c.saveSecrets(id, conn); err != nil {
 			// The connection works, so this is not worth failing for.
 			slog.Warn("could not save the password", "uuid", id, "err", err)
 		}
@@ -566,8 +691,8 @@ func (c *Service) KeychainAvailable() bool {
 	return c.ready() == nil && c.hasKeychain()
 }
 
-// Delete removes a saved connection: its row, its pools, its password (the
-// session copy and the keychain entry), and its place as the active connection.
+// Delete removes a saved connection: its row, its pools and tunnel, its
+// secrets (the session copies and the keychain entries), and its place as the active connection.
 // It is ErrConnectionNotFound for an unknown id. It runs in order with SetActive
 // and Connect. The row goes first, as it is the source of truth: if the keychain
 // entry cannot be removed after that, the connection is gone all the same, so
@@ -597,24 +722,26 @@ func (c *Service) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// forget removes everything kept of a connection's password: the keychain
-// entry, the session copy and the pools opened with it. For deleting a
+// forget removes everything kept of a connection's secrets: the keychain
+// entries, the session copies, and the pools and tunnels opened with them. For deleting a
 // connection (see Delete).
 func (c *Service) forget(id string) error {
 	c.sessionDelete(id)
+	c.sessionDelete(sshKey(id))
 	if parsed, err := uuid.Parse(id); err == nil {
 		c.retireConnection(parsed)
 		c.closeSessionsWhere(parsed, func(*Session) bool { return true })
+		c.retireTunnels(parsed, "")
 	}
 	if !c.hasKeychain() {
 		return nil
 	}
 
-	return c.secrets.Delete(id)
+	return c.deleteSecrets(id)
 }
 
-// Close closes every pool, waiting briefly for pending requests, and forgets
-// the passwords of this session.
+// Close closes every pool, waiting briefly for pending requests, then every
+// tunnel, and forgets the secrets of this session.
 func (c *Service) Close() {
 	c.switchMu.Lock()
 	defer c.switchMu.Unlock()
@@ -626,6 +753,7 @@ func (c *Service) Close() {
 	c.swapActive(nil)
 	c.closeAllSessions()
 	c.closePools(closeTimeout)
+	c.closeTunnels()
 }
 
 // swapActive installs next and returns the connection it replaced.

@@ -38,11 +38,11 @@ func (f *fakeConns) List(ctx context.Context) ([]model.Connection, error) {
 	f.ctx = ctx
 	return []model.Connection{{Name: "a"}}, f.err
 }
-func (f *fakeConns) Add(ctx context.Context, c model.Connection, _ string) (model.Connection, error) {
+func (f *fakeConns) Add(ctx context.Context, c model.Connection, _ model.Credentials) (model.Connection, error) {
 	f.ctx = ctx
 	return c, f.err
 }
-func (f *fakeConns) Update(ctx context.Context, _ model.Connection, _ string) error {
+func (f *fakeConns) Update(ctx context.Context, _ model.Connection, _ model.Credentials) error {
 	f.ctx = ctx
 	return f.err
 }
@@ -50,7 +50,7 @@ func (f *fakeConns) SetActive(ctx context.Context, _ model.Connection) error {
 	f.ctx = ctx
 	return f.err
 }
-func (f *fakeConns) Connect(ctx context.Context, _, _ string) error {
+func (f *fakeConns) Connect(ctx context.Context, _ string, _ model.Credentials) error {
 	f.ctx = ctx
 	return f.err
 }
@@ -66,7 +66,8 @@ func (f *fakeConns) TestSaved(ctx context.Context, _ string) error {
 	f.ctx = ctx
 	return f.err
 }
-func (f *fakeConns) KeychainAvailable() bool { return f.err == nil }
+func (f *fakeConns) TrustSSHHost(string, string) error { return f.err }
+func (f *fakeConns) KeychainAvailable() bool           { return f.err == nil }
 
 type fakeSchema struct{ err error }
 
@@ -134,12 +135,13 @@ func calls(err error) map[string]error {
 
 	out := map[string]error{}
 	_, out["ListConnections"] = conns.ListConnections()
-	_, out["AddConnection"] = conns.AddConnection(model.Connection{}, "")
-	out["UpdateConnection"] = conns.UpdateConnection(model.Connection{}, "")
+	_, out["AddConnection"] = conns.AddConnection(model.Connection{}, model.Credentials{})
+	out["UpdateConnection"] = conns.UpdateConnection(model.Connection{}, model.Credentials{})
 	out["SetActiveConnection"] = conns.SetActiveConnection(model.Connection{})
-	out["Connect"] = conns.Connect("x", "pw")
+	out["Connect"] = conns.Connect("x", model.Credentials{Password: "pw"})
 	out["DeleteConnection"] = conns.DeleteConnection("x")
 	_, out["DuplicateConnection"] = conns.DuplicateConnection("x")
+	out["TrustSSHHost"] = conns.TrustSSHHost("h:22", "SHA256:x")
 	out["TestConnection"] = conns.TestConnection("x")
 	_, out["ListDatabaseNames"] = sch.ListDatabaseNames("x")
 	_, out["GetSnapshot"] = sch.GetSnapshot("x", "", false)
@@ -231,7 +233,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		api  any
 		want []string
 	}{
-		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "DuplicateConnection", "KeychainAvailable", "ListConnections", "SetActiveConnection", "TestConnection", "UpdateConnection"}},
+		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "DuplicateConnection", "KeychainAvailable", "ListConnections", "SetActiveConnection", "TestConnection", "TrustSSHHost", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetSnapshot", "ListDatabaseNames"}},
 		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "CopyResult", "Find", "GetPage", "GetSortedPage", "OpenSession", "Run", "Statements"}},
 		{&TabsAPI{}, []string{"LoadTabs", "SaveTabs"}},
@@ -266,14 +268,15 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 	}{
 		{&ConnectionsAPI{}, "ListConnections", " -> []model.Connection,error"},
 		{&ConnectionsAPI{}, "ChooseCertificate", " -> string,error"},
-		{&ConnectionsAPI{}, "AddConnection", "model.Connection,string -> model.Connection,error"},
-		{&ConnectionsAPI{}, "Connect", "string,string -> error"},
+		{&ConnectionsAPI{}, "AddConnection", "model.Connection,model.Credentials -> model.Connection,error"},
+		{&ConnectionsAPI{}, "Connect", "string,model.Credentials -> error"},
 		{&ConnectionsAPI{}, "DeleteConnection", "string -> error"},
 		{&ConnectionsAPI{}, "DescribeCertificate", "string -> []model.CertificateInfo,error"},
 		{&ConnectionsAPI{}, "DuplicateConnection", "string -> model.Connection,error"},
 		{&ConnectionsAPI{}, "TestConnection", "string -> error"},
+		{&ConnectionsAPI{}, "TrustSSHHost", "string,string -> error"},
 		{&ConnectionsAPI{}, "KeychainAvailable", " -> bool"},
-		{&ConnectionsAPI{}, "UpdateConnection", "model.Connection,string -> error"},
+		{&ConnectionsAPI{}, "UpdateConnection", "model.Connection,model.Credentials -> error"},
 		{&ConnectionsAPI{}, "SetActiveConnection", "model.Connection -> error"},
 		{&SchemaAPI{}, "ListDatabaseNames", "string -> []string,error"},
 		{&SchemaAPI{}, "GetSnapshot", "string,string,bool -> *schema.Snapshot,error"},
@@ -448,7 +451,7 @@ func TestStartupOpensStorageAndLog(t *testing.T) {
 	}
 
 	// Input checks come before any connection attempt, so no server is needed.
-	_, err = a.Connections.AddConnection(model.Connection{Name: "c", Host: "h", Port: 1, Username: "u", SSLMode: "bogus"}, "hunter2")
+	_, err = a.Connections.AddConnection(model.Connection{Name: "c", Host: "h", Port: 1, Username: "u", SSLMode: "bogus"}, model.Credentials{Password: "hunter2"})
 	if codeOf(t, err) != apperr.CodeValidation {
 		t.Errorf("AddConnection with a bad ssl mode: %v", err)
 	}
@@ -500,9 +503,12 @@ func TestStartupFailureLeavesTheWindowUsable(t *testing.T) {
 
 	for method, err := range map[string]error{
 		"ListConnections": func() error { _, err := a.Connections.ListConnections(); return err }(),
-		"AddConnection":   func() error { _, err := a.Connections.AddConnection(model.Connection{}, ""); return err }(),
-		"GetSnapshot":     func() error { _, err := a.Schema.GetSnapshot("x", "", false); return err }(),
-		"OpenSession":     func() error { _, err := a.Query.OpenSession("x", ""); return err }(),
+		"AddConnection": func() error {
+			_, err := a.Connections.AddConnection(model.Connection{}, model.Credentials{})
+			return err
+		}(),
+		"GetSnapshot": func() error { _, err := a.Schema.GetSnapshot("x", "", false); return err }(),
+		"OpenSession": func() error { _, err := a.Query.OpenSession("x", ""); return err }(),
 	} {
 		if codeOf(t, err) != apperr.CodeInternal || !strings.Contains(err.Error(), model.ErrUnavailable.Error()) {
 			t.Errorf("%s: err = %v, want the storage failure", method, err)
@@ -594,7 +600,7 @@ func TestAddConnectionGivesUpAfterTenSeconds(t *testing.T) {
 	fake := &fakeConns{}
 	api := &ConnectionsAPI{base: func() context.Context { return context.Background() }, svc: func() connectionService { return fake }}
 
-	if _, err := api.AddConnection(model.Connection{}, ""); err != nil {
+	if _, err := api.AddConnection(model.Connection{}, model.Credentials{}); err != nil {
 		t.Fatal(err)
 	}
 	deadline, ok := fake.ctx.Deadline()
@@ -605,10 +611,19 @@ func TestAddConnectionGivesUpAfterTenSeconds(t *testing.T) {
 		t.Errorf("addConnectionTestTimeout = %v: the first-run screen says 10 seconds", addConnectionTestTimeout)
 	}
 
+	// Through an SSH server there are two servers to reach.
+	if _, err := api.AddConnection(model.Connection{SSH: model.SSH{Enabled: true}}, model.Credentials{}); err != nil {
+		t.Fatal(err)
+	}
+	deadline, _ = fake.ctx.Deadline()
+	if left := time.Until(deadline); left > 20*time.Second || left < 18*time.Second {
+		t.Errorf("%v left with a tunnel: the first-run screen says 20 seconds", left)
+	}
+
 	// A server that does not answer: the user reads a sentence, not the
 	// context error, and can retry.
 	fake.err = fmt.Errorf("failed to connect: %w", context.DeadlineExceeded)
-	_, err := api.AddConnection(model.Connection{}, "")
+	_, err := api.AddConnection(model.Connection{}, model.Credentials{})
 	got := apperr.From(err)
 	if got == nil || got.Code != apperr.CodeConnRefused || !got.Retryable {
 		t.Fatalf("err = %#v, want a retryable %s", got, apperr.CodeConnRefused)

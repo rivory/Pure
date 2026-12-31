@@ -15,7 +15,7 @@ func TestAddKeepsDatabaseAndSSLMode(t *testing.T) {
 	in := newConn("c", "")
 	in.Database, in.SSLMode = "shopping_db", "require"
 
-	if _, err := svc.Add(bg, in, "pw"); err != nil {
+	if _, err := svc.Add(bg, in, creds("pw")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -35,7 +35,7 @@ func TestAddKeepsDatabaseAndSSLMode(t *testing.T) {
 	}
 
 	// Left empty, they stay empty: the defaults are applied when connecting.
-	if _, err := svc.Add(bg, newConn("d", ""), "pw"); err != nil {
+	if _, err := svc.Add(bg, newConn("d", ""), creds("pw")); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = svc.List(bg)
@@ -50,7 +50,7 @@ func TestAddAndUpdateRejectUnsupportedSSLModes(t *testing.T) {
 		in := newConn("c", "")
 		in.SSLMode = mode
 
-		if _, err := svc.Add(bg, in, "pw"); err == nil {
+		if _, err := svc.Add(bg, in, creds("pw")); err == nil {
 			t.Errorf("%q: AddConnection accepted it", mode)
 		}
 		if got, _ := svc.List(bg); len(got) != 0 {
@@ -60,14 +60,14 @@ func TestAddAndUpdateRejectUnsupportedSSLModes(t *testing.T) {
 			t.Errorf("%q: the server was tried with an invalid mode", mode)
 		}
 
-		if _, err := svc.Add(bg, newConn("ok", ""), "pw"); err != nil {
+		if _, err := svc.Add(bg, newConn("ok", ""), creds("pw")); err != nil {
 			t.Fatal(err)
 		}
 		conns, _ := svc.List(bg)
 		edit := conns[0]
 		edit.SSLMode = mode
 		before := len(*tested)
-		if err := svc.Update(bg, edit, ""); err == nil {
+		if err := svc.Update(bg, edit, creds("")); err == nil {
 			t.Errorf("%q: UpdateConnection accepted it", mode)
 		}
 		if len(*tested) != before {
@@ -82,14 +82,14 @@ func TestAddAndUpdateRejectUnsupportedSSLModes(t *testing.T) {
 
 func TestUpdateChangesDatabaseAndSSLMode(t *testing.T) {
 	svc, _, tested := offlineService(t, t.TempDir())
-	if _, err := svc.Add(bg, newConn("c", ""), "pw"); err != nil {
+	if _, err := svc.Add(bg, newConn("c", ""), creds("pw")); err != nil {
 		t.Fatal(err)
 	}
 	conns, _ := svc.List(bg)
 	edit := conns[0]
 	edit.Database, edit.SSLMode = "other", "disable"
 
-	if err := svc.Update(bg, edit, ""); err != nil {
+	if err := svc.Update(bg, edit, creds("")); err != nil {
 		t.Fatal(err)
 	}
 	if last := (*tested)[len(*tested)-1]; last.Database != "other" || last.SSLMode != "disable" {
@@ -107,7 +107,7 @@ func TestAddKeepsTheRootCertificateAndRejectsABadOne(t *testing.T) {
 
 	in := newConn("c", "")
 	in.SSLMode, in.SSLRootCert = "verify-full", pem
-	if _, err := svc.Add(bg, in, "pw"); err != nil {
+	if _, err := svc.Add(bg, in, creds("pw")); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := svc.List(bg)
@@ -127,7 +127,7 @@ func TestAddKeepsTheRootCertificateAndRejectsABadOne(t *testing.T) {
 	edit := got[0]
 	edit.SSLRootCert = "nope"
 	before := len(*tested)
-	if err := svc.Update(bg, edit, ""); err == nil {
+	if err := svc.Update(bg, edit, creds("")); err == nil {
 		t.Error("UpdateConnection accepted a bad certificate")
 	}
 	if len(*tested) != before {

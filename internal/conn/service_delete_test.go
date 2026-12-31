@@ -15,7 +15,7 @@ func TestDeleteRemovesTheRowThePasswordAndThePools(t *testing.T) {
 	saved := fakeServerConn(t, svc, srv, true)
 	other := fakeServerConn(t, svc, srv, true)
 	id := saved.Uuid.String()
-	if err := svc.Connect(bg, id, "right"); err != nil { // active, session, keychain, pool
+	if err := svc.Connect(bg, id, creds("right")); err != nil { // active, session, keychain, pool
 		t.Fatal(err)
 	}
 	if !svc.hasPool(saved.Uuid, saved.EffectiveDatabase()) {
@@ -52,7 +52,7 @@ func TestDeleteOfAnotherConnectionKeepsTheActiveOne(t *testing.T) {
 	svc, _ := spyService(t)
 	active := fakeServerConn(t, svc, srv, true)
 	other := fakeServerConn(t, svc, srv, true)
-	if err := svc.Connect(bg, active.Uuid.String(), "right"); err != nil {
+	if err := svc.Connect(bg, active.Uuid.String(), creds("right")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -81,7 +81,7 @@ func TestDeleteOfAnUnknownConnectionIsNotFound(t *testing.T) {
 
 func TestDeleteWithoutAKeychain(t *testing.T) {
 	svc, _ := noKeychainService(t)
-	saved, err := svc.Add(bg, newConn("c", ""), "pw")
+	saved, err := svc.Add(bg, newConn("c", ""), creds("pw"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestDeleteAndConnectAtOnceDoNotDeadlock(t *testing.T) {
 	go func() {
 		defer close(done)
 		res := make(chan error, 2)
-		go func() { res <- svc.Connect(bg, id, "right") }()
+		go func() { res <- svc.Connect(bg, id, creds("right")) }()
 		go func() { res <- svc.Delete(bg, id) }()
 		for range 2 {
 			<-res // either order is allowed: Connect may find it gone

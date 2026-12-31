@@ -92,7 +92,10 @@ func (c *Service) OpenSession(ctx context.Context, id, database string, onNotice
 	if conn.StatementTimeout > 0 {
 		config.RuntimeParams["statement_timeout"] = strconv.Itoa(conn.StatementTimeout) + "s"
 	}
-	config.ConnectTimeout = connectTimeout
+	timeout := connectTimeoutOf(conn)
+	config.ConnectTimeout = timeout
+	tunnel := c.tunnel(conn)
+	useTunnel(config, tunnel)
 	config.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
 	config.StatementCacheCapacity = 0
 	config.DescriptionCacheCapacity = 0
@@ -101,6 +104,13 @@ func (c *Service) OpenSession(ctx context.Context, id, database string, onNotice
 		return &pgconn.CancelRequestContextWatcherHandler{Conn: pc, DeadlineDelay: cancelDelay}
 	}
 
+	tunnelCtx, cancel := context.WithTimeout(ctx, timeout)
+	err = connectTunnel(tunnelCtx, tunnel)
+	cancel()
+	if err != nil {
+		c.forgetTunnel(conn)
+		return nil, err
+	}
 	pg, err := pgx.ConnectConfig(ctx, config)
 	if err != nil {
 		return nil, err

@@ -1,6 +1,7 @@
 package query
 
 import (
+	"pureSQL/internal/model"
 	"testing"
 
 	"pureSQL/internal/apperr"
@@ -36,7 +37,7 @@ func TestAProductionConnectionAsksBeforeItWrites(t *testing.T) {
 	f := newFixture(t, DefaultBudget)
 	c := f.saved
 	c.Production = true
-	if err := f.conns.Update(bg, c, ""); err != nil {
+	if err := f.conns.Update(bg, c, model.Credentials{}); err != nil {
 		t.Fatal(err)
 	}
 	s := f.open()
