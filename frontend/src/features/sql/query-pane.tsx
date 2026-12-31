@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlignLeft } from "lucide-react"
 import CodeMirror, { type EditorView } from "@uiw/react-codemirror"
 import { startCompletion } from "@codemirror/autocomplete"
-import { linter } from "@codemirror/lint"
+import { linter, nextDiagnostic } from "@codemirror/lint"
 import { Prec } from "@codemirror/state"
 import { keymap } from "@codemirror/view"
 import type { model } from "@/api"
@@ -380,6 +380,7 @@ export function QueryPane({
           },
         },
         { key: "Alt-Escape", run: startCompletion },
+        { key: "F8", run: nextDiagnostic },
       ]),
     ),
   )
@@ -399,7 +400,8 @@ export function QueryPane({
           }}
           onChange={setQueryText}
           theme={theme === "dark" ? "dark" : "light"}
-          basicSetup={{ autocompletion: true, lintKeymap: true }}
+          // Its Shift+Cmd+M, the lint panel, is "Show relations" here.
+          basicSetup={{ autocompletion: true, lintKeymap: false }}
         />
       </div>
 
