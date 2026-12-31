@@ -59,9 +59,9 @@ A saved connection whose password is unknown asks for it when activated. SSH tun
 
 ### Browsing the schema
 
-The sidebar shows the tables and views of one schema, with their columns. Choose the database and the schema in the selects; the filter searches the chosen schema. The **⋯** menu refreshes the structure and shows system schemas. Double-click a table, or press Alt+Enter, to open a tab with `select * from "schema"."table" limit 100;` and run it.
+The sidebar shows the tables and views of one schema with their columns, then its functions, sequences and enum types. Choose the database and the schema in the selects; the filter searches the chosen schema. The **⋯** menu refreshes the structure and shows system schemas. Double-click a table, or press Alt+Enter, to open a tab with `select * from "schema"."table" limit 100;` and run it.
 
-The structure button on a table, or its right-click menu, opens a **structure** tab: columns, links, indexes, constraints and, for a table, the `CREATE TABLE` rebuilt from the catalog, with a copy button. **Cmd/Ctrl+P** also finds the tables and views of the current database by name or by column; Enter opens the structure, Alt+Enter browses the rows.
+The structure button on a table, or its right-click menu, opens a **structure** tab: columns, links, indexes, constraints and the `CREATE TABLE` rebuilt from the catalog, with a copy button. For a view or a materialized view it shows the definition and the `CREATE VIEW` or `CREATE MATERIALIZED VIEW`. **Cmd/Ctrl+P** also finds the tables and views of the current database by name or by column; Enter opens the structure, Alt+Enter browses the rows.
 
 ### Running SQL
 
@@ -173,8 +173,9 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Transactions: a Begin button, and the list of what a transaction holds
 - [x] Safety: production and read-only connections, a statement timeout
 - [x] Query history and saved queries, searched from the palette
-- [x] A structure tab with the `CREATE TABLE` of a table, and tables and views found from the palette
-- [ ] **Objects and plans (S7, S8):** view definitions, functions and sequences in the tree, EXPLAIN with a plan viewer, export to a file
+- [x] A structure tab with the `CREATE` statement of a table or view, and tables and views found from the palette
+- [x] Functions, sequences and enum types in the tree
+- [ ] **Plans and export (S8):** EXPLAIN with a plan viewer, export to a file
 - [ ] **Editing with review (S9):** staged cell edits and row deletes, reviewed with before and after values and applied in one transaction; read-only tables without a primary key
 - [ ] **Relations and connections (R, 3b):** a relations map from the foreign keys, an SSH tunnel, duplicate and test from the connection manager
 - [ ] **Polish (P):** Windows and Linux builds run by hand (CI only builds them), a screen-reader pass, performance on large databases
