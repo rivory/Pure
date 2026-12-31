@@ -82,6 +82,8 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - **Find** searches every row kept, not only the page on screen. Enter and Shift+Enter step through the matches.
 - Select rows with click, Shift+click and Cmd/Ctrl+click. **Copy** writes the selection or the whole result as CSV, JSON or `INSERT` statements; Cmd/Ctrl+C copies the selection as tab-separated text.
 - Right-click a result to copy a value, a row, a row as SQL or a column name.
+- **Edit** a cell with a double-click or F2: Enter stages the change, Esc leaves it, Tab goes on to the next cell. Right-click for **Set NULL** and **Delete row**. Nothing is written until you press **Review** (Cmd/Ctrl+S in the results), which shows each value before and after, and **Apply**, which writes all of it in one transaction or nothing. If someone else changed a row meanwhile, nothing is written. An applied change cannot be undone.
+- Only a plain `SELECT` from one table with its primary key can be edited, outside an open transaction. Double-click a cell of another result to read why it cannot.
 - Results are capped at 50,000 rows and 64 MB in total. Server notices appear under **Messages**. Cancel stops a run; if the connection drops, **Reconnect** opens a new session.
 
 ### Keyboard shortcuts
@@ -92,7 +94,8 @@ Cmd is the modifier on macOS, Ctrl elsewhere.
 |---|---|
 | Cmd/Ctrl+P | Search tables, saved queries and history (`>` for commands) |
 | Cmd/Ctrl+Shift+P | Commands |
-| Cmd/Ctrl+S | Save the query |
+| Cmd/Ctrl+S | Save the query; in the results, review the staged changes |
+| F2 | Edit the selected cell of the results |
 | Cmd/Ctrl+Shift+S | Save it under another name |
 | Shift+Alt+F | Format SQL (in the editor) |
 | Cmd/Ctrl+, | Settings (theme, motion) |
@@ -175,8 +178,8 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Query history and saved queries, searched from the palette
 - [x] A structure tab with the `CREATE` statement of a table or view, and tables and views found from the palette
 - [x] Functions, sequences and enum types in the tree
+- [x] Editing with review: staged cell edits and row deletes, applied in one transaction
 - [ ] **Plans and export (S8):** EXPLAIN with a plan viewer, export to a file
-- [ ] **Editing with review (S9):** staged cell edits and row deletes, reviewed with before and after values and applied in one transaction; read-only tables without a primary key
 - [ ] **Relations and connections (R, 3b):** a relations map from the foreign keys, an SSH tunnel, duplicate and test from the connection manager
 - [ ] **Polish (P):** Windows and Linux builds run by hand (CI only builds them), a screen-reader pass, performance on large databases
 - [ ] **AI phase (A0 to A5):** model spike, AI guard (read-only transactions, escape-attempt tests), Ask AI engine and screens, linear workflows, a library and external providers
