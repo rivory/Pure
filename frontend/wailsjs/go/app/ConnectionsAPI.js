@@ -22,6 +22,10 @@ export function DescribeCertificate(arg1) {
   return window['go']['app']['ConnectionsAPI']['DescribeCertificate'](arg1);
 }
 
+export function DuplicateConnection(arg1) {
+  return window['go']['app']['ConnectionsAPI']['DuplicateConnection'](arg1);
+}
+
 export function KeychainAvailable() {
   return window['go']['app']['ConnectionsAPI']['KeychainAvailable']();
 }
@@ -32,6 +36,10 @@ export function ListConnections() {
 
 export function SetActiveConnection(arg1) {
   return window['go']['app']['ConnectionsAPI']['SetActiveConnection'](arg1);
+}
+
+export function TestConnection(arg1) {
+  return window['go']['app']['ConnectionsAPI']['TestConnection'](arg1);
 }
 
 export function UpdateConnection(arg1, arg2) {

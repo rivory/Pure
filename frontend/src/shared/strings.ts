@@ -273,6 +273,15 @@ export const strings = {
     list: {
       description: "Establish or create a new connection.",
     },
+    // The buttons of a row in the list.
+    manage: {
+      test: (name: string) => `Test ${name}`,
+      duplicate: (name: string) => `Duplicate ${name}`,
+      testing: "Testing…",
+      works: "Connection works",
+      needsPassword: "Open it once to enter its password, then test it.",
+      duplicateFailedTitle: "Could not duplicate the connection",
+    },
     delete: {
       title: "Delete connection",
       description: (name: string) =>

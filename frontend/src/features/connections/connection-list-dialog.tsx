@@ -2,16 +2,14 @@ import { useState, type JSX } from "react"
 import { useControllableOpen } from "@/shared/hooks/use-controllable-open"
 import type { model } from "@/api"
 import { strings } from "@/shared/strings"
-import { cn } from "@/shared/lib/utils"
 
 import { ConnectionAddDialog } from "./connection-add-dialog"
 import { ConnectionDeleteDialog } from "./connection-delete-dialog"
-import { ConnectionEditDialog } from "./connection-edit-dialog"
 import { connectionKey } from "./connection-key"
+import { ConnectionRow } from "./connection-row"
 import { noConnections, useConnections } from "./queries"
 import { useConnectionStore } from "./store"
 
-import { PlugZap, Pencil, Trash2 } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -36,7 +34,6 @@ export function ConnectionListDialog({
   onOpenChange?: (open: boolean) => void
 }) {
   const [open, setOpen] = useControllableOpen(openProp, onOpenChange)
-  const [activeItem, setActiveItem] = useState<number | null>(null)
   const [deleting, setDeleting] = useState<model.Connection | null>(null)
   const { data } = useConnections()
   const connections = data ?? noConnections
@@ -50,12 +47,6 @@ export function ConnectionListDialog({
     <Button>{strings.connections.newConnection}</Button>
   )
 
-  const connectionEditTrigger = (
-    <button className="aspect-square rounded-lg p-2 text-ps-text2 transition-colors hover:bg-ps-raise hover:text-ps-text">
-      <Pencil className="h-4 w-4" />
-    </button>
-  )
-
   // The same path as the switcher: the app activates the selected connection.
   const onItemClick = (item: model.Connection) => {
     select(connectionKey(item))
@@ -65,7 +56,7 @@ export function ConnectionListDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>{strings.connections.title}</DialogTitle>
           <DialogDescription>
@@ -76,57 +67,13 @@ export function ConnectionListDialog({
           <ScrollArea className="h-full">
             <div className="pr-4">
               {connections.map((item, index) => (
-                <div
+                <ConnectionRow
                   key={connectionKey(item)}
-                  className={cn(
-                    "group flex items-center w-full text-left",
-                    "transition-colors hover:bg-ps-raise",
-                    activeItem === item.id && "bg-ps-raise",
-                    index !== connections.length - 1 &&
-                      "border-b border-border",
-                  )}
-                  onMouseEnter={() => setActiveItem(item.id)}
-                  onMouseLeave={() => setActiveItem(null)}
-                >
-                  <button
-                    className="flex-grow flex items-center justify-between  p-4 cursor-pointer focus-visible:-outline-offset-2"
-                    onClick={() => onItemClick(item)}
-                  >
-                    <div
-                      className={cn(
-                        "transition-colors",
-                        "flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground mr-6",
-                        activeItem === item.id && "bg-ps-ok text-ps-bg",
-                      )}
-                    >
-                      <PlugZap className="size-4" />
-                    </div>
-                    <div className="flex-1 text-left">
-                      <div className="font-medium">{item.name}</div>
-                      <div className="text-sm text-ps-text2">
-                        {item.host}:{item.port}
-                      </div>
-                    </div>
-                  </button>
-                  <div className="flex items-center pr-2">
-                    <ConnectionEditDialog
-                      dialogTrigger={connectionEditTrigger}
-                      connection={item}
-                    />
-                    <button
-                      className="aspect-square rounded-lg p-2 text-ps-text2 transition-colors hover:bg-ps-danger hover:text-ps-onerr"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setDeleting(item)
-                      }}
-                      aria-label={strings.connections.deleteConnection(
-                        item.name,
-                      )}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
+                  connection={item}
+                  last={index === connections.length - 1}
+                  onSelect={() => onItemClick(item)}
+                  onDelete={() => setDeleting(item)}
+                />
               ))}
             </div>
           </ScrollArea>

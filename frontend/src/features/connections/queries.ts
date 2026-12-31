@@ -166,3 +166,24 @@ export function useDeleteConnection() {
     },
   })
 }
+
+export function useDuplicateConnection() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (connection: model.Connection) =>
+      connections.duplicate(connectionKey(connection)),
+    meta: { errorTitle: strings.connections.manage.duplicateFailedTitle },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.connections }),
+  })
+}
+
+// The row that starts the test shows its result, so there is no toast.
+export function useTestConnection() {
+  return useMutation({
+    mutationFn: (connection: model.Connection) =>
+      connections.test(connectionKey(connection)),
+    meta: { silent: true },
+  })
+}

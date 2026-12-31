@@ -12,10 +12,14 @@ export function DeleteConnection(arg1:string):Promise<void>;
 
 export function DescribeCertificate(arg1:string):Promise<Array<model.CertificateInfo>>;
 
+export function DuplicateConnection(arg1:string):Promise<model.Connection>;
+
 export function KeychainAvailable():Promise<boolean>;
 
 export function ListConnections():Promise<Array<model.Connection>>;
 
 export function SetActiveConnection(arg1:model.Connection):Promise<void>;
+
+export function TestConnection(arg1:string):Promise<void>;
 
 export function UpdateConnection(arg1:model.Connection,arg2:string):Promise<void>;

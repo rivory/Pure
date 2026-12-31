@@ -4,9 +4,11 @@ import {
   AddConnection,
   Connect,
   DeleteConnection,
+  DuplicateConnection,
   KeychainAvailable,
   ListConnections,
   SetActiveConnection,
+  TestConnection,
   UpdateConnection,
 } from "../../wailsjs/go/app/ConnectionsAPI"
 import { AppError } from "./errors"
@@ -16,9 +18,11 @@ vi.mock("../../wailsjs/go/app/ConnectionsAPI", () => ({
   AddConnection: vi.fn(),
   Connect: vi.fn(),
   DeleteConnection: vi.fn(),
+  DuplicateConnection: vi.fn(),
   KeychainAvailable: vi.fn(),
   ListConnections: vi.fn(),
   SetActiveConnection: vi.fn(),
+  TestConnection: vi.fn(),
   UpdateConnection: vi.fn(),
 }))
 
@@ -74,6 +78,18 @@ describe("connections", () => {
     await connections.remove("u-1")
 
     expect(DeleteConnection).toHaveBeenCalledWith("u-1")
+  })
+
+  it("duplicate and test forward the uuid", async () => {
+    const copy = new model.Connection({ ...conn, uuid: "u-2" })
+    vi.mocked(DuplicateConnection).mockResolvedValue(copy)
+    vi.mocked(TestConnection).mockResolvedValue()
+
+    await expect(connections.duplicate("u-1")).resolves.toBe(copy)
+    await connections.test("u-1")
+
+    expect(DuplicateConnection).toHaveBeenCalledWith("u-1")
+    expect(TestConnection).toHaveBeenCalledWith("u-1")
   })
 
   it("keychainAvailable returns the answer", async () => {

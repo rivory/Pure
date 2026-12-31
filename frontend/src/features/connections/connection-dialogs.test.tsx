@@ -20,6 +20,8 @@ vi.mock("@/api", async (importOriginal) => ({
     update: vi.fn(),
     setActive: vi.fn(),
     remove: vi.fn(),
+    duplicate: vi.fn(),
+    test: vi.fn(),
     keychainAvailable: vi.fn(),
   },
 }))
@@ -262,6 +264,67 @@ describe("deleting a connection from the list", () => {
       ).toBeNull(),
     )
     expect(screen.queryByText("Staging")).toBeNull()
+  })
+})
+
+describe("testing and duplicating from the list", () => {
+  async function openList() {
+    const user = userEvent.setup()
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.connections, [local, staging])
+    renderWithProviders(
+      <ConnectionListDialog dialogTrigger={<button>Connections</button>} />,
+      { queryClient },
+    )
+    await user.click(screen.getByRole("button", { name: "Connections" }))
+    return user
+  }
+
+  it("says it is testing, then that the connection works, without selecting it", async () => {
+    let finish: () => void = () => undefined
+    vi.mocked(connections.test).mockReturnValue(
+      new Promise<void>((resolve) => (finish = resolve)),
+    )
+    const user = await openList()
+
+    await user.click(screen.getByRole("button", { name: "Test Staging" }))
+
+    expect(connections.test).toHaveBeenCalledWith("uuid-2")
+    expect(await screen.findByText("Testing…")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Test Staging" })).toBeDisabled()
+    finish()
+    expect(await screen.findByText("Connection works")).toBeInTheDocument()
+    expect(useConnectionStore.getState().activeKey).toBeNull()
+  })
+
+  it.each([
+    [new AppError("CONN_REFUSED", "server is down"), "server is down"],
+    [
+      new AppError("PASSWORD_REQUIRED", "password required"),
+      "Open it once to enter its password, then test it.",
+    ],
+  ])("shows a failure in the row, not as a toast (%s)", async (error, text) => {
+    vi.mocked(connections.test).mockRejectedValue(error)
+    const user = await openList()
+
+    await user.click(screen.getByRole("button", { name: "Test Local" }))
+
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it("duplicates by uuid and shows the copy", async () => {
+    const copy = makeConnection({ id: 3, uuid: "uuid-3", name: "Local copy" })
+    vi.mocked(connections.duplicate).mockImplementation(async () => {
+      vi.mocked(connections.list).mockResolvedValue([local, staging, copy])
+      return copy
+    })
+    const user = await openList()
+
+    await user.click(screen.getByRole("button", { name: "Duplicate Local" }))
+
+    expect(connections.duplicate).toHaveBeenCalledWith("uuid-1")
+    expect(await screen.findByText("Local copy")).toBeInTheDocument()
   })
 })
 

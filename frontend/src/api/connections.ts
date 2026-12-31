@@ -4,9 +4,11 @@ import {
   Connect,
   DeleteConnection,
   DescribeCertificate,
+  DuplicateConnection,
   KeychainAvailable,
   ListConnections,
   SetActiveConnection,
+  TestConnection,
   UpdateConnection,
 } from "../../wailsjs/go/app/ConnectionsAPI"
 import type { model } from "../../wailsjs/go/models"
@@ -54,6 +56,17 @@ export function keychainAvailable(): Promise<boolean> {
 // NOT_FOUND error.
 export function remove(uuid: string): Promise<void> {
   return call(() => DeleteConnection(uuid))
+}
+
+// Saves a copy of a connection, named "X copy", and returns it. Go copies the
+// password: it never comes here.
+export function duplicate(uuid: string): Promise<model.Connection> {
+  return call(() => DuplicateConnection(uuid))
+}
+
+// Checks that the server accepts a saved connection, without activating it.
+export function test(uuid: string): Promise<void> {
+  return call(() => TestConnection(uuid))
 }
 
 // Opens the file dialog for a root certificate and returns its PEM text, or ""
