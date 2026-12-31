@@ -56,6 +56,10 @@ type Review struct {
 	// SQL is what the changes amount to, to read and to copy. It is not what is
 	// run: that sends the values apart, and compares the old ones exactly.
 	SQL string `json:"sql"`
+	// Linked are the other tables that the deletes change, through foreign keys.
+	// LinkedUnknown says that they could not be read, so there may be some.
+	Linked        []LinkedTable `json:"linked,omitempty"`
+	LinkedUnknown bool          `json:"linkedUnknown,omitempty"`
 }
 
 // ReviewTable counts the rows changed in a table.

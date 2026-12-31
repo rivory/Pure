@@ -629,6 +629,15 @@ export const strings = {
       ]
       return `${table}: ${parts.join(", ")}`
     },
+    linkedDelete: "Also deletes the linked rows in",
+    linkedClear: "Clears the link in",
+    linkedRows: (n: number, more: boolean) =>
+      n === 0
+        ? "none now"
+        : `${n.toLocaleString("en-US")}${more ? "+" : ""} ${n === 1 ? "row" : "rows"}`,
+    linkedMore: (n: number) => `and ${n} more ${n === 1 ? "table" : "tables"}`,
+    linkedUnknown:
+      "Linked rows in other tables could not be checked. The delete may remove or change some.",
     reviewHint:
       "Each row is found by its key. If someone else changed it meanwhile, nothing is written and you are told.",
     noUndo: "This cannot be undone.",

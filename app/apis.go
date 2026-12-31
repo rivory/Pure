@@ -468,14 +468,20 @@ func (a *QueryAPI) CellText(sessionID string, resultID string, row int, column i
 	return text, nil
 }
 
-// Preview checks a change set and shows what it would do. Nothing is sent to the
-// server.
+// reviewTimeout is above what the session gives itself to read the foreign keys.
+const reviewTimeout = 15 * time.Second
+
+// Preview checks a change set and shows what it would do. For deletes it asks the
+// server which linked rows go with them; nothing is written.
 func (a *QueryAPI) Preview(sessionID string, changes query.ChangeSet) (*query.Review, error) {
 	s, err := a.session(sessionID)
 	if err != nil {
 		return nil, fail("Preview", err)
 	}
-	review, err := s.Preview(changes)
+	ctx, cancel := withTimeout(a.base(), reviewTimeout)
+	defer cancel()
+
+	review, err := s.Review(ctx, changes)
 	if err != nil {
 		return nil, fail("Preview", err)
 	}

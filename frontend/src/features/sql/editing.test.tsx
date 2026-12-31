@@ -596,6 +596,75 @@ describe("the review", () => {
     expect(query.rerun).not.toHaveBeenCalled()
   })
 
+  async function reviewDelete(over: object) {
+    vi.mocked(query.preview).mockResolvedValue({
+      ...review(),
+      ...over,
+    } as never)
+    const user = await show()
+    fireEvent.contextMenu(cell(0, 1))
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Delete row" }),
+    )
+    await user.click(screen.getByRole("button", { name: /^Review/ }))
+    return screen.findByRole("dialog")
+  }
+
+  it("names the tables that a delete changes too, as it opens", async () => {
+    const dialog = await reviewDelete({
+      linked: [
+        { table: "public.lines", action: "delete", rows: 1000, more: true },
+        { table: "public.notes", action: "delete" },
+        { table: "public.tags", action: "delete", rows: 0 },
+        { table: "public.users", action: "clear", rows: 1 },
+      ],
+    })
+
+    // The description is what a screen reader says with the title.
+    expect(dialog).toHaveAccessibleDescription(
+      /Also deletes the linked rows in public\.lines \(1,000\+ rows\), public\.notes, public\.tags \(none now\)\..*Clears the link in public\.users \(1 row\)\./,
+    )
+    expect(dialog).not.toHaveTextContent("could not be checked")
+  })
+
+  it("says when the linked rows could not be checked", async () => {
+    const dialog = await reviewDelete({ linkedUnknown: true })
+
+    expect(dialog).toHaveAccessibleDescription(
+      /Linked rows in other tables could not be checked/,
+    )
+  })
+
+  it("counts the tables that do not fit", async () => {
+    const dialog = await reviewDelete({
+      linked: Array.from({ length: 14 }, (_, i) => ({
+        table: `t${i}`,
+        action: "delete",
+      })),
+    })
+    expect(dialog).toHaveTextContent("t10, t11 and 2 more tables.")
+  })
+
+  it("has no warning when no other table is changed", async () => {
+    const dialog = await reviewDelete({})
+    expect(dialog).not.toHaveTextContent(/linked|link in/i)
+  })
+
+  it("checks once when the key is pressed twice", async () => {
+    let answer: (value: unknown) => void = () => {}
+    const user = await show()
+    await change(user, 0, 1, "Ana")
+    vi.mocked(query.preview).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)) as never,
+    )
+    region().focus()
+    await user.keyboard("{Meta>}s{/Meta}{Meta>}s{/Meta}")
+    answer(review())
+
+    await screen.findByRole("dialog")
+    expect(query.preview).toHaveBeenCalledTimes(1)
+  })
+
   it("does not open when the changes are refused", async () => {
     vi.mocked(query.preview).mockRejectedValue(
       new AppError("VALIDATION", "The value for name is too long."),

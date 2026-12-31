@@ -27,15 +27,21 @@ function databaseOf(tabId: string): string {
   return tab?.kind === "query" ? tab.database : ""
 }
 
+// Whether changes are being checked. That can ask the server, so a second
+// press of the key must not ask again.
+let opening = false
+
 export async function openReview(tabId: string, setId: string): Promise<void> {
   const run = useSessionStore.getState().runs[tabId]
   if (!run?.sessionId || run.phase === "running" || run.txAction) return
   const rows = useStagedStore.getState().sets[setId]?.rows
-  if (!rows || useStagedStore.getState().reviewing) return
+  if (!rows || useStagedStore.getState().reviewing || opening) return
 
   const changes = changesOf(setId)
+  opening = true
   try {
     const review = await query.preview(run.sessionId, changes)
+    opening = false
     // Something else was staged meanwhile: that must be read too.
     if (useStagedStore.getState().sets[setId]?.rows !== rows) {
       return openReview(tabId, setId)
@@ -52,6 +58,7 @@ export async function openReview(tabId: string, setId: string): Promise<void> {
       },
     })
   } catch (e) {
+    opening = false
     toastFailure(text.reviewFailed, toAppError(e).message)
   }
 }

@@ -360,6 +360,24 @@ export namespace query {
 		    return a;
 		}
 	}
+	export class LinkedTable {
+	    table: string;
+	    action: string;
+	    rows?: number;
+	    more?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new LinkedTable(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.table = source["table"];
+	        this.action = source["action"];
+	        this.rows = source["rows"];
+	        this.more = source["more"];
+	    }
+	}
 	
 	export class Notice {
 	    severity: string;
@@ -646,6 +664,8 @@ export namespace query {
 	    tables: ReviewTable[];
 	    changes: ReviewChange[];
 	    sql: string;
+	    linked?: LinkedTable[];
+	    linkedUnknown?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Review(source);
@@ -656,6 +676,8 @@ export namespace query {
 	        this.tables = this.convertValues(source["tables"], ReviewTable);
 	        this.changes = this.convertValues(source["changes"], ReviewChange);
 	        this.sql = source["sql"];
+	        this.linked = this.convertValues(source["linked"], LinkedTable);
+	        this.linkedUnknown = source["linkedUnknown"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
