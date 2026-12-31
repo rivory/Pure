@@ -74,6 +74,12 @@ The structure button on a table, or its right-click menu, opens a **structure** 
 - Every run is kept in the connection's history, the last 1,000. Passwords written as `PASSWORD '...'` or `password=...` are masked.
 - **Cmd/Ctrl+S** saves a query under a name for its connection, and writes back to it afterwards.
 
+### Reading a plan
+
+- **Explain** (or the "Explain query" command) shows the plan of the selection, or of the statement at the cursor, without running it. It shares the result area with the rows, under **Plan**.
+- **Run with ANALYZE** runs the statement and shows the rows, the time and the share of each step, with the slowest one marked. What it writes is rolled back, also inside your own open transaction. Sequences and effects outside the database are not, so a statement that writes asks first.
+- **Copy JSON** copies the whole plan as the server sent it. Running an `EXPLAIN` you typed shows its rows as usual; there, `EXPLAIN ANALYZE` of a write is not rolled back.
+
 ### Results
 
 - The first 500 rows come with the run; later pages are read from the server (25 to 500 rows per page).
@@ -175,7 +181,8 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Query history and saved queries, searched from the palette
 - [x] A structure tab with the `CREATE` statement of a table or view, and tables and views found from the palette
 - [x] Functions, sequences and enum types in the tree
-- [ ] **Plans and export (S8):** EXPLAIN with a plan viewer, export to a file
+- [x] A plan viewer for EXPLAIN and EXPLAIN ANALYZE
+- [ ] **Export (S8):** export to a file
 - [ ] **Editing with review (S9):** staged cell edits and row deletes, reviewed with before and after values and applied in one transaction; read-only tables without a primary key
 - [ ] **Relations and connections (R, 3b):** a relations map from the foreign keys, an SSH tunnel, duplicate and test from the connection manager
 - [ ] **Polish (P):** Windows and Linux builds run by hand (CI only builds them), a screen-reader pass, performance on large databases
