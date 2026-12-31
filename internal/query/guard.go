@@ -34,7 +34,7 @@ func Dangers(stmts []Statement) []Danger {
 }
 
 type token struct {
-	word  string // upper case; "(" and ")" are tokens too
+	word  string // upper case; "(", ")", "," and a quoted name (as `"`) are tokens too
 	depth int    // parentheses open around it; a "(" has the depth outside it
 }
 
@@ -54,6 +54,7 @@ func tokens(sql string) []token {
 		case c == '\'':
 			i = skipQuoted(sql, i, '\'', escapedString(sql, i))
 		case c == '"':
+			out = append(out, token{`"`, depth})
 			i = skipQuoted(sql, i, '"', false)
 		case c == '$':
 			if tag, ok := dollarTag(sql, i); ok && !prevIsIdent(sql, i) {
@@ -111,7 +112,8 @@ func explainTarget(t []token) (int, bool) {
 	i := 1
 	if i < len(t) && t[i].word == "(" { // EXPLAIN (ANALYZE, VERBOSE) ...
 		for ; i < len(t) && !(t[i].word == ")" && t[i].depth == 0); i++ {
-			if t[i].word == "ANALYZE" || t[i].word == "ANALYSE" {
+			// The name of an option can be quoted: EXPLAIN ("analyze") runs too.
+			if t[i].word == "ANALYZE" || t[i].word == "ANALYSE" || t[i].word == `"` {
 				analyze = true
 			}
 		}

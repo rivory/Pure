@@ -10,14 +10,15 @@ func TestOnlyReadsAreLeftAlone(t *testing.T) {
 	reads := []string{
 		"select 1", "  -- delete\n select 'insert'", "(select 1) union (select 2)",
 		"with a as (select 1) select * from a", "select * from t for update",
-		"select * from t for no key update", "values (1)", "table t", "show all",
+		"select * from t for no key update", "values (1)", "table t", "table \"t\"", "select \"update\" from t for update of \"t\"", "show all",
 		"explain delete from t", "explain analyze select 1", "begin", "commit",
 		"rollback to savepoint a", "savepoint a",
 	}
 	writes := []string{
 		"insert into t values (1)", "update t set a = 1 where id = 1", "create table t ()",
 		"select 1 into t", "with a as (delete from t returning *) select * from a",
-		"explain analyze delete from t", "do $$ begin end $$", "call p()", "grant select on t to u",
+		"explain analyze delete from t", "explain (\"analyze\") delete from t where id = 1",
+		"explain /* x */ (buffers, analyze) insert into t values (1)", "explain analyze verbose update t set a = 1 where id = 1", "do $$ begin end $$", "call p()", "grant select on t to u",
 		"set default_transaction_read_only = off", "copy t from '/tmp/x'", "vacuum",
 	}
 	for _, sql := range reads {
