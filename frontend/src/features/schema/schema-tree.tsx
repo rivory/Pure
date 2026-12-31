@@ -61,12 +61,12 @@ function sqlName(row: TreeRow): string {
   const quoted = (name: string) =>
     needsQuotes(name) ? `"${name.replaceAll('"', '""')}"` : name
   const name = row.name ?? row.label
-  return row.kind !== "column" && row.schema !== "public"
+  return row.schema !== "public"
     ? `${quoted(row.schema)}.${quoted(name)}`
     : quoted(name)
 }
 
-// The tables and columns of one database, with a filter and a menu for Refresh
+// The tables and objects of one database, with a filter and a menu for Refresh
 // and the system schemas. `database` is "" for the connection's own.
 export function SchemaTree({ database }: { database: string }) {
   const activeKey = useConnectionStore((s) => s.activeKey)
@@ -99,6 +99,9 @@ export function SchemaTree({ database }: { database: string }) {
     ? matchesElsewhere(snapshot, schema, filter, showSystem)
     : []
 
+  // Only partitioned tables open; without one, no room is kept for the arrow.
+  const canOpen = rows.some((r) => r.hasChildren)
+
   const [focusId, setFocusId] = useState<string | null>(null)
   const treeRef = useRef<HTMLDivElement>(null)
   // The row that was right-clicked.
@@ -112,12 +115,6 @@ export function SchemaTree({ database }: { database: string }) {
       ?.focus()
   }
 
-  const browse = (row: TreeRow) => {
-    if (row.kind === "relation" && activeKey) {
-      browseTable(activeKey, database, row.schema, row.label)
-    }
-  }
-
   const structure = (row: TreeRow) => {
     if (row.kind === "relation" && activeKey) {
       useTabsStore.getState().openTable({
@@ -127,6 +124,13 @@ export function SchemaTree({ database }: { database: string }) {
         table: row.label,
       })
     }
+  }
+
+  // The rows of a table, or its structure when the role may not read it.
+  const browse = (row: TreeRow) => {
+    if (row.kind !== "relation" || !activeKey) return
+    if (row.canSelect) browseTable(activeKey, database, row.schema, row.label)
+    else structure(row)
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -151,9 +155,9 @@ export function SchemaTree({ database }: { database: string }) {
         go(rows.length - 1)
         break
       case "ArrowRight":
-        if (current.hasChildren && !current.open)
-          setOpen(scope, current.id, true)
-        else go(i + 1)
+        if (!current.hasChildren) break
+        if (current.open) go(i + 1)
+        else setOpen(scope, current.id, true)
         break
       case "ArrowLeft":
         if (current.hasChildren && current.open) {
@@ -169,9 +173,11 @@ export function SchemaTree({ database }: { database: string }) {
         }
         break
       case "Enter":
+        if (e.altKey) structure(current)
+        else browse(current)
+        break
       case " ":
-        if (e.altKey) browse(current)
-        else if (current.hasChildren) toggle(scope, current.id)
+        if (current.hasChildren) toggle(scope, current.id)
         break
       default:
         return
@@ -274,7 +280,7 @@ export function SchemaTree({ database }: { database: string }) {
                       data-row-id={row.id}
                       aria-level={row.depth + 1}
                       aria-expanded={row.hasChildren ? row.open : undefined}
-                      aria-label={row.kind === "column" ? undefined : row.label}
+                      aria-label={row.label}
                       title={
                         row.kind === "relation" && !row.canSelect
                           ? text.cannotRead
@@ -288,14 +294,18 @@ export function SchemaTree({ database }: { database: string }) {
                       style={{ paddingLeft: 8 + row.depth * 12 }}
                       className={cn(
                         "group flex h-7 cursor-default items-center gap-2 rounded-md pr-2 text-sm outline-none hover:bg-ps-raise focus-visible:ring-2 focus-visible:ring-ps-link",
-                        (row.kind === "column" || row.kind === "object") &&
-                          "text-xs text-ps-text2",
+                        row.kind === "object" && "text-xs text-ps-text2",
                         !row.canSelect && "opacity-50",
                       )}
                     >
-                      <span className="w-3 flex-none text-ps-muted" aria-hidden>
-                        {row.hasChildren ? (row.open ? "⌄" : "›") : ""}
-                      </span>
+                      {canOpen && (
+                        <span
+                          className="w-3 flex-none text-ps-muted"
+                          aria-hidden
+                        >
+                          {row.hasChildren ? (row.open ? "⌄" : "›") : ""}
+                        </span>
+                      )}
                       {row.relation && (
                         <RelationIcon kind={row.relation.kind} />
                       )}
@@ -310,7 +320,7 @@ export function SchemaTree({ database }: { database: string }) {
                           title={strings.structure.show}
                           className="flex-none rounded p-0.5 text-ps-muted opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:text-ps-text"
                           onClick={(e) => {
-                            e.stopPropagation() // and do not open the columns
+                            e.stopPropagation() // and do not open the partitions
                             structure(row)
                           }}
                           onDoubleClick={(e) => e.stopPropagation()}

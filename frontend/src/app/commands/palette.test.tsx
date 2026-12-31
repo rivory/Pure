@@ -519,7 +519,7 @@ describe("tables in the palette", () => {
     return tabs.find((t) => t.id === activeTabId)!
   }
 
-  it("are found by name or column, and open their structure", async () => {
+  it("are found by name or column, and show their structure with Alt+Enter", async () => {
     const user = await search()
 
     await user.type(input(), "email")
@@ -528,18 +528,18 @@ describe("tables in the palette", () => {
         expect.stringMatching(/public\.orders.*column email/),
       ]),
     )
-    await user.keyboard("{Enter}")
+    await user.keyboard("{Alt>}{Enter}{/Alt}")
 
     await waitFor(() => expect(palette()).toBeNull())
     expect(activeTab()).toMatchObject({ kind: "table", table: "orders" })
   })
 
-  it("are browsed with Alt+Enter, names that start with the text first", async () => {
+  it("open with their rows on Enter, names that start with the text first", async () => {
     const user = await search()
 
     await user.type(input(), "orders")
     await waitFor(() => expect(options()).toHaveLength(2))
-    await user.keyboard("{Alt>}{Enter}{/Alt}")
+    await user.keyboard("{Enter}")
 
     await waitFor(() => expect(palette()).toBeNull())
     expect(activeTab()).toMatchObject({
