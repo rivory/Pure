@@ -87,7 +87,7 @@ Questions and workflows appear in the sidebar, with a library page, search (⌘P
 - Structure tab for a table: columns, types, indexes, constraints and links, with "Show relations" ("Show on map" once the map is drawn).
 - Saved queries, Format (undoable with ⌘Z), Copy SQL, Duplicate connection, export of results in several formats.
 - Connections and settings dialogs, including a connection test.
-- Relations open from the structure tab, the menu of a table in the tree and the palette (⇧⌘M), not from the results toolbar.
+- Relations open from the structure tab, the menu of a table in the tree and the palette, not from the results toolbar.
 - Creating and importing tables is not in this version.
 
 ## Relations map

@@ -111,7 +111,6 @@ export const appCommands: readonly Command[] = [
     title: strings.commands.showRelations.title,
     keywords: strings.commands.showRelations.keywords,
     icon: Waypoints,
-    shortcut: { key: "m", shift: true },
     enabled: () => activeTarget() !== null,
     run: () => {
       const target = activeTarget()

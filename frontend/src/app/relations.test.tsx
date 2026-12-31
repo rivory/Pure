@@ -60,8 +60,15 @@ beforeEach(() => {
   useCommandRegistry.getState().register(appCommands)
 })
 
+// Through the commands: Shift+Cmd+P, then its name.
+async function openLayer(user: ReturnType<typeof userEvent.setup>) {
+  await user.keyboard("{Shift>}{Meta>}P{/Meta}{/Shift}")
+  await screen.findByRole("option", { name: /Show relations/ })
+  await user.keyboard("show relations{Enter}")
+}
+
 describe("Show relations", () => {
-  it("opens with Shift+Cmd+M from the editor, which has the focus back after", async () => {
+  it("opens from the commands, and gives the focus back to the editor", async () => {
     const user = userEvent.setup()
     renderWithProviders(<App />)
     await user.keyboard("{Meta>}n{/Meta}")
@@ -71,7 +78,7 @@ describe("Show relations", () => {
       return focused
     })
 
-    await user.keyboard("{Shift>}{Meta>}M{/Meta}{/Shift}")
+    await openLayer(user)
     expect(await layer()).toBeVisible()
     await user.keyboard("{Escape}")
 
@@ -123,7 +130,7 @@ describe("Show relations", () => {
   it("puts the focus in the editor of the tab it opens", async () => {
     const user = userEvent.setup()
     renderWithProviders(<App />)
-    await user.keyboard("{Shift>}{Meta>}M{/Meta}{/Shift}")
+    await openLayer(user)
     await layer()
     await user.click(
       await screen.findByRole("button", {
