@@ -53,7 +53,7 @@ export function TableDetails({
   return (
     <>
       <div>
-        <h3 className="text-base font-medium break-all">{title}</h3>
+        <h3 className="text-base font-medium wrap-anywhere">{title}</h3>
         <p className="text-xs text-ps-muted">
           {text.totals(total, graph.links.length, connection?.name ?? "")}
         </p>
@@ -147,7 +147,7 @@ export function LinkDetails({
         <h3
           ref={heading}
           tabIndex={-1}
-          className="text-base font-medium break-all"
+          className="text-base font-medium wrap-anywhere"
         >
           {text.linkTitle(from.label, to.label)}
         </h3>
@@ -162,7 +162,7 @@ export function LinkDetails({
           <X aria-hidden="true" />
         </Button>
       </div>
-      <p className="text-xs break-all text-ps-muted">
+      <p className="text-xs wrap-anywhere text-ps-muted">
         {text.linkEnds(start, endText(to, link.toColumns))}
         <br />
         {text.constraint(link.name)}

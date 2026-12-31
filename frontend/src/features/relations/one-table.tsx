@@ -64,7 +64,7 @@ export function OneTable({
         <h3 className="col-start-1 text-xs text-ps-muted">
           {text.pointsTo(out.length)}
         </h3>
-        <h3 className="col-start-3 text-xs text-ps-muted">
+        <h3 className="col-start-3 pl-6 text-xs text-ps-muted">
           {text.pointedAt(into.length)}
         </h3>
 
@@ -83,7 +83,7 @@ export function OneTable({
             ref={heading}
             tabIndex={-1}
             title={centre.label}
-            className="truncate border-b border-ps-line px-3 py-1.5 font-medium"
+            className="truncate rounded-t-xl border-b border-ps-line px-3 py-1.5 font-medium"
           >
             {centre.label}
           </h3>
@@ -217,7 +217,8 @@ function Side({
                 className={cn(
                   line,
                   "top-1/2 -mt-px h-0.5 w-6",
-                  left ? "-right-6" : "-left-6",
+                  // One more pixel, for the border of the card.
+                  left ? "-right-6.25" : "-left-6.25",
                 )}
               />
               {left && <Arrow long={false} />}

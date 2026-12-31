@@ -37,7 +37,7 @@ Written December 2026. It turns the canvas redesign (see `product-context.md`; t
 | Query calls | Real results, cancel, row limit | Off on purpose. The commented-out frontend calls pass a `Connection`, while `Query`, `ListTables` and `GetTableInfo` take `connUUID string` (checked). `Query` opens a new connection per call, with no limit and no cancel |
 | Schema | Tree, structure, links, areas | Table and column names from `public` only |
 | Editing | Stage, review, apply | Started in the frontend, nothing in the backend |
-| Relations, Ask AI, storage | As designed | Nothing |
+| Relations, Ask AI, storage | As designed | Relations: one table and list (R, PR 1). The rest: nothing |
 | Look | Tokens, two themes, motion setting, 960 by 640 minimum | shadcn defaults, no minimum |
 | Structure | Room for services, jobs, events, typed errors, features | One `ConnectionService` embedded in `App`, string errors, the commented-out `ErrorFormatter`, one 246-line `App.tsx`, no feature folders, no typed layer over the Wails bindings, no frontend tests, no lint config |
 
@@ -275,6 +275,8 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
 ### Stage R: relations map (M)
 - Backend returns tables, links and areas. Frontend draws the map with the hover and path-finder behaviour, the list view and the "One table" view for large databases.
 - Done when: a 9-table and a 180-table database both open fast.
+- **Built (R, PR 1):** the relations layer, without the drawn map. The snapshot says for each foreign key its delete rule, whether an index covers it (a valid btree or hash index that is not partial, with the columns of the key first) and whether PostgreSQL made it for a partition. `features/relations`: `graph.ts` (pure: the graph, the neighbours of a table, the SELECT that joins a link), `store.ts`, and the layer with "One table" (six tables a side, then "Show N more", a finder, a way back), the List, and the details of a link. It opens with "Show relations" in the structure tab, the tree's menu and the palette (Shift+Cmd/Ctrl+M); without a table it starts on the one with the most links. "Open in SQL editor" does not run. The names are written with their schema in the SQL, so that the `search_path` cannot pick another table.
+- **Decided:** several schemas are told apart by the schema's name, since PostgreSQL has no areas. **Dropped:** Ask AI, the button in the results toolbar, zoom and dragging. **Next (PR 2):** the drawn map and the path finder; "Show relations" then takes the canvas's name, "Show on map".
 
 ### Stage 3b: SSH tunnel (S to M)
 - SSH tunnel with `golang.org/x/crypto/ssh` (host key check, agent or key file), and a connection manager (list, edit, duplicate, test).

@@ -44,7 +44,7 @@ export function LinkList({
               key={link.id}
               className={cn(link.id === picked && "bg-ps-raise")}
             >
-              <td className={cn(cell, "break-all")}>
+              <td className={cn(cell, "w-[45%] wrap-anywhere")}>
                 <button
                   type="button"
                   onClick={(e) => onLink(link, e.currentTarget)}
@@ -53,7 +53,7 @@ export function LinkList({
                   {endText(link.from, link.fromColumns)}
                 </button>
               </td>
-              <td className={cn(cell, "break-all")}>
+              <td className={cn(cell, "w-[30%] wrap-anywhere")}>
                 {endText(link.to, link.toColumns)}
               </td>
               <td className={cn(cell, "whitespace-nowrap")}>{link.onDelete}</td>

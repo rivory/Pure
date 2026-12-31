@@ -63,6 +63,10 @@ The sidebar shows the tables and views of one schema, then its functions, sequen
 
 The structure button on a table, its right-click menu or Alt+Enter opens a **structure** tab: columns, links, indexes, constraints and the `CREATE TABLE` rebuilt from the catalog, with a copy button. For a view or a materialized view it shows the definition and the `CREATE VIEW` or `CREATE MATERIALIZED VIEW`. **Cmd/Ctrl+P** also finds the tables and views of the current database by name or by column; Enter opens the rows, Alt+Enter the structure.
 
+### Relations
+
+**Show relations**, in a structure tab, in the right-click menu of a table or with Cmd/Ctrl+Shift+M, shows how tables link through their foreign keys. **One table** puts a table between those it points to and those that point to it: click one to move there, or search for it by name. **List** has every foreign key with its delete rule and whether an index covers it. The details of a link warn about a missing index and open the `JOIN` of its two tables in the editor, without running it.
+
 ### Running SQL
 
 - Shift+Enter runs the statement at the cursor, or the selection. Cmd/Ctrl+Shift+Enter runs the selection, or the whole script.
@@ -97,6 +101,7 @@ Cmd is the modifier on macOS, Ctrl elsewhere.
 | Shift+Alt+F | Format SQL (in the editor) |
 | Cmd/Ctrl+, | Settings (theme, motion) |
 | Cmd/Ctrl+B | Show or hide the sidebar |
+| Cmd/Ctrl+Shift+M | Relations of the table or database on screen |
 | Cmd/Ctrl+N | New query tab |
 | Cmd/Ctrl+W | Close the tab (never the last one) |
 | Cmd/Ctrl+Shift+T | Reopen the last closed tab that had text |
@@ -177,7 +182,8 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Functions, sequences and enum types in the tree
 - [ ] **Plans and export (S8):** EXPLAIN with a plan viewer, export to a file
 - [ ] **Editing with review (S9):** staged cell edits and row deletes, reviewed with before and after values and applied in one transaction; read-only tables without a primary key
-- [ ] **Relations and connections (R, 3b):** a relations map from the foreign keys, an SSH tunnel, duplicate and test from the connection manager
+- [x] Relations from the foreign keys: one table with what it links to, a list, and the `JOIN` of a link
+- [ ] **Relations and connections (R, 3b):** the drawn relations map with a path finder, an SSH tunnel, duplicate and test from the connection manager
 - [ ] **Polish (P):** Windows and Linux builds run by hand (CI only builds them), a screen-reader pass, performance on large databases
 - [ ] **AI phase (A0 to A5):** model spike, AI guard (read-only transactions, escape-attempt tests), Ask AI engine and screens, linear workflows, a library and external providers
 
