@@ -234,5 +234,5 @@ func (s *resultStore) sortedPage(id string, offset, limit, column int, desc bool
 	for _, i := range order[offset:end] {
 		page = append(page, rows[i])
 	}
-	return Page{Rows: page, Offset: offset, Total: total}, nil
+	return Page{Rows: page, Offset: offset, Total: total, RowIDs: slices.Clone(order[offset:end])}, nil
 }

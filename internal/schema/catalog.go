@@ -59,7 +59,8 @@ const (
 		       con.confrelid::int8,
 		       ARRAY(SELECT a.attname::text FROM unnest(con.confkey) WITH ORDINALITY k(n, o)
 		             JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.n ORDER BY k.o),
-		       pg_get_constraintdef(con.oid)
+		       pg_get_constraintdef(con.oid),
+		       con.confdeltype::text, con.contype = 'f' AND ` + keyIndexed + `, con.conparentid <> 0
 		FROM pg_constraint con
 		JOIN pg_class c ON c.oid = con.conrelid
 		JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -112,6 +113,25 @@ const (
 // userSchema keeps the schemas of objectsSQL to those that are not system
 // ones: pg_catalog alone has thousands of functions.
 const userSchema = notInternal + ` AND NOT (n.nspname ~ '^pg_' OR n.nspname = 'information_schema')`
+
+// keyIndexed is true when an index has the columns of the constraint con first,
+// in any order. An index that is not valid or is partial does not count, nor
+// does one that cannot look up a value (only btree and hash can).
+const keyIndexed = `EXISTS (
+	SELECT 1 FROM pg_index i
+	JOIN pg_class ic ON ic.oid = i.indexrelid
+	JOIN pg_am am ON am.oid = ic.relam AND am.amname IN ('btree', 'hash')
+	WHERE i.indrelid = con.conrelid AND i.indisvalid AND i.indpred IS NULL
+	  AND i.indnkeyatts >= cardinality(con.conkey)
+	  AND (i.indkey::int2[])[0:cardinality(con.conkey) - 1] @> con.conkey)`
+
+var deleteRules = map[string]string{
+	"a": "no action",
+	"r": "restrict",
+	"c": "cascade",
+	"n": "set null",
+	"d": "set default",
+}
 
 var constraintKinds = map[string]string{
 	"p": ConstraintPrimary,
@@ -258,6 +278,9 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 		RefOID     int64
 		RefColumns []string
 		Definition string
+		OnDelete   string
+		Indexed    bool
+		Inherited  bool
 	}
 	constraintRows, err := pgx.CollectRows(rows, pgx.RowToStructByPos[constraintRow])
 	if err != nil {
@@ -282,6 +305,9 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 					ToSchema:    c.RefSchema,
 					ToTable:     c.RefTable,
 					ToColumns:   r.RefColumns,
+					OnDelete:    deleteRules[r.OnDelete],
+					Indexed:     r.Indexed,
+					Inherited:   r.Inherited,
 				})
 			}
 		}

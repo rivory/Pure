@@ -3,6 +3,7 @@ package query
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -50,6 +51,9 @@ type Request struct {
 	// Confirmed says the user saw the CONFIRM_REQUIRED warning of this script
 	// and wants it to run.
 	Confirmed bool `json:"confirmed"`
+	// Unrecorded says the application runs this on its own, to show the rows
+	// again after changing them, so it is not kept in the history.
+	Unrecorded bool `json:"unrecorded,omitempty"`
 }
 
 // Column describes a column of a result set.
@@ -59,6 +63,9 @@ type Column struct {
 	Name     string `json:"name"`
 	TypeOID  uint32 `json:"typeOid"`
 	TypeName string `json:"typeName"`
+
+	// attnum is the number of the column in its table, negative for a system one.
+	attnum int16
 }
 
 // ResultSet is the rows a statement returned. Rows holds the first page; the
@@ -73,6 +80,12 @@ type ResultSet struct {
 	// why: "rows" (the cap per result set) or "memory" (the shared budget).
 	Truncated   bool   `json:"truncated"`
 	TruncatedBy string `json:"truncatedBy,omitempty"`
+	// Edit says what can be changed in the rows.
+	Edit *Edit `json:"edit,omitempty"`
+	// Rerunnable: the set is truncated and its statement only reads, so an
+	// export can run it again for all the rows (ExportSpec.AllRows). That also
+	// needs a session with no transaction open.
+	Rerunnable bool `json:"rerunnable"`
 }
 
 // Page is a slice of a result set.
@@ -80,6 +93,9 @@ type Page struct {
 	Rows   [][]any `json:"rows"`
 	Offset int     `json:"offset"`
 	Total  int     `json:"total"`
+	// RowIDs are the numbers of the rows in the order they were read, which a
+	// sort does not change. A change names its row with one.
+	RowIDs []int `json:"rowIds"`
 }
 
 // Notice is a message the server sent while a statement ran (RAISE NOTICE).
@@ -162,6 +178,8 @@ type Session struct {
 	notices []Notice
 	dropped int
 	noting  bool // a statement is running: notices are kept
+	// exporting: what holds runMu is an export that runs its query again.
+	exporting bool
 
 	// stop is closed by Close, to end the watcher.
 	stop chan struct{}
@@ -250,6 +268,55 @@ func (s *Session) Close(ctx context.Context) error {
 	return s.cs.Close(ctx)
 }
 
+// start takes the session for one piece of work: a run, an export, a plan or a
+// change of rows. The context it returns ends with ctx, or when the session
+// closes; release gives the session back.
+func (s *Session) start(ctx context.Context) (runCtx context.Context, release func(), err error) {
+	if !s.runMu.TryLock() {
+		return nil, nil, s.busy()
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.broken != nil {
+		s.runMu.Unlock()
+		if s.broken != nil {
+			return nil, nil, s.broken
+		}
+		return nil, nil, apperr.New(apperr.CodeNotFound, "This tab was closed.")
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	s.cancel = cancel
+	return runCtx, func() {
+		cancel()
+		s.mu.Lock()
+		s.cancel = nil
+		s.mu.Unlock()
+		s.runMu.Unlock()
+	}, nil
+}
+
+// breaks marks the connection as lost: nothing more can run on it.
+func (s *Session) breaks(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.broken = apperr.From(err)
+}
+
+func (s *Session) busy() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	message := "This tab is still running a query."
+	if s.exporting {
+		message = "This tab is running its query again for an export. Wait for it, or cancel the export."
+	}
+	e := apperr.New(apperr.CodeBusy, message)
+	e.Retryable = true
+	return e
+}
+
 // Run runs the statements of the request one after the other on the session's
 // connection, and stops at the first that fails (that is in the result, not an
 // error). The error is for a run that could not start or that lost the
@@ -258,32 +325,11 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 	if req.Policy != "" && req.Policy != PolicyUser {
 		return nil, apperr.New(apperr.CodeValidation, "unknown policy: "+string(req.Policy))
 	}
-	if !s.runMu.TryLock() {
-		e := apperr.New(apperr.CodeBusy, "This tab is still running a query.")
-		e.Retryable = true
-		return nil, e
-	}
-	defer s.runMu.Unlock()
-
-	s.mu.Lock()
-	switch {
-	case s.closed || s.broken != nil:
-		err := s.broken
-		s.mu.Unlock()
-		if err == nil {
-			err = apperr.New(apperr.CodeNotFound, "This tab was closed.")
-		}
+	runCtx, release, err := s.start(ctx)
+	if err != nil {
 		return nil, err
 	}
-	runCtx, cancel := context.WithCancel(ctx)
-	s.cancel = cancel
-	s.mu.Unlock()
-	defer func() {
-		cancel()
-		s.mu.Lock()
-		s.cancel = nil
-		s.mu.Unlock()
-	}()
+	defer release()
 
 	stmts := Split(req.SQL)
 	for _, st := range stmts {
@@ -299,17 +345,27 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 		}
 	}
 
+	// The rows of a statement that ran with others stay read-only: what came
+	// after it may have changed them.
+	editReason := reasonNotOneRun
+	if len(stmts) == 1 {
+		editReason = ""
+		if !readsOneTable(stmts[0].SQL) {
+			editReason = reasonNotSimple
+		}
+	}
+
 	started := time.Now()
 	res := &Result{Statements: []StatementResult{}}
 	for i, st := range stmts {
 		wasIdle := s.cs.Conn.PgConn().TxStatus() == 'I'
-		out, err := s.runStatement(runCtx, i, st)
+		out, err := s.runStatement(runCtx, i, st, editReason == "")
 		if err != nil {
-			// The connection is lost: nothing more can run on it.
-			s.mu.Lock()
-			s.broken = apperr.From(err)
-			s.mu.Unlock()
+			s.breaks(err)
 			return nil, err
+		}
+		if out.Set != nil {
+			s.addEdit(runCtx, out.Set, editReason)
 		}
 		s.followTx(wasIdle, &out)
 		res.Statements = append(res.Statements, out)
@@ -329,6 +385,29 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 	s.tx = res.TxStatus
 	s.mu.Unlock()
 	return res, nil
+}
+
+// addEdit says in the set what can be changed in it, and keeps what a change
+// needs. reason is why nothing can be, if that is known already.
+func (s *Session) addEdit(ctx context.Context, set *ResultSet, reason string) {
+	// Not in the user's transaction, which a failure here would break, and in
+	// which changes could not be applied anyway.
+	if reason == "" && s.cs.Conn.PgConn().TxStatus() != 'I' {
+		reason = "Rows read inside a transaction cannot be edited. Commit or roll back, then run the query again."
+	}
+	edit, info := readOnly(reason)
+	if reason == "" {
+		var err error
+		edit, info, err = resolveEdit(ctx, s.cs.Conn, set.Columns)
+		if err != nil {
+			// The rows are fine all the same. A lost connection shows at the
+			// next run.
+			slog.Warn("could not tell whether a result can be edited", "err", err)
+			edit, info = readOnly("Could not check whether these rows can be edited. Run the query again.")
+		}
+	}
+	set.Edit = &edit
+	s.engine.results.setEdit(set.ID, info)
 }
 
 // needsConfirm is the question to ask before the statements run, or nil. A
@@ -399,8 +478,9 @@ func (s *Session) committedDDL(st Statement, out StatementResult) bool {
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 
 // runStatement runs one statement. A returned error means the connection is
-// lost; an error of the statement itself is in the result.
-func (s *Session) runStatement(ctx context.Context, index int, st Statement) (StatementResult, error) {
+// lost; an error of the statement itself is in the result. With hash, the rows
+// are kept with the hashes that editing them needs.
+func (s *Session) runStatement(ctx context.Context, index int, st Statement, hash bool) (StatementResult, error) {
 	out := StatementResult{Index: index, Start: st.Start, End: st.End}
 
 	s.mu.Lock()
@@ -410,7 +490,7 @@ func (s *Session) runStatement(ctx context.Context, index int, st Statement) (St
 
 	rows, err := s.cs.Conn.Query(ctx, st.SQL)
 	if err == nil {
-		out.Set, err = s.readRows(rows)
+		out.Set, err = s.readRows(rows, st.SQL, hash)
 		if err == nil {
 			tag := rows.CommandTag()
 			out.Command = command(tag.String())
@@ -440,7 +520,7 @@ func (s *Session) runStatement(ctx context.Context, index int, st Statement) (St
 // readRows reads the rows of a statement that returns some, keeps up to the caps
 // and returns the set. The rest are read and dropped, so that the command tag is
 // right and the connection is ready for the next statement.
-func (s *Session) readRows(rows pgx.Rows) (*ResultSet, error) {
+func (s *Session) readRows(rows pgx.Rows, sql string, hash bool) (*ResultSet, error) {
 	defer rows.Close()
 
 	fds := rows.FieldDescriptions()
@@ -449,16 +529,8 @@ func (s *Session) readRows(rows pgx.Rows) (*ResultSet, error) {
 		return nil, rows.Err()
 	}
 
-	types := s.cs.Conn.TypeMap()
-	set := &ResultSet{ID: uuid.NewString(), Columns: make([]Column, len(fds)), Rows: [][]any{}}
-	oids := make([]uint32, len(fds))
-	for i, fd := range fds {
-		oids[i] = fd.DataTypeOID
-		set.Columns[i] = Column{Name: fd.Name, TypeOID: fd.DataTypeOID, TableOID: fd.TableOID}
-		if t, ok := types.TypeForOID(fd.DataTypeOID); ok {
-			set.Columns[i].TypeName = t.Name
-		}
-	}
+	columns := s.columns(fds)
+	set := &ResultSet{ID: uuid.NewString(), Columns: columns, Rows: [][]any{}}
 
 	fill := s.engine.results.fill(s.id)
 	full := false
@@ -476,14 +548,19 @@ func (s *Session) readRows(rows pgx.Rows) (*ResultSet, error) {
 			return nil, err
 		}
 		size := int64(perRow)
-		for _, raw := range rows.RawValues() {
+		var hashes []uint64
+		for i, raw := range rows.RawValues() {
 			size += int64(len(raw)) + perValue
+			if hash {
+				size += hashSize
+				hashes = append(hashes, hashCell(columns[i].TypeOID, fds[i].Format, raw))
+			}
 		}
 		row := make([]any, len(values))
 		for i, v := range values {
-			row[i] = Convert(oids[i], v)
+			row[i] = Convert(columns[i].TypeOID, v)
 		}
-		if !fill.add(row, size) {
+		if !fill.add(row, size, hashes...) {
 			set.Truncated, set.TruncatedBy, full = true, "memory", true
 		}
 	}
@@ -498,8 +575,23 @@ func (s *Session) readRows(rows pgx.Rows) (*ResultSet, error) {
 		first = first[:FirstPage]
 	}
 	set.Rows = first
+	if set.Truncated && isRead(tokens(sql)) {
+		set.Rerunnable, fill.sql = true, sql
+	}
 	fill.put(set.ID, set.Columns...)
 	return set, nil
+}
+
+func (s *Session) columns(fds []pgconn.FieldDescription) []Column {
+	types := s.cs.Conn.TypeMap()
+	columns := make([]Column, len(fds))
+	for i, fd := range fds {
+		columns[i] = Column{Name: fd.Name, TypeOID: fd.DataTypeOID, TableOID: fd.TableOID, attnum: int16(fd.TableAttributeNumber)}
+		if t, ok := types.TypeForOID(fd.DataTypeOID); ok {
+			columns[i].TypeName = t.Name
+		}
+	}
+	return columns
 }
 
 func command(tag string) string {

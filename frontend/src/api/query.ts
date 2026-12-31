@@ -1,16 +1,24 @@
 import {
+  Apply,
   Cancel,
+  CellText,
   CloseAllSessions,
   CloseSession,
   CopyResult,
+  Explain,
+  ExportPreview,
+  ExportResult,
   Find,
   GetPage,
   GetSortedPage,
+  Hold,
   OpenSession,
+  Preview,
+  RowIDs,
   Run,
   Statements,
 } from "../../wailsjs/go/app/QueryAPI"
-import type { query } from "../../wailsjs/go/models"
+import { query } from "../../wailsjs/go/models"
 import { call } from "./call"
 
 // The SQL of a tab runs on a session: its own connection, so a transaction and
@@ -55,6 +63,37 @@ export function run(
   confirmed: boolean = false,
 ): Promise<query.Result> {
   return call(() => Run(sessionId, runId, { sql, policy: "user", confirmed }))
+}
+
+// rerun runs a script again to show its rows after they were changed. It is not
+// kept in the history.
+export function rerun(
+  sessionId: string,
+  runId: string,
+  sql: string,
+): Promise<query.Result> {
+  return call(() =>
+    Run(sessionId, runId, {
+      sql,
+      policy: "user",
+      confirmed: false,
+      unrecorded: true,
+    }),
+  )
+}
+
+// explain returns the plan of one statement; with analyze, it runs to be measured,
+// and what it wrote is rolled back. A statement that fails or is cancelled is in
+// the plan (error). Measuring one that writes rejects with CONFIRM_REQUIRED or
+// CONFIRM_PRODUCTION until confirmed is set.
+export function explain(
+  sessionId: string,
+  runId: string,
+  sql: string,
+  analyze: boolean = false,
+  confirmed: boolean = false,
+): Promise<query.Plan> {
+  return call(() => Explain(sessionId, runId, { sql, analyze, confirmed }))
 }
 
 // statements cuts a script into its statements. start and end are byte offsets
@@ -110,7 +149,109 @@ export function copyResult(
   return call(() => CopyResult(resultId, format, table, column, desc, spans))
 }
 
-// cancel stops the run with this ID. Once the run has ended it rejects with
+// rowIds are the numbers that name the rows selected in a change set, whatever
+// the sort. The arguments are those of copyResult.
+export function rowIds(
+  resultId: string,
+  column: number,
+  desc: boolean,
+  spans: { from: number; to: number }[],
+): Promise<number[]> {
+  return call(() => RowIDs(resultId, column, desc, spans))
+}
+
+// hold keeps a result set in memory while it has changes waiting, or lets it go.
+export function hold(resultId: string, held: boolean): Promise<void> {
+  return call(() => Hold(resultId, held))
+}
+
+// cellText reads the whole value of a cell as PostgreSQL writes it. A cell that
+// changed since it was read rejects with CONFLICT.
+export function cellText(
+  sessionId: string,
+  resultId: string,
+  row: number,
+  column: number,
+): Promise<string> {
+  return call(() => CellText(sessionId, resultId, row, column))
+}
+
+// A change of one row. A null value is NULL, "" is an empty text.
+export interface Change {
+  resultId: string
+  row: number
+  kind: "update" | "delete"
+  set?: { column: number; value: string | null }[]
+}
+
+// The generated type has no null, which means NULL here.
+const wire = (changes: Change[]) => ({ changes }) as unknown as query.ChangeSet
+
+// preview checks changes and says what they would do. It writes nothing.
+export function preview(
+  sessionId: string,
+  changes: Change[],
+): Promise<query.Review> {
+  return call(() => Preview(sessionId, wire(changes)))
+}
+
+// apply writes all the changes in one transaction, or none: result.failed says
+// why. It rejects when the changes were refused before anything was sent
+// (CONFIRM_PRODUCTION until confirmed is set, for one) or the connection was
+// lost. runId is as in run.
+export function apply(
+  sessionId: string,
+  runId: string,
+  changes: Change[],
+  confirmed: boolean = false,
+): Promise<query.ApplyResult> {
+  return call(() => Apply(sessionId, runId, wire(changes), confirmed))
+}
+
+// What to export, and how. column, desc and spans are as in copyResult; allRows
+// runs the query again, read-only, for the rows that were not kept.
+export interface ExportSpec {
+  resultId: string
+  format: "csv" | "json" | "insert"
+  table: string
+  column: number
+  desc: boolean
+  spans: { from: number; to: number }[]
+  allRows: boolean
+  // For CSV: the names of the columns first, and NULL as that word.
+  header: boolean
+  nullWord: boolean
+}
+
+// The data of the progress events of an export. total is 0 when it is not known,
+// cut counts the binary values too long to have been kept whole.
+export interface ExportProgress {
+  rows: number
+  total: number
+  bytes: number
+  cut: number
+}
+
+// exportResult asks where to save and resolves with the path, or "" when the
+// user closed the dialog. The file is then written as the job `jobId` (from
+// newRunId): listen with jobEvents before calling, since a short export can end
+// first. cancel(jobId) stops it.
+export function exportResult(
+  jobId: string,
+  spec: ExportSpec,
+  suggestedName: string,
+): Promise<string> {
+  return call(() =>
+    ExportResult(jobId, query.ExportSpec.createFrom(spec), suggestedName),
+  )
+}
+
+// exportPreview returns the first lines exportResult would write.
+export function exportPreview(spec: ExportSpec): Promise<string> {
+  return call(() => ExportPreview(query.ExportSpec.createFrom(spec)))
+}
+
+// cancel stops the run or the export with this ID. Once the run has ended it rejects with
 // NOT_FOUND, which the caller can ignore.
 export function cancel(runId: string): Promise<void> {
   return call(() => Cancel(runId))

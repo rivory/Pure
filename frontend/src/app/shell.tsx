@@ -7,6 +7,7 @@ import { ErrorBoundary } from "@/app/error-boundary"
 import { TopBar } from "@/app/top-bar"
 import { useUiStore } from "@/app/ui-store"
 import { useActiveConnection } from "@/features/connections/queries"
+import { RelationsLayer } from "@/features/relations/relations-layer"
 import { useRefreshAfterDdl } from "@/features/schema/refresh"
 import { SettingsDialog } from "@/features/settings/settings-dialog"
 import { PasswordPromptDialog } from "@/features/connections/password-prompt-dialog"
@@ -94,6 +95,7 @@ export function Shell() {
           </div>
         </SidebarInset>
       </SidebarProvider>
+      <RelationsLayer />
       <CommandPalette />
       <SaveDialogs />
       <PaletteConnectionDialogs />

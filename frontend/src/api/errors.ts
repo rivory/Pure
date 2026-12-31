@@ -18,6 +18,7 @@ export const APP_ERROR_CODES = [
   "SSH_AUTH_FAILED",
   "SSH_SECRET_REQUIRED",
   "SSH_FAILED",
+  "CONFLICT",
   "INTERNAL",
 ] as const
 

@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"pureSQL/internal/apperr"
+	"pureSQL/internal/jobs"
 	"pureSQL/internal/model"
 	"pureSQL/internal/query"
 	"pureSQL/internal/schema"
@@ -55,13 +57,18 @@ type queryService interface {
 	GetSortedPage(resultID string, offset, limit, column int, desc bool) (query.Page, error)
 	Find(resultID, needle string, column int, desc bool) (query.Found, error)
 	Copy(resultID, format, table string, column int, desc bool, spans []query.Span) (query.Copied, error)
+	RowIDs(resultID string, column int, desc bool, spans []query.Span) ([]int, error)
+	Hold(resultID string, held bool) error
+	Export(ctx context.Context, spec query.ExportSpec, path string, report func(query.ExportProgress)) error
+	ExportPreview(spec query.ExportSpec) (string, error)
 	// Close closes every session.
 	Close()
 }
 
 // runTracker is what QueryAPI needs of the job registry: to stop a run by its
-// ID (see Run).
+// ID (see Run), and to export in the background.
 type runTracker interface {
+	StartAs(parent context.Context, id string, fn jobs.Func) error
 	Track(parent context.Context, id string) (context.Context, func(), error)
 	Cancel(id string) error
 }
@@ -72,7 +79,7 @@ type fileChooser interface {
 	Choose(ctx context.Context, title string, patterns string) (string, error)
 }
 
-// wailsFiles is the native open dialog of the Wails runtime.
+// wailsFiles is the native file dialogs of the Wails runtime.
 type wailsFiles struct{}
 
 func (wailsFiles) Choose(ctx context.Context, title, patterns string) (string, error) {
@@ -80,6 +87,46 @@ func (wailsFiles) Choose(ctx context.Context, title, patterns string) (string, e
 		Title:   title,
 		Filters: []runtime.FileFilter{{DisplayName: "Certificates", Pattern: patterns}},
 	})
+}
+
+// fileSaver asks the user where to save a file.
+type fileSaver interface {
+	// Save returns the path chosen, or "" if the user cancelled. The dialog asks
+	// before it gives the path of a file that exists.
+	Save(ctx context.Context, name string, format exportFormat) (string, error)
+}
+
+func (wailsFiles) Save(ctx context.Context, name string, format exportFormat) (string, error) {
+	return runtime.SaveFileDialog(ctx, runtime.SaveDialogOptions{
+		Title:                "Export results",
+		DefaultFilename:      name,
+		CanCreateDirectories: true,
+		Filters:              []runtime.FileFilter{{DisplayName: format.label, Pattern: "*." + format.extension}},
+	})
+}
+
+// exportFormat is a format as the save dialog shows it.
+type exportFormat struct{ label, extension string }
+
+var exportFormats = map[string]exportFormat{
+	"csv":    {"CSV", "csv"},
+	"json":   {"JSON", "json"},
+	"insert": {"SQL", "sql"},
+}
+
+// fileName makes a name the save dialog can offer from a title, which can hold
+// what no file name may.
+func fileName(title, extension string) string {
+	name := strings.Trim(strings.Map(func(r rune) rune {
+		if r < ' ' || strings.ContainsRune(`/\:*?"<>|`, r) {
+			return '-'
+		}
+		return r
+	}, title), " .")
+	if name == "" {
+		name = "result"
+	}
+	return name + "." + extension
 }
 
 // maxCertificateSize bounds the file read as a certificate: a file of several
@@ -341,6 +388,8 @@ type QueryAPI struct {
 	base func() context.Context
 	svc  func() queryService
 	runs runTracker
+	// files is the save dialog of ExportResult.
+	files fileSaver
 	// history keeps what was run; nil keeps nothing.
 	history *HistoryAPI
 }
@@ -389,14 +438,14 @@ func (a *QueryAPI) Run(sessionID string, runID string, request query.Request) (*
 	}
 	defer release()
 
-	s, ok := a.svc().Session(sessionID)
-	if !ok {
-		return nil, fail("Run", apperr.New(apperr.CodeNotFound, "This tab has no connection open. Open it again."))
+	s, err := a.session(sessionID)
+	if err != nil {
+		return nil, fail("Run", err)
 	}
 
 	started := time.Now()
 	res, err := s.Run(ctx, request)
-	if a.history != nil {
+	if a.history != nil && !request.Unrecorded {
 		connUUID, database := s.Connection()
 		a.history.record(connUUID, database, request.SQL, started, res, err)
 	}
@@ -405,6 +454,30 @@ func (a *QueryAPI) Run(sessionID string, runID string, request query.Request) (*
 	}
 
 	return res, nil
+}
+
+// Explain returns the plan of one statement on a session, and measures it by
+// running it when request.Analyze is set. Either way nothing it writes is kept,
+// and it is not in the history. runID works as in Run. An error of the statement
+// is in the plan; measuring a statement that writes answers CONFIRM_REQUIRED or
+// CONFIRM_PRODUCTION until request.Confirmed is set.
+func (a *QueryAPI) Explain(sessionID string, runID string, request query.ExplainRequest) (*query.Plan, error) {
+	ctx, release, err := a.runs.Track(a.base(), runID)
+	if err != nil {
+		return nil, fail("Explain", err)
+	}
+	defer release()
+
+	s, ok := a.svc().Session(sessionID)
+	if !ok {
+		return nil, fail("Explain", apperr.New(apperr.CodeNotFound, "This tab has no connection open. Open it again."))
+	}
+	plan, err := s.Explain(ctx, request)
+	if err != nil {
+		return nil, fail("Explain", err)
+	}
+
+	return plan, nil
 }
 
 // Statements cuts a script into its statements, with their byte offsets in it,
@@ -472,7 +545,147 @@ func (a *QueryAPI) CopyResult(resultID string, format string, table string, colu
 	return copied, nil
 }
 
-// Cancel stops the run with the given ID. A run that ended already is a
+// RowIDs returns the numbers of the rows selected in a result set, which name
+// them in a change set whatever the sort. The arguments are those of CopyResult.
+func (a *QueryAPI) RowIDs(resultID string, column int, desc bool, spans []query.Span) ([]int, error) {
+	ids, err := a.svc().RowIDs(resultID, column, desc, spans)
+	if err != nil {
+		return nil, fail("RowIDs", err)
+	}
+
+	return ids, nil
+}
+
+// Hold keeps a result set in memory while it has changes waiting, or lets it go.
+func (a *QueryAPI) Hold(resultID string, held bool) error {
+	return fail("Hold", a.svc().Hold(resultID, held))
+}
+
+// cellTimeout is how long reading one cell may take.
+const cellTimeout = 10 * time.Second
+
+// CellText returns the whole value of a cell as PostgreSQL writes it, for the
+// editor to start from. A cell changed since it was read is a CONFLICT.
+func (a *QueryAPI) CellText(sessionID string, resultID string, row int, column int) (string, error) {
+	s, err := a.session(sessionID)
+	if err != nil {
+		return "", fail("CellText", err)
+	}
+	ctx, cancel := withTimeout(a.base(), cellTimeout)
+	defer cancel()
+
+	text, err := s.CellText(ctx, resultID, row, column)
+	if err != nil {
+		return "", fail("CellText", err)
+	}
+
+	return text, nil
+}
+
+// ExportResult asks where to save, then writes a result to that file in the
+// background: jobID (a UUID, not in use) names the events, "job:<id>:progress"
+// with an ExportProgress, then "done" or "error", and Cancel stops it. The
+// caller listens before it calls, because a short export can end before this
+// returns. suggestedName is the file name to offer, without its extension. It
+// returns the path, or "" when the user closed the dialog and nothing began.
+func (a *QueryAPI) ExportResult(jobID string, spec query.ExportSpec, suggestedName string) (string, error) {
+	format, ok := exportFormats[spec.Format]
+	if !ok {
+		return "", fail("ExportResult", apperr.New(apperr.CodeValidation, "A result is exported as csv, json or insert."))
+	}
+	path, err := a.files.Save(a.base(), fileName(suggestedName, format.extension), format)
+	if err != nil {
+		return "", fail("ExportResult", err)
+	}
+	if path == "" {
+		return "", nil
+	}
+
+	svc := a.svc()
+	err = a.runs.StartAs(a.base(), jobID, func(ctx context.Context, report func(any)) error {
+		return fail("ExportResult", svc.Export(ctx, spec, path, func(p query.ExportProgress) { report(p) }))
+	})
+	if err != nil {
+		return "", fail("ExportResult", err)
+	}
+
+	return path, nil
+}
+
+// ExportPreview returns the first lines ExportResult would write.
+func (a *QueryAPI) ExportPreview(spec query.ExportSpec) (string, error) {
+	text, err := a.svc().ExportPreview(spec)
+	if err != nil {
+		return "", fail("ExportPreview", err)
+	}
+
+	return text, nil
+}
+
+// reviewTimeout is above what the session gives itself to read the foreign keys.
+const reviewTimeout = 15 * time.Second
+
+// Preview checks a change set and shows what it would do. For deletes it asks the
+// server which linked rows go with them; nothing is written.
+func (a *QueryAPI) Preview(sessionID string, changes query.ChangeSet) (*query.Review, error) {
+	s, err := a.session(sessionID)
+	if err != nil {
+		return nil, fail("Preview", err)
+	}
+	ctx, cancel := withTimeout(a.base(), reviewTimeout)
+	defer cancel()
+
+	review, err := s.Review(ctx, changes)
+	if err != nil {
+		return nil, fail("Preview", err)
+	}
+
+	return review, nil
+}
+
+// Apply writes a change set in one transaction, or nothing of it. runID is as in
+// Run. A change that fails is in the result. An error is a refusal, before
+// anything was sent (CONFIRM_PRODUCTION until confirmed is set, for one), or a
+// lost connection, whose message says whether the changes can have been saved.
+func (a *QueryAPI) Apply(sessionID string, runID string, changes query.ChangeSet, confirmed bool) (*query.ApplyResult, error) {
+	ctx, release, err := a.runs.Track(a.base(), runID)
+	if err != nil {
+		return nil, fail("Apply", err)
+	}
+	defer release()
+
+	s, err := a.session(sessionID)
+	if err != nil {
+		return nil, fail("Apply", err)
+	}
+	review, err := s.Preview(changes)
+	if err != nil {
+		return nil, fail("Apply", err)
+	}
+
+	started := time.Now()
+	res, err := s.Apply(ctx, changes, confirmed)
+	if a.history != nil {
+		connUUID, database := s.Connection()
+		a.history.recordChanges(connUUID, database, review.SQL, started, res, err)
+	}
+	if err != nil {
+		return nil, fail("Apply", err)
+	}
+
+	return res, nil
+}
+
+func (a *QueryAPI) session(id string) (*query.Session, error) {
+	s, ok := a.svc().Session(id)
+	if !ok {
+		return nil, apperr.New(apperr.CodeNotFound, "This tab has no connection open. Open it again.")
+	}
+
+	return s, nil
+}
+
+// Cancel stops the run or the export with the given ID. A run that ended already is a
 // NOT_FOUND error, which the caller can ignore.
 func (a *QueryAPI) Cancel(id string) error {
 	return fail("Cancel", a.runs.Cancel(id))

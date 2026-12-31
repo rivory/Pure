@@ -1,5 +1,4 @@
 import { clipboard, query, toAppError, type ResultSet } from "@/api"
-import { useSnapshotFor } from "@/features/schema/queries"
 import { strings } from "@/shared/strings"
 import { toastFailure, toastInfo, toastSuccess } from "@/shared/toast"
 import { Button } from "@/shared/ui/button"
@@ -13,9 +12,8 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu"
 import { useSessionStore } from "../session-store"
-import { useTabsStore } from "../tabs-store"
 import { selectedCount, type Span } from "./selection"
-import { sourceTable } from "./source-table"
+import { useSourceTable } from "./use-source-table"
 
 const text = strings.sql
 
@@ -26,22 +24,15 @@ export type CopyFormat = (typeof FORMATS)[number] | "tsv"
 // Puts rows of a result set on the clipboard, those of the spans or all that are
 // kept, in the order they are shown in.
 export function useCopyRows(tabId: string, set: ResultSet) {
-  const connectionKey = useSessionStore(
-    (s) => s.runs[tabId]?.connectionKey ?? null,
-  )
   const sort = useSessionStore((s) => s.runs[tabId]?.sort[set.id])
-  const database = useTabsStore((s) => {
-    const tab = s.tabs.find((t) => t.id === tabId)
-    return tab?.kind === "query" ? tab.database : ""
-  })
-  const { data: snapshot } = useSnapshotFor(connectionKey, database)
+  const table = useSourceTable(tabId, set)
 
   return async (format: CopyFormat, spans: Span[]) => {
     try {
       const copied = await query.copyResult(
         set.id,
         format,
-        sourceTable(snapshot, set.columns),
+        table,
         sort?.column ?? -1,
         sort?.desc ?? false,
         spans,

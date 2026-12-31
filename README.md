@@ -26,12 +26,12 @@ pureSQL connects to a PostgreSQL server, shows its schemas and tables, and runs 
 
 There is no release build yet, so build from source.
 
-| | |
-|---|---|
-| **Go** | 1.26 or newer (`go.mod`) |
-| **Wails CLI** | v2.17.1, the version in `go.mod` |
-| **Node.js** | 22 (CI). The frontend tests need 22.19 or newer |
-| **Platforms** | macOS, Windows and Linux (CI builds all three) |
+|                    |                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| **Go**             | 1.26 or newer (`go.mod`)                                                                       |
+| **Wails CLI**      | v2.17.1, the version in `go.mod`                                                               |
+| **Node.js**        | 22 (CI). The frontend tests need 22.19 or newer                                                |
+| **Platforms**      | macOS, Windows and Linux (CI builds all three)                                                 |
 | **Linux packages** | `build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev`; build with `-tags webkit2_41` |
 
 ```sh
@@ -72,6 +72,10 @@ The sidebar shows the tables and views of one schema, then its functions, sequen
 
 The structure button on a table, its right-click menu or Alt+Enter opens a **structure** tab: columns, links, indexes, constraints and the `CREATE TABLE` rebuilt from the catalog, with a copy button. For a view or a materialized view it shows the definition and the `CREATE VIEW` or `CREATE MATERIALIZED VIEW`. **Cmd/Ctrl+P** also finds the tables and views of the current database by name or by column; Enter opens the rows, Alt+Enter the structure.
 
+### Relations
+
+**Show relations**, in a structure tab, in the right-click menu of a table or in the commands (Cmd/Ctrl+Shift+P), shows how tables link through their foreign keys. **One table** puts a table between those it points to and those that point to it: click one to move there, or search for it by name. **List** has every foreign key with its delete rule and whether an index covers it. The details of a link warn about a missing index and open the `JOIN` of its two tables in the editor, without running it.
+
 ### Running SQL
 
 - Shift+Enter runs the statement at the cursor, or the selection. Cmd/Ctrl+Shift+Enter runs the selection, or the whole script.
@@ -83,6 +87,12 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - Every run is kept in the connection's history, the last 1,000. Passwords written as `PASSWORD '...'` or `password=...` are masked.
 - **Cmd/Ctrl+S** saves a query under a name for its connection, and writes back to it afterwards.
 
+### Reading a plan
+
+- **Explain** (or the "Explain query" command) shows the plan of the selection, or of the statement at the cursor, without running it. It shares the result area with the rows, under **Plan**.
+- **Run with ANALYZE** runs the statement and shows the rows, the time and the share of each step, with the slowest one marked. What it writes is rolled back, also inside your own open transaction. Sequences and effects outside the database are not, so a statement that writes asks first.
+- **Copy JSON** copies the whole plan as the server sent it. Running an `EXPLAIN` you typed shows its rows as usual; there, `EXPLAIN ANALYZE` of a write is not rolled back.
+
 ### Results
 
 - The first 500 rows come with the run; later pages are read from the server (25 to 500 rows per page).
@@ -90,29 +100,34 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - Columns resize by dragging the edge of their header; double-click it to fit. **Expand** shows a long value in full.
 - **Find** searches every row kept, not only the page on screen. Enter and Shift+Enter step through the matches.
 - Select rows with click, Shift+click and Cmd/Ctrl+click. **Copy** writes the selection or the whole result as CSV, JSON or `INSERT` statements; Cmd/Ctrl+C copies the selection as tab-separated text.
+- **Export** (Cmd/Ctrl+E) writes the result or the selected rows to a file as CSV, JSON or `INSERT` statements. When a result was cut at the cap, **All rows** runs the query again in a read-only transaction and writes everything; the tab is busy until it ends. CSV files are UTF-8, and values that look like formulas are written as they are: take care when opening untrusted data in a spreadsheet.
 - Right-click a result to copy a value, a row, a row as SQL or a column name.
+- **Edit** a cell with a double-click or F2: Enter stages the change, Esc leaves it, Tab goes on to the next cell. Right-click for **Set NULL** and **Delete row**. Nothing is written until you press **Review** (Cmd/Ctrl+S in the results), which shows each value before and after, and **Apply**, which writes all of it in one transaction or nothing. If someone else changed a row meanwhile, nothing is written. When deleting a row also changes linked rows in other tables, the review names them. An applied change cannot be undone.
+- Only a plain `SELECT` from one table with its primary key can be edited, outside an open transaction. Double-click a cell of another result to read why it cannot.
 - Results are capped at 50,000 rows and 64 MB in total. Server notices appear under **Messages**. Cancel stops a run; if the connection drops, **Reconnect** opens a new session.
 
 ### Keyboard shortcuts
 
 Cmd is the modifier on macOS, Ctrl elsewhere.
 
-| Shortcut | Action |
-|---|---|
-| Cmd/Ctrl+P | Search tables, saved queries and history (`>` for commands) |
-| Cmd/Ctrl+Shift+P | Commands |
-| Cmd/Ctrl+S | Save the query |
-| Cmd/Ctrl+Shift+S | Save it under another name |
-| Shift+Alt+F | Format SQL (in the editor) |
-| Cmd/Ctrl+, | Settings (theme, motion) |
-| Cmd/Ctrl+B | Show or hide the sidebar |
-| Cmd/Ctrl+N | New query tab |
-| Cmd/Ctrl+W | Close the tab (never the last one) |
-| Cmd/Ctrl+Shift+T | Reopen the last closed tab that had text |
-| Shift+Enter | Run the statement at the cursor, or the selection |
-| Cmd/Ctrl+Shift+Enter | Run the selection, or the whole script |
-| Cmd/Ctrl+. | Cancel the run |
-| Alt+Esc | Start completion in the editor |
+| Shortcut             | Action                                                      |
+| -------------------- | ----------------------------------------------------------- |
+| Cmd/Ctrl+P           | Search tables, saved queries and history (`>` for commands) |
+| Cmd/Ctrl+Shift+P     | Commands                                                    |
+| Cmd/Ctrl+S           | Save the query; in the results, review the staged changes   |
+| F2                   | Edit the selected cell of the results                       |
+| Cmd/Ctrl+Shift+S     | Save it under another name                                  |
+| Shift+Alt+F          | Format SQL (in the editor)                                  |
+| Cmd/Ctrl+,           | Settings (theme, motion)                                    |
+| Cmd/Ctrl+B           | Show or hide the sidebar                                    |
+| Cmd/Ctrl+N           | New query tab                                               |
+| Cmd/Ctrl+W           | Close the tab (never the last one)                          |
+| Cmd/Ctrl+Shift+T     | Reopen the last closed tab that had text                    |
+| Shift+Enter          | Run the statement at the cursor, or the selection           |
+| Cmd/Ctrl+Shift+Enter | Run the selection, or the whole script                      |
+| Cmd/Ctrl+.           | Cancel the run                                              |
+| Cmd/Ctrl+E           | Export the result to a file, or show the export going on    |
+| Alt+Esc              | Start completion in the editor                              |
 
 ## Development
 
@@ -129,8 +144,14 @@ Vite reloads the frontend on every save, and the Go side prints to the terminal.
 - **Calling a Go method.** Bound methods are on `window.go.app` and return promises. Paste one line at a time:
 
   ```js
-  window.go.app.ConnectionsAPI.ListConnections().then(cs => { window.id = cs[0].uuid; console.log(cs.map(c => c.name)) })
-  window.go.app.SchemaAPI.GetSnapshot(window.id, "", false).then(s => { window.snap = s; console.log(s) })
+  window.go.app.ConnectionsAPI.ListConnections().then((cs) => {
+    window.id = cs[0].uuid;
+    console.log(cs.map((c) => c.name));
+  });
+  window.go.app.SchemaAPI.GetSnapshot(window.id, "", false).then((s) => {
+    window.snap = s;
+    console.log(s);
+  });
   ```
 
 - **Bound methods changed.** Run `wails generate module`, then `git checkout frontend/wailsjs/runtime` (it only changes file modes).
@@ -160,11 +181,11 @@ docker exec -i pg psql -U postgres < dump.sql
 
 Welcome shows when no connection is saved. To see it again, quit the app and move its data folder aside. The folder holds `pureSQL.db` (saved connections and tabs) and `pureSQL.log`.
 
-| System | Data folder |
-|---|---|
-| macOS | `~/Library/Application Support/pureSQL` |
-| Linux | `~/.config/pureSQL` |
-| Windows | `%AppData%\pureSQL` |
+| System  | Data folder                             |
+| ------- | --------------------------------------- |
+| macOS   | `~/Library/Application Support/pureSQL` |
+| Linux   | `~/.config/pureSQL`                     |
+| Windows | `%AppData%\pureSQL`                     |
 
 On macOS, for example: `mv ~/Library/Application\ Support/pureSQL ~/Library/Application\ Support/pureSQL.bak`, run `wails dev`, then quit the app, delete the new folder and move the backup back. Saved passwords stay in the keychain (service `pureSQL`).
 
@@ -186,10 +207,12 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Query history and saved queries, searched from the palette
 - [x] A structure tab with the `CREATE` statement of a table or view, and tables and views found from the palette
 - [x] Functions, sequences and enum types in the tree
+- [x] Editing with review: staged cell edits and row deletes, applied in one transaction
+- [x] Export of a result to a file, with every row of a result that was cut short
+- [x] A plan viewer for EXPLAIN and EXPLAIN ANALYZE
+- [x] Relations from the foreign keys: one table with what it links to, a list, and the `JOIN` of a link
 - [x] Connect through an SSH tunnel; test and duplicate a connection from the list
-- [ ] **Plans and export (S8):** EXPLAIN with a plan viewer, export to a file
-- [ ] **Editing with review (S9):** staged cell edits and row deletes, reviewed with before and after values and applied in one transaction; read-only tables without a primary key
-- [ ] **Relations (R):** a relations map from the foreign keys
+- [ ] **Relations (R):** the drawn relations map with a path finder
 - [ ] **Polish (P):** Windows and Linux builds run by hand (CI only builds them), a screen-reader pass, performance on large databases
 - [ ] **AI phase (A0 to A5):** model spike, AI guard (read-only transactions, escape-attempt tests), Ask AI engine and screens, linear workflows, a library and external providers
 

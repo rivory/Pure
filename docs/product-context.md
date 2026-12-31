@@ -84,15 +84,15 @@ Questions and workflows appear in the sidebar, with a library page, search (⌘P
 - Tabs for tables and queries, and a database tree in the sidebar (schemas, tables, saved queries).
 - Results grid with a row inspector for one row.
 - Editing: change a cell, then "Stage". Changes are staged first, then reviewed and applied. Nothing is written silently.
-- Structure tab for a table: columns, types, indexes, constraints and links, with "Show on map".
+- Structure tab for a table: columns, types, indexes, constraints and links, with "Show relations" ("Show on map" once the map is drawn).
 - Saved queries, Format (undoable with ⌘Z), Copy SQL, Duplicate connection, export of results in several formats.
 - Connections and settings dialogs, including a connection test.
-- A Relations button in the results toolbar opens the map.
+- Relations open from the structure tab, the menu of a table in the tree and the palette, not from the results toolbar.
 - Creating and importing tables is not in this version.
 
 ## Relations map
 
-A picture of how tables link through foreign keys, opened from SQL.
+A picture of how tables link through foreign keys, opened from SQL. Built so far: the "One table" view, the list and the details of a link. The drawn map, its colours and the path finder come next; PostgreSQL has no areas, so tables are told apart by schema.
 
 - Tables are grouped into areas (in the sample: Customers, Sales, Catalog), each with its own colour used for lines and borders.
 - A link takes the colour of the area it points to. The fork marks the many side. Pointing at a table lights up its links.

@@ -894,6 +894,7 @@ describe("sorting a result", () => {
             ],
         offset: 0,
         total: 2,
+        rowIds: desc ? [0, 1] : [1, 0],
       }),
     )
     const notice = vi.spyOn(toast, "custom")

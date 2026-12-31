@@ -59,6 +59,9 @@ const (
 	CodeSSHSecretRequired = "SSH_SECRET_REQUIRED"
 	// CodeSSHFailed: any other failure of the tunnel; the message says which.
 	CodeSSHFailed = "SSH_FAILED"
+	// CodeConflict: a row the user changed is not as they saw it. Nothing was
+	// written.
+	CodeConflict = "CONFLICT"
 )
 
 // WireJSON selects what the frontend receives for an error. Wails sends the

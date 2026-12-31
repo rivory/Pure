@@ -59,7 +59,15 @@ function ContextMenuTrigger({ children }: { children: React.ReactElement }) {
   )
 }
 
-function ContextMenuContent({ children }: { children: React.ReactNode }) {
+// onClosed is called when the menu is gone and the focus is back: an item that
+// opens a dialog waits for it.
+function ContextMenuContent({
+  children,
+  onClosed,
+}: {
+  children: React.ReactNode
+  onClosed?: () => void
+}) {
   const { at, close, focused } = useMenu()
   if (!at) return null
   return (
@@ -82,6 +90,7 @@ function ContextMenuContent({ children }: { children: React.ReactNode }) {
         onCloseAutoFocus={(e) => {
           e.preventDefault()
           focused?.focus()
+          onClosed?.()
         }}
       >
         {children}

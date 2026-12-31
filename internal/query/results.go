@@ -45,6 +45,15 @@ type stored struct {
 	order       []int
 	orderColumn int
 	orderDesc   bool
+
+	// hashes are those of the cells, row after row, for a set whose rows may be
+	// edited, and edit is what writing them needs, nil when they cannot be.
+	hashes []uint64
+	edit   *editInfo
+	// held: the user is editing the set, so it is not dropped to free memory.
+	held bool
+	// The statement, when an export can run it again (ResultSet.Rerunnable).
+	sql string
 }
 
 func discarded() error {
@@ -61,7 +70,9 @@ type filler struct {
 	s       *resultStore
 	session string
 	rows    [][]any
+	hashes  []uint64
 	bytes   int64
+	sql     string
 }
 
 // The rows start as an empty list, not nil: a result with none reaches the
@@ -71,7 +82,7 @@ func (s *resultStore) fill(session string) *filler {
 }
 
 // add keeps a row, or says the memory is full: then the result set stops here.
-func (f *filler) add(row []any, size int64) bool {
+func (f *filler) add(row []any, size int64, hashes ...uint64) bool {
 	f.s.mu.Lock()
 	defer f.s.mu.Unlock()
 
@@ -83,6 +94,7 @@ func (f *filler) add(row []any, size int64) bool {
 		return false
 	}
 	f.rows = append(f.rows, row)
+	f.hashes = append(f.hashes, hashes...)
 	f.bytes += size
 	return true
 }
@@ -94,7 +106,10 @@ func (f *filler) put(id string, columns ...Column) {
 	defer f.s.mu.Unlock()
 
 	f.s.clock++
-	f.s.sets[id] = &stored{id: id, session: f.session, rows: f.rows, bytes: f.bytes, used: f.s.clock, columns: columns}
+	f.s.sets[id] = &stored{
+		id: id, session: f.session, rows: f.rows, bytes: f.bytes, used: f.s.clock,
+		columns: columns, hashes: f.hashes, sql: f.sql,
+	}
 }
 
 // discard gives back what the filler charged, for a statement that failed.
@@ -103,13 +118,29 @@ func (f *filler) discard() {
 	defer f.s.mu.Unlock()
 
 	f.s.used -= f.bytes
-	f.rows, f.bytes = nil, 0
+	f.rows, f.hashes, f.bytes = nil, nil, 0
 }
 
-// evictLocked drops the set read the longest ago. It reports whether there was one.
+// statement is the SQL that made a set and the session it ran on, "" when it is
+// not to be run again.
+func (s *resultStore) statement(id string) (sql, session string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	e := s.sets[id]
+	if e == nil {
+		return "", "", discarded()
+	}
+	return e.sql, e.session, nil
+}
+
+// evictLocked drops the set read the longest ago that is not held. It reports whether there was one.
 func (s *resultStore) evictLocked() bool {
 	var oldest *stored
 	for _, e := range s.sets {
+		if e.held {
+			continue
+		}
 		if oldest == nil || e.used < oldest.used {
 			oldest = e
 		}
@@ -145,7 +176,78 @@ func (s *resultStore) page(id string, offset, limit int) (Page, error) {
 	if limit >= 0 && limit < total-offset {
 		end = offset + limit
 	}
-	return Page{Rows: e.rows[offset:end], Offset: offset, Total: total}, nil
+	ids := make([]int, end-offset)
+	for i := range ids {
+		ids[i] = offset + i
+	}
+	return Page{Rows: e.rows[offset:end], Offset: offset, Total: total, RowIDs: ids}, nil
+}
+
+// setEdit keeps what writing to the set needs, nil when it is read-only.
+func (s *resultStore) setEdit(id string, info *editInfo) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if e := s.sets[id]; e != nil {
+		e.edit = info
+		if info == nil {
+			s.used -= int64(len(e.hashes)) * hashSize
+			e.bytes -= int64(len(e.hashes)) * hashSize
+			e.hashes = nil
+		}
+	}
+}
+
+// hold keeps a set in memory, or lets it go again.
+func (s *resultStore) hold(id string, held bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	e := s.sets[id]
+	if e == nil {
+		if !held {
+			return nil
+		}
+		return discarded()
+	}
+	e.held = held
+	return nil
+}
+
+// rowIDs are the numbers of the rows of the spans (see Page.RowIDs).
+func (s *resultStore) rowIDs(id string, column int, desc bool, spans []Span) ([]int, error) {
+	rows, order, err := s.ordered(id, column, desc)
+	if err != nil {
+		return nil, err
+	}
+	picks, err := picked(len(rows), spans)
+	if err != nil {
+		return nil, err
+	}
+	if order != nil {
+		for i, at := range picks {
+			picks[i] = order[at]
+		}
+	}
+	return picks, nil
+}
+
+// editing returns a set of a session, to write to its table. The rows, hashes
+// and columns of a stored set never change.
+func (s *resultStore) editing(id, session string) (*stored, *editInfo, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	e := s.sets[id]
+	if e == nil || e.session != session {
+		return nil, nil, discarded()
+	}
+	s.clock++
+	e.used = s.clock
+	if e.edit == nil {
+		return nil, nil, apperr.New(apperr.CodeValidation, "The rows of this result cannot be edited.")
+	}
+	return e, e.edit, nil
 }
 
 // dropSession forgets every result set of a session.
