@@ -311,8 +311,15 @@ export const strings = {
     schemaLabel: "Schema",
     matchesElsewhere: (n: number, schema: string) =>
       `${n} ${n === 1 ? "match" : "matches"} in ${schema}`,
-    filterLabel: "Filter tables and columns",
+    filterLabel: "Filter tables, columns and objects",
     treeLabel: "Tables and columns",
+    objectKinds: {
+      function: "function",
+      procedure: "procedure",
+      aggregate: "aggregate",
+      sequence: "sequence",
+      enum: "enum type",
+    } as Record<string, string>,
     hint: "Click a table to open its columns. Double-click to browse its rows.",
     noMatch: (query: string) => `Nothing is called \u201c${query}\u201d.`,
     empty: (database: string) => `No tables yet in ${database}.`,

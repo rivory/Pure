@@ -64,7 +64,7 @@ Update this table in every PR that touches a screen.
 | SQL mode: history, saved, savedit, savedelete, palette | Built (S6) in the palette, opened with Cmd+P (the canvas shows Cmd+K). Not built: the History and Saved sidebar tabs, folders, renaming, undo of a delete |
 | SQL mode: tree, find in tree | Built (S2 PR 3): table and column rows with the kind and the type at the right edge (the schema is a select at the bottom of the sidebar, not a row as on the canvas), the filter, the hint. Differences: a database select above the filter and a `⋯` menu (Refresh, Show system schemas), neither on the canvas; partitions nest under their parent; double click opens a tab and runs a select. Views and materialized views have their own icon (not on the canvas) |
 | SQL mode: struct, structview, ddl | Built (S7): the structure tab from the tree's button or right-click menu, and from Cmd+P: columns, links, indexes, constraints, Overview and DDL, Copy CREATE TABLE or CREATE VIEW, the definition of a view. Not built: Show on map, the size and row count in the heading |
-| SQL mode: tree-objects (functions, sequences, types) | Not built (S7, next) |
+| SQL mode: tree-objects (functions, sequences, types) | Built (S7): flat rows after the relations, kind at the right. Differences: argument types as the server names them (`integer`, not `int4`), procedures and aggregates listed too, a materialized view stays with the relations (with its icon), extensions are not listed |
 | Everything else | Not built (see `build-plan.md`) |
 
 ## Rule

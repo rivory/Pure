@@ -30,6 +30,7 @@ export function makeSnapshot(
   schemas: Array<{
     name: string
     system?: boolean
+    objects?: Array<{ name: string; kind: string; args?: string[] }>
     tables?: Array<{
       name: string
       kind?: string
@@ -46,6 +47,7 @@ export function makeSnapshot(
     schemas: schemas.map((s) => ({
       name: s.name,
       system: s.system ?? false,
+      objects: s.objects ?? [],
       relations: (s.tables ?? []).map((t, i) => ({
         oid: i + 1,
         name: t.name,

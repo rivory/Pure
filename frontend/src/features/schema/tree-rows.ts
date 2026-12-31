@@ -1,12 +1,16 @@
 import type { Relation, SchemaNode, Snapshot } from "@/api"
+import { strings } from "@/shared/strings"
+
+const objectKinds = strings.schema.objectKinds
 
 // The rows of the sidebar tree, as a flat list: the tables and views of one
-// schema, their columns (and partitions) when they are open. The component only
+// schema, their columns (and partitions) when they are open, then its
+// functions, sequences and enum types. The component only
 // draws them. The rules are the canvas's (Sql.dc.html, "tree"), except that the
 // schema is chosen in a select and is not a row: a filter opens a table only
 // when one of its columns matches, showing just the matching columns.
 
-export type RowKind = "relation" | "column" | "more"
+export type RowKind = "relation" | "column" | "object" | "more"
 
 export interface TreeRow {
   // Stable across renders: `t:schema.table`.
@@ -24,6 +28,8 @@ export interface TreeRow {
   schema: string
   // The relation, for rows that are one.
   relation?: Relation
+  // For an object: its name without the argument types of the label.
+  name?: string
   // For "more": how many rows were left out.
   hidden?: number
 }
@@ -71,6 +77,19 @@ function partitionsOf(schema: SchemaNode) {
   }
   return { top, children }
 }
+
+type SchemaObject = SchemaNode["objects"][number]
+
+const takesArgs = (kind: string) =>
+  kind === "function" || kind === "procedure" || kind === "aggregate"
+
+// How an object is shown: a function with its argument types, so overloads
+// can be told apart.
+export const objectLabel = (o: SchemaObject) =>
+  takesArgs(o.kind) ? `${o.name}(${(o.args ?? []).join(", ")})` : o.name
+
+const objectMatches = (q: string) => (o: SchemaObject) =>
+  !q || objectLabel(o).toLowerCase().includes(q)
 
 const columnHits = (rel: Relation, q: string) =>
   q ? rel.columns.filter((c) => c.name.toLowerCase().includes(q)) : []
@@ -140,6 +159,22 @@ export function flattenTree(
   }
   for (const rel of top.filter(matches)) emit(rel, 0)
 
+  for (const o of (node.objects ?? []).filter(objectMatches(q))) {
+    const label = objectLabel(o)
+    push({
+      id: `o:${node.name}.${o.kind}:${label}`,
+      kind: "object",
+      depth: 0,
+      label,
+      detail: objectKinds[o.kind] ?? o.kind,
+      hasChildren: false,
+      open: false,
+      canSelect: true,
+      schema: node.name,
+      name: o.name,
+    })
+  }
+
   if (hidden > 0) {
     rows.push({
       id: "more",
@@ -198,8 +233,8 @@ export function shownSchema(
   )
 }
 
-// How many tables of the other schemas in the select match the filter, so the
-// tree can say where else to look.
+// How many tables and objects of the other schemas in the select match the
+// filter, so the tree can say where else to look.
 export function matchesElsewhere(
   snapshot: Snapshot,
   schema: string,
@@ -212,7 +247,9 @@ export function matchesElsewhere(
     .filter((s) => s.name !== schema && (showSystem || !s.system))
     .map((s) => ({
       schema: s.name,
-      count: s.relations.filter(matcher(new Map(), q)).length,
+      count:
+        s.relations.filter(matcher(new Map(), q)).length +
+        (s.objects ?? []).filter(objectMatches(q)).length,
     }))
     .filter((m) => m.count > 0)
 }

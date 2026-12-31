@@ -66,6 +66,14 @@ func TestSnapshotReadsTheStructure(t *testing.T) {
 		CREATE TABLE "Mixed Case" ("Odd Column" int);
 		CREATE TABLE events (at date, kind text) PARTITION BY RANGE (at);
 		CREATE TABLE events_2026 PARTITION OF events FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+		CREATE FUNCTION shop.order_total(int) RETURNS numeric LANGUAGE sql AS 'SELECT 0::numeric';
+		CREATE FUNCTION shop.order_total(int, text) RETURNS numeric LANGUAGE sql AS 'SELECT 0::numeric';
+		CREATE PROCEDURE shop.archive() LANGUAGE sql AS 'SELECT 1';
+		CREATE TYPE shop.order_status AS ENUM ('pending', 'paid');
+		CREATE DOMAIN shop.email AS text;
+		CREATE TYPE shop.pair AS (a int, b int);
+		CREATE FUNCTION shop.ext_member() RETURNS int LANGUAGE sql AS 'SELECT 1';
+		ALTER EXTENSION plpgsql ADD FUNCTION shop.ext_member();
 	`)
 
 	snap, err := s.Snapshot(bg, c.Uuid.String(), "", false)
@@ -135,6 +143,28 @@ func TestSnapshotReadsTheStructure(t *testing.T) {
 	}
 	if orders.Definition != "" {
 		t.Errorf("a table has a definition: %q", orders.Definition)
+	}
+
+	var objects []string
+	for _, sc := range snap.Schemas {
+		if sc.System && len(sc.Objects) > 0 {
+			t.Errorf("system schema %s has objects: %d", sc.Name, len(sc.Objects))
+		}
+		if sc.Name == "shop" {
+			for _, o := range sc.Objects {
+				objects = append(objects, o.Kind+" "+o.Name+"("+strings.Join(o.Args, ", ")+")")
+			}
+		}
+	}
+	wantObjects := []string{
+		"function order_total(integer)",
+		"function order_total(integer, text)",
+		"procedure archive()",
+		"sequence orders_id_seq()",
+		"enum order_status()",
+	}
+	if !slices.Equal(objects, wantObjects) {
+		t.Errorf("shop objects = %q\nwant %q", objects, wantObjects)
 	}
 
 	odd := relation(t, snap, "public", "Mixed Case")

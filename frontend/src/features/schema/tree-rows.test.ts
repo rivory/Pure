@@ -38,8 +38,9 @@ function schemaNode(
   name: string,
   relations: Relation[],
   system = false,
+  objects: SchemaNode["objects"] = [],
 ): SchemaNode {
-  return { name, system, relations } as SchemaNode
+  return { name, system, relations, objects } as SchemaNode
 }
 
 function snap(...schemas: SchemaNode[]): Snapshot {
@@ -212,6 +213,64 @@ describe("flattenTree", () => {
     flattenTree(many, options())
 
     expect(performance.now() - start).toBeLessThan(200)
+  })
+})
+
+describe("functions, sequences and enum types", () => {
+  const s = snap(
+    schemaNode("public", [rel("orders")], false, [
+      { name: "order_total", kind: "function", args: ["integer"] },
+      { name: "order_total", kind: "function", args: ["integer", "text"] },
+      { name: "archive", kind: "procedure" },
+      { name: "orders_id_seq", kind: "sequence" },
+      { name: "order_status", kind: "enum" },
+    ]),
+    schemaNode("shop", [], false, [
+      { name: "order_sum", kind: "aggregate", args: ["numeric"] },
+    ]),
+  )
+
+  it("lists them after the tables, functions with their argument types", () => {
+    const rows = flattenTree(s, options())
+
+    expect(rows.map((r) => [r.kind, r.label, r.detail])).toEqual([
+      ["relation", "orders", "table"],
+      ["object", "order_total(integer)", "function"],
+      ["object", "order_total(integer, text)", "function"],
+      ["object", "archive()", "procedure"],
+      ["object", "orders_id_seq", "sequence"],
+      ["object", "order_status", "enum type"],
+    ])
+    expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length)
+    expect(rows[2]).toMatchObject({
+      name: "order_total",
+      depth: 0,
+      hasChildren: false,
+    })
+  })
+
+  it("filters them by label", () => {
+    const rows = flattenTree(s, options({ filter: "TEXT" }))
+
+    expect(rows.map((r) => r.label)).toEqual(["order_total(integer, text)"])
+  })
+
+  it("shows a schema that has only objects", () => {
+    expect(
+      flattenTree(s, options({ schema: "shop" })).map((r) => r.label),
+    ).toEqual(["order_sum(numeric)"])
+  })
+
+  it("counts them in the matches of other schemas", () => {
+    expect(matchesElsewhere(s, "public", "sum", false)).toEqual([
+      { schema: "shop", count: 1 },
+    ])
+  })
+
+  it("counts them in the cut of a long list", () => {
+    const rows = flattenTree(s, options({ maxRows: 2 }))
+
+    expect(rows.at(-1)).toMatchObject({ kind: "more", hidden: 4 })
   })
 })
 
