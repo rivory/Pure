@@ -645,3 +645,19 @@ func TestCellTextIsBusyWhileARunGoesOn(t *testing.T) {
 	cancel()
 	<-done
 }
+
+func TestCellTextOnALostConnection(t *testing.T) {
+	f := newFixture(t, DefaultBudget)
+	s := f.open()
+	must(t, s, "create table t (id int primary key, a text); insert into t values (1, 'a')")
+	set := read(t, s, "select pg_backend_pid(), id, a from t")
+	must(t, f.open(), fmt.Sprintf("select pg_terminate_backend(%v)", set.Rows[0][0]))
+	waitFor(t, func() bool {
+		_, err := s.CellText(bg, set.ID, 0, 2)
+		return err != nil
+	})
+
+	if _, err := s.CellText(bg, set.ID, 0, 2); apperr.From(err).Code != apperr.CodeConnRefused {
+		t.Errorf("CellText = %v", err)
+	}
+}

@@ -85,6 +85,8 @@ export interface PageState {
   // The row the page starts at.
   start: number
   rows: unknown[][]
+  // The numbers that name the rows in a change, whatever the sort.
+  rowIds: number[]
   loading: boolean
   // The server no longer has the set: the user runs the query again.
   evicted: boolean

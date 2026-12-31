@@ -395,7 +395,14 @@ func (s *Session) CellText(ctx context.Context, resultID string, row, column int
 
 func (s *Session) readFailed(err error) error {
 	if s.cs.Conn.IsClosed() {
-		s.breaks(err)
+		e := apperr.Wrap(apperr.CodeConnRefused, err)
+		s.breaks(e)
+		return e
+	}
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) {
+		// The caller gave up, and the connection is fine.
+		return apperr.Wrap(apperr.CodeCancelled, err)
 	}
 	return err
 }

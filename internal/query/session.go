@@ -51,6 +51,9 @@ type Request struct {
 	// Confirmed says the user saw the CONFIRM_REQUIRED warning of this script
 	// and wants it to run.
 	Confirmed bool `json:"confirmed"`
+	// Unrecorded says the application runs this on its own, to show the rows
+	// again after changing them, so it is not kept in the history.
+	Unrecorded bool `json:"unrecorded,omitempty"`
 }
 
 // Column describes a column of a result set.

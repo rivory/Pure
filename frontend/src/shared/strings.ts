@@ -584,4 +584,78 @@ export const strings = {
       rollback: "Roll back and close",
     },
   },
+
+  // Changing rows on screen, and the review before they are written.
+  editing: {
+    staged: (n: number) => `${n} ${n === 1 ? "change" : "changes"} staged`,
+    stagedHint: "Nothing is written until you apply it",
+    discard: "Discard",
+    review: "Review",
+    reviewKeyMac: "⌘S",
+    reviewKeyOther: "Ctrl S",
+    cellLabel: (column: string, row: number) => `${column} of row ${row}`,
+    stage: "Stage",
+    nullPlaceholder: "NULL",
+    wasBefore: (before: string) => `Was ${before}`,
+    rowDeleted: "Will be deleted",
+    setNull: "Set NULL",
+    deleteRows: (n: number) => (n === 1 ? "Delete row" : `Delete ${n} rows`),
+    undoCell: "Undo change",
+    undoDelete: "Keep row",
+    readOnlyTitle: "This cannot be edited",
+    readFailed: "Could not open the cell",
+    lineBreaks:
+      "The text mixes different line breaks, which the editor would change. Use an UPDATE statement.",
+    stageFailed: "The change was not kept",
+    tooMany: (n: number) =>
+      `At most ${n.toLocaleString()} rows can be changed at once. Apply these first.`,
+    reviewFailed: "The changes cannot be reviewed",
+    reviewTitle: (n: number, tables: string) =>
+      `Review ${n} ${n === 1 ? "change" : "changes"} to ${tables}`,
+    reviewWhere: (connection: string) =>
+      connection
+        ? `It runs in one transaction on ${connection}`
+        : "It runs in one transaction",
+    columnHead: "column",
+    beforeHead: "before",
+    afterHead: "after",
+    wholeRow: "whole row",
+    deleted: "deleted",
+    counts: (table: string, updates: number, deletes: number) => {
+      const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`
+      const parts = [
+        ...(updates ? [`${rows(updates)} changed`] : []),
+        ...(deletes ? [`${rows(deletes)} deleted`] : []),
+      ]
+      return `${table}: ${parts.join(", ")}`
+    },
+    reviewHint:
+      "Each row is found by its key. If someone else changed it meanwhile, nothing is written and you are told.",
+    noUndo: "This cannot be undone.",
+    copySql: "Copy SQL",
+    copiedSql: "SQL copied",
+    keepEditing: "Keep editing",
+    cancelApply: "Cancel",
+    apply: (n: number) => `Apply ${n} ${n === 1 ? "change" : "changes"}`,
+    applying: "Applying",
+    applyKeyMac: "⌘↵",
+    applyKeyOther: "Ctrl ↵",
+    nothingWritten: "Nothing was written.",
+    applied: (updates: number, deletes: number, tables: string) => {
+      const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`
+      const parts = [
+        ...(updates ? [`${rows(updates)} updated`] : []),
+        ...(deletes ? [`${rows(deletes)} deleted`] : []),
+      ]
+      return `${parts.join(" and ")} in ${tables}`
+    },
+    discardTitle: (n: number) =>
+      `Discard ${n} staged ${n === 1 ? "change" : "changes"}?`,
+    discardBody: "They were not written to the database.",
+    discardKeep: "Keep editing",
+    discardConfirm: "Discard",
+    droppedTitle: (n: number) =>
+      `${n} staged ${n === 1 ? "change was" : "changes were"} dropped`,
+    droppedBody: "The connection was lost.",
+  },
 } as const

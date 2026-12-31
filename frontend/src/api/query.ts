@@ -62,6 +62,23 @@ export function run(
   return call(() => Run(sessionId, runId, { sql, policy: "user", confirmed }))
 }
 
+// rerun runs a script again to show its rows after they were changed. It is not
+// kept in the history.
+export function rerun(
+  sessionId: string,
+  runId: string,
+  sql: string,
+): Promise<query.Result> {
+  return call(() =>
+    Run(sessionId, runId, {
+      sql,
+      policy: "user",
+      confirmed: false,
+      unrecorded: true,
+    }),
+  )
+}
+
 // statements cuts a script into its statements. start and end are byte offsets
 // in the script (UTF-8), not indexes of the string.
 export function statements(script: string): Promise<query.Statement[]> {

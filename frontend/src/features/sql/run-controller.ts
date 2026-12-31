@@ -11,6 +11,7 @@ import {
 } from "./session-store"
 import type { Selection } from "./results/selection"
 import { statementRows } from "./results/statement-list"
+import { dropStaged, stagedCount, useStagedStore } from "./results/staged-store"
 import { useTabsStore } from "./tabs-store"
 
 // Runs a tab's SQL. The state is in the session store; these are plain
@@ -54,22 +55,25 @@ async function ensureSession(
 
 // Whether the error means the session is gone (the connection was deleted, the
 // server dropped it), as opposed to a refusal of this script.
-function lostSession(error: AppError): boolean {
+export function lostSession(error: AppError): boolean {
   return ![
     "VALIDATION",
     "BUSY",
     "CONFIRM_REQUIRED",
     "CONFIRM_PRODUCTION",
+    "CONFLICT",
   ].includes(error.code)
 }
 
 // What a tab forgets when its connection is lost, with what the banner needs to
-// reconnect.
+// reconnect. Changes that wait for a review go too: their rows went with it.
 function sessionLost(
+  tabId: string,
   hadTx: boolean,
   connectionKey: string,
   database: string,
 ): Partial<TabRun> {
+  dropStaged(tabId)
   return {
     sessionId: null,
     connectionKey: null,
@@ -138,6 +142,22 @@ export async function runTab(
 ): Promise<void> {
   const before = get(tabId)
   if (before.phase === "running" || before.txAction || sql.trim() === "") return
+  // The rows on screen go away, and the changes staged on them with them.
+  if (stagedCount(tabId) > 0) {
+    useStagedStore.getState().ask({
+      tabId,
+      then: () =>
+        void runTab(
+          tabId,
+          connectionUUID,
+          sql,
+          confirmed,
+          database,
+          textBefore,
+        ),
+    })
+    return
+  }
 
   const runId = query.newRunId()
   patch(tabId, {
@@ -197,9 +217,68 @@ export async function runTab(
       runId: null,
       error,
       ...(lostSession(error)
-        ? sessionLost(before.txStatus !== "idle", connectionUUID, database)
+        ? sessionLost(
+            tabId,
+            before.txStatus !== "idle",
+            connectionUUID,
+            database,
+          )
         : {}),
     })
+  }
+}
+
+// loseSession forgets the session of a tab after an error that ended it while
+// the user was editing rows.
+export function loseSession(
+  tabId: string,
+  error: AppError,
+  database = "",
+): void {
+  const { connectionKey, txStatus } = get(tabId)
+  if (!connectionKey) return
+  patch(tabId, {
+    phase: "failed",
+    runId: null,
+    error,
+    ...sessionLost(tabId, txStatus !== "idle", connectionKey, database),
+  })
+}
+
+// refreshTab runs the one query of the tab again after its rows were changed,
+// and keeps the sort and the page. It is not kept in the history.
+export async function refreshTab(tabId: string, database = ""): Promise<void> {
+  const before = get(tabId)
+  const old = before.result?.statements[0]?.set
+  if (!before.sessionId || before.phase === "running" || !old) return
+
+  const runId = query.newRunId()
+  patch(tabId, { phase: "running", runId, startedAt: Date.now(), error: null })
+  try {
+    const result = await query.rerun(before.sessionId, runId, before.sql)
+    const set = result.statements[0]?.set
+    const sort = before.sort[old.id]
+    const kept = set && sort && sort.column < set.columns.length
+    patch(tabId, {
+      phase: result.statements.some((s) => s.error?.code === "CANCELLED")
+        ? "cancelled"
+        : "done",
+      result,
+      pages: {},
+      pageIndex: {},
+      sort: kept ? { [set.id]: sort } : {},
+      selection: {},
+      ...transaction(result),
+      runId: null,
+    })
+    if (set) {
+      const last = Math.max(Math.ceil(set.rowCount / before.pageSize) - 1, 0)
+      await showPage(tabId, set, Math.min(before.pageIndex[old.id] ?? 0, last))
+    }
+  } catch (e) {
+    const error = toAppError(e)
+    if (lostSession(error)) loseSession(tabId, error, database)
+    else patch(tabId, { phase: "failed", runId: null, error })
   }
 }
 
@@ -234,7 +313,7 @@ export async function beginTx(
         ? {
             phase: "failed" as const,
             error,
-            ...sessionLost(false, connectionUUID, database),
+            ...sessionLost(tabId, false, connectionUUID, database),
           }
         : { txError: error.message }),
     })
@@ -281,7 +360,7 @@ export async function endTx(
         ? {
             phase: "failed" as const,
             error,
-            ...sessionLost(true, connectionKey, database),
+            ...sessionLost(tabId, true, connectionKey, database),
           }
         : { txError: error.message }),
     })
@@ -332,6 +411,7 @@ export async function toggleSort(
   set: { id: string; rowCount: number; rows: unknown[][] },
   column: number,
   shown: unknown[][],
+  shownIds: number[] = [],
 ): Promise<void> {
   const run = get(tabId)
   const now = run.sort[set.id]
@@ -351,6 +431,7 @@ export async function toggleSort(
       [set.id]: {
         start: -1,
         rows: shown,
+        rowIds: shownIds,
         loading: false,
         evicted: false,
         error: null,
@@ -403,6 +484,7 @@ export async function showPage(
         [set.id]: {
           start,
           rows: [],
+          rowIds: [],
           loading: false,
           evicted: false,
           error: null,
@@ -413,7 +495,10 @@ export async function showPage(
   }
 
   // While a sort is applied the rows on screen stay, so the table does not jump.
-  setPage({ loading: true, rows: sort ? (known?.rows ?? []) : [] })
+  setPage({
+    loading: true,
+    ...(sort && known ? { rows: known.rows, rowIds: known.rowIds } : {}),
+  })
   try {
     const page = sort
       ? await query.getSortedPage(
@@ -424,7 +509,7 @@ export async function showPage(
           sort.desc,
         )
       : await query.getPage(set.id, start, end - start)
-    setPage({ rows: page.rows })
+    setPage({ rows: page.rows, rowIds: page.rowIds })
   } catch (e) {
     const error = toAppError(e)
     setPage(
@@ -451,6 +536,7 @@ export async function cancelTab(tabId: string): Promise<void> {
 export async function closeTabSession(tabId: string): Promise<void> {
   const { sessionId } = get(tabId)
   await cancelTab(tabId).catch(() => undefined)
+  useStagedStore.getState().forget(tabId)
   useSessionStore.getState().remove(tabId)
   opening.delete(tabId)
   if (sessionId) await query.closeSession(sessionId).catch(() => undefined)
@@ -459,5 +545,6 @@ export async function closeTabSession(tabId: string): Promise<void> {
 // Forgets every tab's session ID; the sessions were closed by the backend.
 export function forgetSessions(): void {
   useSessionStore.setState({ runs: {} })
+  useStagedStore.setState(useStagedStore.getInitialState(), true)
   opening.clear()
 }

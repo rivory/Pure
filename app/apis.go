@@ -355,7 +355,7 @@ func (a *QueryAPI) Run(sessionID string, runID string, request query.Request) (*
 
 	started := time.Now()
 	res, err := s.Run(ctx, request)
-	if a.history != nil {
+	if a.history != nil && !request.Unrecorded {
 		connUUID, database := s.Connection()
 		a.history.record(connUUID, database, request.SQL, started, res, err)
 	}

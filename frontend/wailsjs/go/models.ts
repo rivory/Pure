@@ -403,6 +403,7 @@ export namespace query {
 	    sql: string;
 	    policy: string;
 	    confirmed: boolean;
+	    unrecorded?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Request(source);
@@ -413,6 +414,7 @@ export namespace query {
 	        this.sql = source["sql"];
 	        this.policy = source["policy"];
 	        this.confirmed = source["confirmed"];
+	        this.unrecorded = source["unrecorded"];
 	    }
 	}
 	export class StatementError {
