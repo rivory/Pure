@@ -53,25 +53,11 @@ func (a *HistoryAPI) Search(connUUID, needle string) ([]store.HistoryEntry, erro
 // one that only begins or ends a transaction, is left out. A failure to keep it
 // is logged: the run itself went as it went.
 func (a *HistoryAPI) record(connUUID, database, sql string, started time.Time, res *query.Result, runErr error) {
-	if len(sql) > maxHistorySQL || query.OnlyTransactionControl(sql) {
+	if query.OnlyTransactionControl(sql) || neverStarted(runErr) {
 		return
 	}
-	entry := store.HistoryEntry{
-		ConnectionID: connUUID,
-		Database:     database,
-		SQL:          query.MaskSecrets(sql),
-		StartedAt:    started.UnixMilli(),
-		DurationMs:   time.Since(started).Milliseconds(),
-	}
+	entry := store.HistoryEntry{ConnectionID: connUUID, Database: database, SQL: sql}
 	if runErr != nil {
-		var e *apperr.Error
-		if errors.As(runErr, &e) {
-			switch e.Code {
-			case apperr.CodeValidation, apperr.CodeBusy, apperr.CodeNotFound,
-				apperr.CodeConfirmRequired, apperr.CodeConfirmProduction:
-				return
-			}
-		}
 		entry.Error = apperr.From(runErr).Message
 	} else {
 		for _, st := range res.Statements {
@@ -85,7 +71,49 @@ func (a *HistoryAPI) record(connUUID, database, sql string, started time.Time, r
 			}
 		}
 	}
+	a.save(entry, started)
+}
+
+// recordChanges keeps the changes applied to rows on screen as one run. sql is
+// what they amount to.
+func (a *HistoryAPI) recordChanges(connUUID, database, sql string, started time.Time, res *query.ApplyResult, applyErr error) {
+	if neverStarted(applyErr) {
+		return
+	}
+	entry := store.HistoryEntry{ConnectionID: connUUID, Database: database, SQL: sql}
+	switch {
+	case applyErr != nil:
+		entry.Error = apperr.From(applyErr).Message
+	case res.Failed != nil:
+		entry.Error = res.Failed.Message
+	default:
+		entry.Rows = int64(res.Updated + res.Deleted)
+	}
+	a.save(entry, started)
+}
+
+// neverStarted says that a run was refused before anything was sent.
+func neverStarted(err error) bool {
+	var e *apperr.Error
+	if !errors.As(err, &e) {
+		return false
+	}
+	switch e.Code {
+	case apperr.CodeValidation, apperr.CodeBusy, apperr.CodeNotFound,
+		apperr.CodeConfirmRequired, apperr.CodeConfirmProduction:
+		return true
+	}
+	return false
+}
+
+func (a *HistoryAPI) save(entry store.HistoryEntry, started time.Time) {
+	if len(entry.SQL) > maxHistorySQL {
+		return
+	}
+	entry.SQL = query.MaskSecrets(entry.SQL)
 	entry.Error = query.MaskSecrets(entry.Error)
+	entry.StartedAt = started.UnixMilli()
+	entry.DurationMs = time.Since(started).Milliseconds()
 
 	st, err := a.store()
 	if err == nil {

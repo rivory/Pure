@@ -75,6 +75,19 @@ func (e *Engine) GetSortedPage(resultID string, offset, limit, column int, desc 
 	return e.results.sortedPage(resultID, offset, limit, column, desc)
 }
 
+// RowIDs returns the numbers of rows of a result set (see Page.RowIDs): those of
+// the spans in the order of GetSortedPage, or of GetPage when column is -1, and
+// all that are kept when there is no span.
+func (e *Engine) RowIDs(resultID string, column int, desc bool, spans []Span) ([]int, error) {
+	return e.results.rowIDs(resultID, column, desc, spans)
+}
+
+// Hold keeps a result set in memory while the user edits it, whatever else is
+// run, until it is let go or its session ends.
+func (e *Engine) Hold(resultID string, held bool) error {
+	return e.results.hold(resultID, held)
+}
+
 // Close closes every session.
 func (e *Engine) Close() {
 	e.mu.Lock()

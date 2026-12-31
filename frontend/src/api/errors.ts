@@ -13,6 +13,7 @@ export const APP_ERROR_CODES = [
   "CONFIRM_REQUIRED",
   "CONFIRM_PRODUCTION",
   "PERMISSION_DENIED",
+  "CONFLICT",
   "INTERNAL",
 ] as const
 

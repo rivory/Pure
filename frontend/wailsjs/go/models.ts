@@ -87,6 +87,142 @@ export namespace model {
 
 export namespace query {
 	
+	export class ApplyFailed {
+	    index: number;
+	    code: string;
+	    message: string;
+	    detail?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ApplyFailed(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.index = source["index"];
+	        this.code = source["code"];
+	        this.message = source["message"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class ApplyResult {
+	    applied: boolean;
+	    updated: number;
+	    deleted: number;
+	    failed?: ApplyFailed;
+	    durationMs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ApplyResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.applied = source["applied"];
+	        this.updated = source["updated"];
+	        this.deleted = source["deleted"];
+	        this.failed = this.convertValues(source["failed"], ApplyFailed);
+	        this.durationMs = source["durationMs"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CellChange {
+	    column: number;
+	    value?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CellChange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.column = source["column"];
+	        this.value = source["value"];
+	    }
+	}
+	export class Change {
+	    resultId: string;
+	    row: number;
+	    kind: string;
+	    set?: CellChange[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Change(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.resultId = source["resultId"];
+	        this.row = source["row"];
+	        this.kind = source["kind"];
+	        this.set = this.convertValues(source["set"], CellChange);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ChangeSet {
+	    changes: Change[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ChangeSet(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.changes = this.convertValues(source["changes"], Change);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class Column {
 	    tableOid: number;
 	    name: string;
@@ -121,6 +257,63 @@ export namespace query {
 	        this.cut = source["cut"];
 	    }
 	}
+	export class EditColumn {
+	    attnum: number;
+	    key: boolean;
+	    editable: boolean;
+	    reason?: string;
+	    notNull: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new EditColumn(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.attnum = source["attnum"];
+	        this.key = source["key"];
+	        this.editable = source["editable"];
+	        this.reason = source["reason"];
+	        this.notNull = source["notNull"];
+	    }
+	}
+	export class Edit {
+	    reason?: string;
+	    table: string;
+	    canDelete: boolean;
+	    columns: EditColumn[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Edit(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.reason = source["reason"];
+	        this.table = source["table"];
+	        this.canDelete = source["canDelete"];
+	        this.columns = this.convertValues(source["columns"], EditColumn);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class Match {
 	    row: number;
 	    column: number;
@@ -192,6 +385,7 @@ export namespace query {
 	    rows: any[][];
 	    offset: number;
 	    total: number;
+	    rowIds: number[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Page(source);
@@ -202,6 +396,7 @@ export namespace query {
 	        this.rows = source["rows"];
 	        this.offset = source["offset"];
 	        this.total = source["total"];
+	        this.rowIds = source["rowIds"];
 	    }
 	}
 	export class Request {
@@ -249,6 +444,7 @@ export namespace query {
 	    rowCount: number;
 	    truncated: boolean;
 	    truncatedBy?: string;
+	    edit?: Edit;
 	
 	    static createFrom(source: any = {}) {
 	        return new ResultSet(source);
@@ -262,6 +458,7 @@ export namespace query {
 	        this.rowCount = source["rowCount"];
 	        this.truncated = source["truncated"];
 	        this.truncatedBy = source["truncatedBy"];
+	        this.edit = this.convertValues(source["edit"], Edit);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -372,6 +569,113 @@ export namespace query {
 		    return a;
 		}
 	}
+	
+	export class ReviewCell {
+	    column: string;
+	    before?: string;
+	    after?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ReviewCell(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.column = source["column"];
+	        this.before = source["before"];
+	        this.after = source["after"];
+	    }
+	}
+	export class ReviewChange {
+	    index: number;
+	    kind: string;
+	    table: string;
+	    key: ReviewCell[];
+	    cells: ReviewCell[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ReviewChange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.index = source["index"];
+	        this.kind = source["kind"];
+	        this.table = source["table"];
+	        this.key = this.convertValues(source["key"], ReviewCell);
+	        this.cells = this.convertValues(source["cells"], ReviewCell);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ReviewTable {
+	    table: string;
+	    updates: number;
+	    deletes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ReviewTable(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.table = source["table"];
+	        this.updates = source["updates"];
+	        this.deletes = source["deletes"];
+	    }
+	}
+	export class Review {
+	    tables: ReviewTable[];
+	    changes: ReviewChange[];
+	    sql: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Review(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tables = this.convertValues(source["tables"], ReviewTable);
+	        this.changes = this.convertValues(source["changes"], ReviewChange);
+	        this.sql = source["sql"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
 	
 	export class Span {
 	    from: number;

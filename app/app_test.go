@@ -90,6 +90,9 @@ func (f fakeQuery) Find(string, string, int, bool) (query.Found, error) {
 	return query.Found{}, nil
 }
 
+func (f fakeQuery) RowIDs(string, int, bool, []query.Span) ([]int, error) { return []int{}, f.err }
+func (f fakeQuery) Hold(string, bool) error                               { return f.err }
+
 func (f fakeQuery) GetPage(string, int, int) (query.Page, error) {
 	return query.Page{Total: 3}, f.err
 }
@@ -137,6 +140,8 @@ func calls(err error) map[string]error {
 		_, out["OpenSession"] = q.OpenSession("x", "")
 	}
 	_, out["GetPage"] = q.GetPage("x", 0, 10)
+	_, out["RowIDs"] = q.RowIDs("x", -1, false, nil)
+	out["Hold"] = q.Hold("x", true)
 
 	return out
 }
@@ -223,7 +228,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 	}{
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetSnapshot", "ListDatabaseNames"}},
-		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "CopyResult", "Find", "GetPage", "GetSortedPage", "OpenSession", "Run", "Statements"}},
+		{&QueryAPI{}, []string{"Apply", "Cancel", "CellText", "CloseAllSessions", "CloseSession", "CopyResult", "Find", "GetPage", "GetSortedPage", "Hold", "OpenSession", "Preview", "RowIDs", "Run", "Statements"}},
 		{&TabsAPI{}, []string{"LoadTabs", "SaveTabs"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
 		{&SettingsAPI{}, nil},
@@ -269,6 +274,11 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&QueryAPI{}, "CloseSession", "string -> error"},
 		{&QueryAPI{}, "CloseAllSessions", " -> error"},
 		{&QueryAPI{}, "Run", "string,string,query.Request -> *query.Result,error"},
+		{&QueryAPI{}, "Apply", "string,string,query.ChangeSet,bool -> *query.ApplyResult,error"},
+		{&QueryAPI{}, "Preview", "string,query.ChangeSet -> *query.Review,error"},
+		{&QueryAPI{}, "CellText", "string,string,int,int -> string,error"},
+		{&QueryAPI{}, "RowIDs", "string,int,bool,[]query.Span -> []int,error"},
+		{&QueryAPI{}, "Hold", "string,bool -> error"},
 		{&QueryAPI{}, "GetPage", "string,int,int -> query.Page,error"},
 		{&QueryAPI{}, "CopyResult", "string,string,string,int,bool,[]query.Span -> query.Copied,error"},
 		{&QueryAPI{}, "Find", "string,string,int,bool -> query.Found,error"},

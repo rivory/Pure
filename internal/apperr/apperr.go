@@ -46,6 +46,9 @@ const (
 	CodeConfirmProduction = "CONFIRM_PRODUCTION"
 	// CodePermissionDenied: the role may not read this (SQLSTATE 42501).
 	CodePermissionDenied = "PERMISSION_DENIED"
+	// CodeConflict: a row the user changed is not as they saw it. Nothing was
+	// written.
+	CodeConflict = "CONFLICT"
 )
 
 // WireJSON selects what the frontend receives for an error. Wails sends the

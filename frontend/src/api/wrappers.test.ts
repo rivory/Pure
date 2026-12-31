@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
+  Apply,
   Cancel,
   CloseAllSessions,
   CloseSession,
@@ -15,6 +16,7 @@ import * as schema from "./schema"
 import * as windowApi from "./window"
 
 vi.mock("../../wailsjs/go/app/QueryAPI", () => ({
+  Apply: vi.fn(),
   Cancel: vi.fn(),
   CloseAllSessions: vi.fn(),
   CloseSession: vi.fn(),
@@ -114,7 +116,12 @@ describe("query", () => {
   })
 
   it("getPage, closeSession and cancel forward their arguments", async () => {
-    vi.mocked(GetPage).mockResolvedValue({ rows: [], offset: 0, total: 0 })
+    vi.mocked(GetPage).mockResolvedValue({
+      rows: [],
+      offset: 0,
+      total: 0,
+      rowIds: [],
+    })
     vi.mocked(CloseSession).mockResolvedValue()
     vi.mocked(Cancel).mockResolvedValue()
 
@@ -125,6 +132,28 @@ describe("query", () => {
     expect(GetPage).toHaveBeenCalledWith("res", 500, 100)
     expect(CloseSession).toHaveBeenCalledWith("s1")
     expect(Cancel).toHaveBeenCalledWith("r1")
+  })
+
+  it("apply keeps NULL and an empty text apart", async () => {
+    vi.mocked(Apply).mockResolvedValue({ applied: true } as never)
+    const changes: query.Change[] = [
+      {
+        resultId: "res",
+        row: 3,
+        kind: "update",
+        set: [{ column: 1, value: null }],
+      },
+      {
+        resultId: "res",
+        row: 4,
+        kind: "update",
+        set: [{ column: 1, value: "" }],
+      },
+    ]
+
+    await query.apply("s1", "r1", changes)
+
+    expect(Apply).toHaveBeenCalledWith("s1", "r1", { changes }, false)
   })
 
   it("converts a rejection to an AppError", async () => {

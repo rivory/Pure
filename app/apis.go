@@ -51,6 +51,8 @@ type queryService interface {
 	GetSortedPage(resultID string, offset, limit, column int, desc bool) (query.Page, error)
 	Find(resultID, needle string, column int, desc bool) (query.Found, error)
 	Copy(resultID, format, table string, column int, desc bool, spans []query.Span) (query.Copied, error)
+	RowIDs(resultID string, column int, desc bool, spans []query.Span) ([]int, error)
+	Hold(resultID string, held bool) error
 	// Close closes every session.
 	Close()
 }
@@ -346,9 +348,9 @@ func (a *QueryAPI) Run(sessionID string, runID string, request query.Request) (*
 	}
 	defer release()
 
-	s, ok := a.svc().Session(sessionID)
-	if !ok {
-		return nil, fail("Run", apperr.New(apperr.CodeNotFound, "This tab has no connection open. Open it again."))
+	s, err := a.session(sessionID)
+	if err != nil {
+		return nil, fail("Run", err)
 	}
 
 	started := time.Now()
@@ -427,6 +429,100 @@ func (a *QueryAPI) CopyResult(resultID string, format string, table string, colu
 	}
 
 	return copied, nil
+}
+
+// RowIDs returns the numbers of the rows selected in a result set, which name
+// them in a change set whatever the sort. The arguments are those of CopyResult.
+func (a *QueryAPI) RowIDs(resultID string, column int, desc bool, spans []query.Span) ([]int, error) {
+	ids, err := a.svc().RowIDs(resultID, column, desc, spans)
+	if err != nil {
+		return nil, fail("RowIDs", err)
+	}
+
+	return ids, nil
+}
+
+// Hold keeps a result set in memory while it has changes waiting, or lets it go.
+func (a *QueryAPI) Hold(resultID string, held bool) error {
+	return fail("Hold", a.svc().Hold(resultID, held))
+}
+
+// cellTimeout is how long reading one cell may take.
+const cellTimeout = 10 * time.Second
+
+// CellText returns the whole value of a cell as PostgreSQL writes it, for the
+// editor to start from. A cell changed since it was read is a CONFLICT.
+func (a *QueryAPI) CellText(sessionID string, resultID string, row int, column int) (string, error) {
+	s, err := a.session(sessionID)
+	if err != nil {
+		return "", fail("CellText", err)
+	}
+	ctx, cancel := withTimeout(a.base(), cellTimeout)
+	defer cancel()
+
+	text, err := s.CellText(ctx, resultID, row, column)
+	if err != nil {
+		return "", fail("CellText", err)
+	}
+
+	return text, nil
+}
+
+// Preview checks a change set and shows what it would do. Nothing is sent to the
+// server.
+func (a *QueryAPI) Preview(sessionID string, changes query.ChangeSet) (*query.Review, error) {
+	s, err := a.session(sessionID)
+	if err != nil {
+		return nil, fail("Preview", err)
+	}
+	review, err := s.Preview(changes)
+	if err != nil {
+		return nil, fail("Preview", err)
+	}
+
+	return review, nil
+}
+
+// Apply writes a change set in one transaction, or nothing of it. runID is as in
+// Run. A change that fails is in the result. An error is a refusal, before
+// anything was sent (CONFIRM_PRODUCTION until confirmed is set, for one), or a
+// lost connection, whose message says whether the changes can have been saved.
+func (a *QueryAPI) Apply(sessionID string, runID string, changes query.ChangeSet, confirmed bool) (*query.ApplyResult, error) {
+	ctx, release, err := a.runs.Track(a.base(), runID)
+	if err != nil {
+		return nil, fail("Apply", err)
+	}
+	defer release()
+
+	s, err := a.session(sessionID)
+	if err != nil {
+		return nil, fail("Apply", err)
+	}
+	review, err := s.Preview(changes)
+	if err != nil {
+		return nil, fail("Apply", err)
+	}
+
+	started := time.Now()
+	res, err := s.Apply(ctx, changes, confirmed)
+	if a.history != nil {
+		connUUID, database := s.Connection()
+		a.history.recordChanges(connUUID, database, review.SQL, started, res, err)
+	}
+	if err != nil {
+		return nil, fail("Apply", err)
+	}
+
+	return res, nil
+}
+
+func (a *QueryAPI) session(id string) (*query.Session, error) {
+	s, ok := a.svc().Session(id)
+	if !ok {
+		return nil, apperr.New(apperr.CodeNotFound, "This tab has no connection open. Open it again.")
+	}
+
+	return s, nil
 }
 
 // Cancel stops the run with the given ID. A run that ended already is a
