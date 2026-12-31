@@ -823,6 +823,8 @@ export const strings = {
       "The query has more rows than were loaded. Only the loaded ones are exported.",
     onlyLoadedTx:
       "The query has more rows than were loaded. To export them all, commit or roll back the transaction first.",
+    stagedLeftOut: (n: number) =>
+      `${n} staged ${n === 1 ? "change is" : "changes are"} not in the file. Apply first to export the new values.`,
     header: "Include column names",
     nullAs: "Write NULL as",
     nullEmpty: "An empty field",

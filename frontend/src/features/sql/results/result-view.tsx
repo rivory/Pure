@@ -1,5 +1,4 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react"
-import { cn } from "@/shared/lib/utils"
 import { isMac } from "@/shared/lib/platform"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
@@ -113,17 +112,24 @@ function ResultBody({
 }: ResultViewProps & { logged: boolean }) {
   const seconds = useElapsed(run.startedAt, run.phase === "running")
   const slow = useSlow(run.phase === "running")
+  const stagedSet = useStagedStore(
+    ({ sets }) =>
+      Object.keys(sets).find((id) => sets[id].tabId === tabId) ?? "",
+  )
 
   if (run.plan && run.plan.shown !== "rows" && !slow) {
     return (
-      <PlanView
-        plan={run.plan}
-        hasRows={run.result !== null || run.error !== null}
-        txOpen={run.txStatus !== "idle"}
-        goToError={goToError}
-        onShow={(shown) => showPlan(tabId, shown)}
-        onAnalyze={onAnalyze}
-      />
+      // The plan hides the rows, not the changes that wait on them.
+      <StagedArea tabId={tabId} setId={stagedSet}>
+        <PlanView
+          plan={run.plan}
+          hasRows={run.result !== null || run.error !== null}
+          txOpen={run.txStatus !== "idle"}
+          goToError={goToError}
+          onShow={(shown) => showPlan(tabId, shown)}
+          onAnalyze={onAnalyze}
+        />
+      </StagedArea>
     )
   }
   // The way back to the plan, for a result with no line above it.
@@ -254,6 +260,38 @@ function ResultHeader({
   )
 }
 
+// The results, with the bar of the changes staged on them and their review.
+function StagedArea({
+  tabId,
+  setId,
+  children,
+}: {
+  tabId: string
+  setId: string
+  children: ReactNode
+}) {
+  // Cmd/Ctrl+S reviews what is staged while the focus is in the results. It
+  // saves the query otherwise (see the app's shortcuts).
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
+    // Not from a dialog or a menu, which only React puts in here.
+    if (!e.currentTarget.contains(e.target as Node)) return
+    if (e.key.toLowerCase() !== "s" || e.repeat) return
+    if (!useStagedStore.getState().sets[setId]) return
+    e.preventDefault()
+    void openReview(tabId, setId)
+  }
+  return (
+    <>
+      <div className="contents" onKeyDown={onKeyDown}>
+        {children}
+        <StagedBar tabId={tabId} setId={setId} />
+      </div>
+      <ReviewDialog tabId={tabId} />
+    </>
+  )
+}
+
 // A result set: its rows, then what is under them (Load more, banners).
 function SetView({
   tabId,
@@ -287,53 +325,38 @@ function SetView({
       ? page.rowIds
       : []
   const editing = useEditing(tabId, set, rowIds)
-  // Cmd/Ctrl+S reviews what is staged while the focus is in the results. It
-  // saves the query otherwise (see the app's shortcuts).
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
-    // Not from a dialog or a menu, which only React puts in here.
-    if (!e.currentTarget.contains(e.target as Node)) return
-    if (e.key.toLowerCase() !== "s" || e.repeat) return
-    if (!useStagedStore.getState().sets[set.id]) return
-    e.preventDefault()
-    void openReview(tabId, set.id)
-  }
   return (
-    <>
-      <div className="contents" onKeyDown={onKeyDown}>
-        <RowsTable
-          set={set}
-          editing={editing}
-          rows={rows}
-          firstRow={start}
-          sort={sort}
-          mark={mark}
-          selection={run.selection[set.id]}
-          onSelect={(rows) => select(tabId, set.id, rows)}
-          onGoTo={(row) => {
-            const to = Math.floor(row / size)
-            if (to !== index) void showPage(tabId, set, to)
-          }}
-          onCopy={(format, spans) => void copyRows(format, spans)}
-          onSort={(column) => {
-            // Not for the click that takes the sort away.
-            if (sort?.column !== column || !sort.desc) showSortNotice()
-            void toggleSort(tabId, set, column, rows, rowIds)
-          }}
-        />
-        <RowsFooter
-          set={set}
-          page={local ? undefined : page}
-          index={index}
-          size={size}
-          disabled={run.phase === "running"}
-          onPage={(i) => void showPage(tabId, set, i)}
-          onSize={(n) => setPageSize(tabId, n)}
-        />
-        <StagedBar tabId={tabId} setId={set.id} />
-      </div>
-      <ReviewDialog tabId={tabId} />
-    </>
+    <StagedArea tabId={tabId} setId={set.id}>
+      <RowsTable
+        set={set}
+        editing={editing}
+        rows={rows}
+        firstRow={start}
+        sort={sort}
+        mark={mark}
+        selection={run.selection[set.id]}
+        onSelect={(rows) => select(tabId, set.id, rows)}
+        onGoTo={(row) => {
+          const to = Math.floor(row / size)
+          if (to !== index) void showPage(tabId, set, to)
+        }}
+        onCopy={(format, spans) => void copyRows(format, spans)}
+        onSort={(column) => {
+          // Not for the click that takes the sort away.
+          if (sort?.column !== column || !sort.desc) showSortNotice()
+          void toggleSort(tabId, set, column, rows, rowIds)
+        }}
+      />
+      <RowsFooter
+        set={set}
+        page={local ? undefined : page}
+        index={index}
+        size={size}
+        disabled={run.phase === "running"}
+        onPage={(i) => void showPage(tabId, set, i)}
+        onSize={(n) => setPageSize(tabId, n)}
+      />
+    </StagedArea>
   )
 }
 

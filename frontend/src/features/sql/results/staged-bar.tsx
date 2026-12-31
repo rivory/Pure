@@ -14,7 +14,8 @@ export function StagedBar({ tabId, setId }: { tabId: string; setId: string }) {
   if (count === 0) return null
 
   return (
-    <div className="flex flex-none items-center gap-3 border-t border-ps-warn bg-ps-card px-4 py-2">
+    // A long plan scrolls with the pane, and the bar must stay in sight.
+    <div className="sticky bottom-0 flex flex-none items-center gap-3 border-t border-ps-warn bg-ps-card px-4 py-2">
       <span role="status" className="font-medium text-ps-warn">
         {text.staged(count)}
       </span>

@@ -1,7 +1,7 @@
 import { type AppError, query, toAppError } from "@/api"
 import type { QueryResult } from "@/api"
 import { strings } from "@/shared/strings"
-import { toastSuccess } from "@/shared/toast"
+import { toastInfo, toastSuccess } from "@/shared/toast"
 import {
   emptyRun,
   useSessionStore,
@@ -10,6 +10,7 @@ import {
   type TabRun,
   type TxStatus,
 } from "./session-store"
+import { useExportStore } from "./results/export-store"
 import type { Selection } from "./results/selection"
 import { statementRows } from "./results/statement-list"
 import { dropStaged, stagedCount, useStagedStore } from "./results/staged-store"
@@ -145,6 +146,13 @@ export async function runTab(
   if (before.phase === "running" || before.txAction || sql.trim() === "") return
   // The rows on screen go away, and the changes staged on them with them.
   if (stagedCount(tabId) > 0) {
+    // An export of all the rows has the session: the run would be refused, and
+    // the changes thrown away for nothing.
+    const { job } = useExportStore.getState()
+    if (job?.allRows && job.tabId === tabId) {
+      toastInfo(strings.export.writingAll, strings.export.tabBusy)
+      return
+    }
     useStagedStore.getState().ask({
       tabId,
       then: () =>
@@ -250,7 +258,8 @@ export function loseSession(
 }
 
 // refreshTab runs the one query of the tab again after its rows were changed,
-// and keeps the sort and the page. It is not kept in the history.
+// and keeps the sort and the page. It is not kept in the history. A plan on
+// screen gives way to the rows, as after any run.
 export async function refreshTab(tabId: string, database = ""): Promise<void> {
   const before = get(tabId)
   const old = before.result?.statements[0]?.set
@@ -268,6 +277,7 @@ export async function refreshTab(tabId: string, database = ""): Promise<void> {
         ? "cancelled"
         : "done",
       result,
+      plan: null,
       pages: {},
       pageIndex: {},
       sort: kept ? { [set.id]: sort } : {},
@@ -282,7 +292,7 @@ export async function refreshTab(tabId: string, database = ""): Promise<void> {
   } catch (e) {
     const error = toAppError(e)
     if (lostSession(error)) loseSession(tabId, error, database)
-    else patch(tabId, { phase: "failed", runId: null, error })
+    else patch(tabId, { phase: "failed", runId: null, error, plan: null })
   }
 }
 
