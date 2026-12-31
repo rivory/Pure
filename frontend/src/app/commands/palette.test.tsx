@@ -99,6 +99,7 @@ describe("command palette", () => {
       expect.stringContaining("Save query"),
       expect.stringContaining("Save query as"),
       expect.stringContaining("Format query"),
+      expect.stringContaining("Explain query"),
       expect.stringContaining("Switch connection"),
       expect.stringContaining("New connection"),
       expect.stringContaining("Toggle theme"),
@@ -175,7 +176,7 @@ describe("command palette", () => {
 
     await user.clear(input())
     expect(screen.queryByText(/Nothing matches/)).not.toBeInTheDocument()
-    expect(options()).toHaveLength(10)
+    expect(options()).toHaveLength(11)
   })
 
   it("the arrow keys move the selection and Enter runs the selected command", async () => {
@@ -184,7 +185,7 @@ describe("command palette", () => {
     expect(selected()).toHaveTextContent("New query tab")
 
     await user.keyboard(
-      "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}",
+      "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}",
     )
     expect(selected()).toHaveTextContent("Toggle theme")
     await user.keyboard("{ArrowUp}")
@@ -344,7 +345,7 @@ describe("command palette", () => {
     await openWithKeys(user)
 
     expect(input()).toHaveValue("")
-    expect(options()).toHaveLength(10)
+    expect(options()).toHaveLength(11)
   })
 })
 

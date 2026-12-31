@@ -1,10 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { cn } from "@/shared/lib/utils"
 import { isMac } from "@/shared/lib/platform"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Skeleton } from "@/shared/ui/skeleton"
-import { select, setPageSize, showPage, toggleSort } from "../run-controller"
+import {
+  select,
+  setPageSize,
+  showPage,
+  showPlan,
+  toggleSort,
+} from "../run-controller"
 import type { TabRun } from "../session-store"
 import type { ResultSet } from "@/api"
 import { ErrorCard, type GoToError } from "./error-card"
@@ -20,6 +25,8 @@ import {
   statementRows,
   statementSummary,
 } from "./statement-list"
+import { PlanView } from "./plan-view"
+import { ResultTabs } from "./result-tabs"
 import { TxLog } from "./tx-log"
 
 const text = strings.sql
@@ -65,14 +72,15 @@ export function ResultView(props: ResultViewProps) {
   const { run } = props
   // While a transaction is open, what it holds is listed above the last result.
   const logged = run.txStatus !== "idle" && run.txLog.length > 0
+  const planShown = run.plan !== null && run.plan.shown !== "rows"
   return (
     <>
       {logged && (
         <TxLog
           entries={run.txLog}
           dropped={run.txLogDropped}
-          // It takes all the room, unless the run has rows to show under it.
-          fill={!run.result?.statements.some((s) => s.set)}
+          // It takes all the room, unless there are rows or a plan to show under it.
+          fill={!planShown && !run.result?.statements.some((s) => s.set)}
         />
       )}
       <ResultBody {...props} logged={logged} />
@@ -85,6 +93,7 @@ interface ResultViewProps {
   run: TabRun
   goToError?: GoToError
   onRunAgain: () => void
+  onAnalyze: () => void
 }
 
 function ResultBody({
@@ -92,14 +101,39 @@ function ResultBody({
   run,
   goToError,
   onRunAgain,
+  onAnalyze,
   logged,
 }: ResultViewProps & { logged: boolean }) {
   const seconds = useElapsed(run.startedAt, run.phase === "running")
   const slow = useSlow(run.phase === "running")
 
+  if (run.plan && run.plan.shown !== "rows" && !slow) {
+    return (
+      <PlanView
+        plan={run.plan}
+        hasRows={run.result !== null || run.error !== null}
+        txOpen={run.txStatus !== "idle"}
+        goToError={goToError}
+        onShow={(shown) => showPlan(tabId, shown)}
+        onAnalyze={onAnalyze}
+      />
+    )
+  }
+  // The way back to the plan, for a result with no line above it.
+  const onPlan = planOf(tabId, run)
+  const bar = onPlan && (
+    <ResultHeader
+      hint=""
+      noticeCount={0}
+      view="rows"
+      onView={() => undefined}
+      onPlan={onPlan}
+    />
+  )
+
   switch (run.phase) {
     case "idle":
-      return null
+      return bar || null
 
     case "running":
       // Until the run is slow, the last result stays as it was.
@@ -109,7 +143,10 @@ function ResultBody({
           (st) => st.error?.code === "CANCELLED",
         )
         return wasCancelled ? (
-          <Cancelled run={run} onRunAgain={onRunAgain} />
+          <>
+            {bar}
+            <Cancelled run={run} onRunAgain={onRunAgain} />
+          </>
         ) : (
           <Done tabId={tabId} run={run} goToError={goToError} logged={logged} />
         )
@@ -126,19 +163,27 @@ function ResultBody({
 
     case "failed":
       // A lost connection is shown by the banner at the top of the tab.
-      if (run.lost) return null
+      if (run.lost) return bar || null
       return (
-        <div
-          role="alert"
-          className="fr-in m-4 flex flex-col gap-2 rounded-xl border border-ps-err p-4"
-        >
-          <span className="font-medium text-ps-err">{text.queryFailed}</span>
-          <span className="text-ps-text2">{run.error?.message}</span>
-        </div>
+        <>
+          {bar}
+          <div
+            role="alert"
+            className="fr-in m-4 flex flex-col gap-2 rounded-xl border border-ps-err p-4"
+          >
+            <span className="font-medium text-ps-err">{text.queryFailed}</span>
+            <span className="text-ps-text2">{run.error?.message}</span>
+          </div>
+        </>
       )
 
     case "cancelled":
-      return <Cancelled run={run} onRunAgain={onRunAgain} />
+      return (
+        <>
+          {bar}
+          <Cancelled run={run} onRunAgain={onRunAgain} />
+        </>
+      )
 
     case "done":
       return (
@@ -147,11 +192,19 @@ function ResultBody({
   }
 }
 
+// Shows the plan of the tab, or undefined when it has none.
+function planOf(tabId: string, run: TabRun): (() => void) | undefined {
+  const { plan } = run
+  if (!plan) return undefined
+  return () => showPlan(tabId, plan.measured ? "measured" : "estimate")
+}
+
 function ResultHeader({
   hint,
   noticeCount,
   view,
   onView,
+  onPlan,
   children,
 }: {
   // At the right end of the line.
@@ -160,30 +213,33 @@ function ResultHeader({
   noticeCount: number
   view: "rows" | "messages"
   onView: (view: "rows" | "messages") => void
+  // Set when there is a plan to switch to.
+  onPlan?: () => void
 }) {
   return (
     <div className="flex flex-none items-center gap-3 px-4 py-2">
-      {noticeCount > 0 && (
-        <div
-          role="group"
-          aria-label={text.messagesLabel}
-          className="inline-flex gap-0.5 rounded-lg border border-ps-line p-0.5 text-sm"
-        >
-          {(["rows", "messages"] as const).map((name) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={view === name}
-              onClick={() => onView(name)}
-              className={cn(
-                "rounded-md px-3 leading-6 text-ps-text2",
-                view === name && "bg-ps-raise text-ps-text",
-              )}
-            >
-              {name === "rows" ? text.tabRows : text.tabMessages(noticeCount)}
-            </button>
-          ))}
-        </div>
+      {(noticeCount > 0 || onPlan) && (
+        <ResultTabs
+          tabs={[
+            {
+              label: text.tabRows,
+              on: view === "rows",
+              onSelect: () => onView("rows"),
+            },
+            ...(onPlan
+              ? [{ label: text.plan.tab, on: false, onSelect: onPlan }]
+              : []),
+            ...(noticeCount > 0
+              ? [
+                  {
+                    label: text.tabMessages(noticeCount),
+                    on: view === "messages",
+                    onSelect: () => onView("messages"),
+                  },
+                ]
+              : []),
+          ]}
+        />
       )}
       <span className="text-xs text-ps-muted">{hint}</span>
       {children}
@@ -289,13 +345,15 @@ function Done({
     </>
   )
   if (!result) return null
+  const onPlan = planOf(tabId, run)
   // The list above already says what was done: nothing to add under it.
-  if (logged && notices.length === 0 && !failed && !shownSet) return null
+  if (logged && notices.length === 0 && !failed && !shownSet && !onPlan)
+    return null
 
   // One statement: its rows, its summary, or its error.
   if (statements.length === 1) {
     const [only] = statements
-    if (only.error && notices.length === 0) {
+    if (only.error && notices.length === 0 && !onPlan) {
       return (
         <ErrorCard
           error={only.error}
@@ -306,9 +364,11 @@ function Done({
       )
     }
     const set = only.set
-    const hint = set
-      ? text.rowCount(set.rowCount, only.durationMs)
-      : `${statementSummary(only)} · ${Math.round(only.durationMs)} ms`
+    const hint = only.error
+      ? ""
+      : set
+        ? text.rowCount(set.rowCount, only.durationMs)
+        : `${statementSummary(only)} · ${Math.round(only.durationMs)} ms`
     return (
       <>
         <ResultHeader
@@ -316,6 +376,7 @@ function Done({
           noticeCount={notices.length}
           view={view}
           onView={setView}
+          onPlan={onPlan}
         >
           {tools}
         </ResultHeader>
@@ -352,6 +413,7 @@ function Done({
         noticeCount={notices.length}
         view={view}
         onView={setView}
+        onPlan={onPlan}
       >
         {tools}
       </ResultHeader>

@@ -6,6 +6,7 @@ import {
   emptyRun,
   useSessionStore,
   type PageState,
+  type TabPlan,
   type TabRun,
   type TxStatus,
 } from "./session-store"
@@ -161,6 +162,7 @@ export async function runTab(
     patch(tabId, {
       phase: cancelled ? "cancelled" : "done",
       result,
+      plan: null,
       pages: {},
       pageIndex: {},
       sort: {},
@@ -188,6 +190,7 @@ export async function runTab(
           before: textBefore,
           detail: error.detail ?? "",
           production,
+          analyze: false,
         },
       })
       return
@@ -196,11 +199,115 @@ export async function runTab(
       phase: "failed",
       runId: null,
       error,
+      plan: null,
       ...(lostSession(error)
         ? sessionLost(before.txStatus !== "idle", connectionUUID, database)
         : {}),
     })
   }
+}
+
+// explainTab asks for the plan of a statement on the tab's session, or measures it
+// with `analyze`. The result of the last run stays: the tab only looks busy
+// meanwhile, and the transaction is as it was afterwards.
+export async function explainTab(
+  tabId: string,
+  connectionUUID: string,
+  statement: { sql: string; before: string },
+  {
+    analyze = false,
+    confirmed = false,
+    database = "",
+  }: { analyze?: boolean; confirmed?: boolean; database?: string } = {},
+): Promise<void> {
+  const before = get(tabId)
+  const { sql, before: textBefore } = statement
+  if (before.phase === "running" || before.txAction || sql.trim() === "") return
+
+  const runId = query.newRunId()
+  patch(tabId, {
+    lost: null,
+    phase: "running",
+    runId,
+    startedAt: Date.now(),
+    needsConfirm: null,
+    txError: null,
+  })
+  // What the tab goes back to. The error of a lost connection went with it.
+  const restored: Partial<TabRun> = {
+    runId: null,
+    ...(before.lost
+      ? { phase: "idle", error: null }
+      : { phase: before.phase, error: before.error }),
+  }
+  const show = (p: Partial<TabPlan>) =>
+    patch(tabId, {
+      ...restored,
+      plan: {
+        sql,
+        before: textBefore,
+        // The estimate to go back to from the measured plan of the same text.
+        estimate:
+          analyze && before.plan?.sql === sql ? before.plan.estimate : null,
+        measured: null,
+        error: null,
+        shown: analyze ? "measured" : "estimate",
+        ...p,
+      },
+    })
+
+  try {
+    const sessionId = await ensureSession(tabId, connectionUUID, database)
+    const plan = await query.explain(sessionId, runId, sql, analyze, confirmed)
+    if (plan.error) show({ error: plan.error })
+    else show(analyze ? { measured: plan } : { estimate: plan })
+  } catch (e) {
+    const error = toAppError(e)
+    const production = error.code === "CONFIRM_PRODUCTION"
+    if (production || error.code === "CONFIRM_REQUIRED") {
+      patch(tabId, {
+        ...restored,
+        needsConfirm: {
+          sql,
+          before: textBefore,
+          detail: error.detail ?? "",
+          production,
+          analyze: true,
+        },
+      })
+    } else if (lostSession(error)) {
+      patch(tabId, {
+        phase: "failed",
+        runId: null,
+        error,
+        ...sessionLost(before.txStatus !== "idle", connectionUUID, database),
+      })
+    } else {
+      show({
+        error: {
+          code: error.code,
+          sqlState: "",
+          message: error.message,
+          position: -1,
+        },
+      })
+    }
+  }
+}
+
+// showPlan switches the result area between the rows of the last run and the
+// plan, estimated or measured.
+export function showPlan(tabId: string, shown: TabPlan["shown"]): void {
+  const { plan } = get(tabId)
+  if (!plan) return
+  patch(tabId, {
+    plan: {
+      ...plan,
+      shown,
+      // An ANALYZE that failed is put aside to see the estimate again.
+      error: shown === "estimate" ? null : plan.error,
+    },
+  })
 }
 
 // beginTx opens a transaction on the tab's session, opening the session first if

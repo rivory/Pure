@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlignLeft } from "lucide-react"
+import { AlignLeft, ListTree } from "lucide-react"
 import CodeMirror, { type EditorView } from "@uiw/react-codemirror"
 import { startCompletion } from "@codemirror/autocomplete"
 import { linter } from "@codemirror/lint"
@@ -26,7 +26,14 @@ import { errorMark, goToMark, useErrorMark } from "./error-mark"
 import { formatSql } from "./format-sql"
 import { GuardDialog } from "./guard-dialog"
 import { LostBanner } from "./lost-banner"
-import { beginTx, cancelTab, endTx, reconnect, runTab } from "./run-controller"
+import {
+  beginTx,
+  cancelTab,
+  endTx,
+  explainTab,
+  reconnect,
+  runTab,
+} from "./run-controller"
 import { cancelKey, ResultView, useSlow } from "./results/result-view"
 import { currentStatement, type Part } from "./script-part"
 import { useSessionStore, useTabRun } from "./session-store"
@@ -260,6 +267,39 @@ export function QueryPane({
     },
     [tabId],
   )
+  // Asks for the plan of the selection, or of the statement at the cursor. A
+  // Part is one explained before.
+  const explain = useCallback(
+    async (
+      what: Part | null,
+      options: { analyze?: boolean; confirmed?: boolean } = {},
+    ) => {
+      const { queryText: text, connectionUUID: uuid } = latest.current
+      if (!uuid || latest.current.running) return
+
+      let part = what
+      const selection = editor.current?.state.selection.main
+      if (!part && selection && !selection.empty) {
+        part = {
+          sql: text.slice(selection.from, selection.to),
+          before: text.slice(0, selection.from),
+        }
+      }
+      try {
+        part ??= await currentStatement(text, selection?.head ?? 0)
+      } catch (e) {
+        toastError(e)
+        return
+      }
+      if (!part) return
+      void explainTab(tabId, uuid, part, {
+        ...options,
+        database: latest.current.runDatabase,
+      })
+    },
+    [tabId],
+  )
+
   // Formats the selection, or the whole text, as one change that undo reverts.
   const format = useCallback(async () => {
     const view = editor.current
@@ -303,8 +343,16 @@ export function QueryPane({
           icon: AlignLeft,
           run: () => void format(),
         },
+        {
+          id: "sql.explain",
+          group: "tabs" as const,
+          title: strings.commands.explainQuery.title,
+          keywords: strings.commands.explainQuery.keywords,
+          icon: ListTree,
+          run: () => void explain(null),
+        },
       ],
-      [format],
+      [format, explain],
     ),
   )
 
@@ -418,6 +466,15 @@ export function QueryPane({
         )}
         <Button
           type="button"
+          variant="outline"
+          disabled={connectionUUID === null || queryText.trim() === "" || slow}
+          title={text.plan.explainHint}
+          onClick={() => void explain(null)}
+        >
+          {text.plan.explain}
+        </Button>
+        <Button
+          type="button"
           variant="ghost"
           disabled={queryText.trim() === ""}
           title={text.formatHint}
@@ -465,17 +522,24 @@ export function QueryPane({
               : undefined
           }
           onRunAgain={() => void start({ sql: run.sql, before: run.sqlBefore })}
+          onAnalyze={() => {
+            if (run.plan) void explain(run.plan, { analyze: true })
+          }}
         />
       </div>
 
       <GuardDialog
         detail={run.needsConfirm?.detail ?? null}
         production={run.needsConfirm?.production ?? false}
+        analyze={run.needsConfirm?.analyze ?? false}
         onCancel={() =>
           useSessionStore.getState().patch(tabId, { needsConfirm: null })
         }
         onRun={() => {
-          if (run.needsConfirm) void start(run.needsConfirm, true)
+          const { needsConfirm } = run
+          if (needsConfirm?.analyze) {
+            void explain(needsConfirm, { analyze: true, confirmed: true })
+          } else if (needsConfirm) void start(needsConfirm, true)
         }}
       />
     </div>

@@ -55,4 +55,32 @@ describe("errorMark", () => {
     expect(errorMark("select 1", failed("select 1", -1))).toBeNull()
     expect(errorMark("x", { ...failed("x", 0), phase: "running" })).toBeNull()
   })
+
+  it("is of the plan while it is on screen", () => {
+    const run = {
+      ...failed("select nope", 7),
+      plan: {
+        sql: "select x",
+        before: "select nope; ",
+        estimate: null,
+        measured: null,
+        error: {
+          code: "INTERNAL",
+          sqlState: "42703",
+          message: "no",
+          position: 7,
+        },
+        shown: "estimate" as const,
+      },
+    }
+    const text = "select nope; select x"
+
+    expect(marked(text, run)).toEqual(["x", 1])
+    expect(
+      marked(text, { ...run, plan: { ...run.plan, shown: "rows" } }),
+    ).toEqual(["nope", 1])
+    expect(
+      marked(text, { ...run, plan: { ...run.plan, error: null } }),
+    ).toBeNull()
+  })
 })

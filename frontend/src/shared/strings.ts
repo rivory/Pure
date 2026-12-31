@@ -130,6 +130,10 @@ export const strings = {
       keywords: ["copy", "rename"],
     },
     newTab: { title: "New query tab", keywords: ["add", "editor", "open"] },
+    explainQuery: {
+      title: "Explain query",
+      keywords: ["plan", "analyze", "cost", "slow", "sql"],
+    },
     formatQuery: {
       title: "Format query",
       keywords: ["tidy", "indent", "beautify", "sql"],
@@ -576,6 +580,58 @@ export const strings = {
     truncatedMemoryBody:
       "The result used all the memory pureSQL keeps for results. Add a WHERE or a LIMIT, or select fewer columns.",
     connectionLabel: (name: string) => `on ${name}`,
+    plan: {
+      explain: "Explain",
+      explainHint:
+        "Shows the plan of the selection or of the statement at the cursor. It does not run.",
+      tab: "Plan",
+      estimated: "Estimated, the query was not run",
+      measured: "Measured. The query ran and any writes were rolled back.",
+      analyze: "Run with ANALYZE",
+      back: "Back to estimate",
+      copyJson: "Copy JSON",
+      copiedJson: "Copied the plan as JSON.",
+      copyFailed: "The plan could not be copied.",
+      steps: "Steps of the plan",
+      level: (n: number) => `Level ${n}: `,
+      sortKey: (key: string) => `(${key})`,
+      filter: (filter: string) => `Filter: ${filter}`,
+      cost: (cost: string, rows: string) => `cost ${cost}, ${rows} rows`,
+      readsAll: (table: string) =>
+        `Every row of ${table} is read, then filtered.`,
+      stepColumn: "Step",
+      stepSub: "inner steps are indented",
+      rowsColumn: "Rows",
+      rowsSub: "read, then kept",
+      timeColumn: "Time",
+      timeSub: "ms",
+      shareColumn: "Share",
+      shareSub: "of the total",
+      readThenKept: (read: string, kept: string) => `${read} then ${kept}`,
+      sortedBy: (method: string, key: string) => `${method} on ${key}`,
+      removed: (rows: string) => `removed ${rows} rows by the filter`,
+      loops: (n: string) => `ran ${n} times`,
+      never: "never ran",
+      slowest: "slowest step",
+      footer: (planning: string, execution: string) =>
+        `Planning ${planning} ms, execution ${execution} ms.`,
+      triggers: (ms: string) => `Triggers took ${ms} ms of it.`,
+      slowestMarked: "The slowest step is marked.",
+      none: "The server gave no plan: a rule turned this statement into nothing.",
+      failed: "Explain failed",
+      cancelled: "Cancelled",
+      cancelledBody: (txOpen: boolean) =>
+        `The server stopped the query. Nothing was changed.${
+          txOpen ? " Your transaction is still open." : ""
+        }`,
+      again: "Try again",
+      confirmTitle: "Run this write to measure it?",
+      confirmProductionTitle:
+        "Run this write on a production database to measure it?",
+      confirmBody:
+        "It will be rolled back. Sequences and outside effects are not.",
+      confirmRun: "Run and roll back",
+    },
     txClose: {
       title: "Close with a transaction open?",
       description: (tab: string) =>
