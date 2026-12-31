@@ -3,6 +3,7 @@ import type { model, query, schema } from "../../wailsjs/go/models"
 export { model } from "../../wailsjs/go/models"
 
 export type Connection = model.Connection
+export type Credentials = model.Credentials
 export type QueryRequest = query.Request
 export type QueryResult = query.Result
 export type StatementResult = query.StatementResult

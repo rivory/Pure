@@ -102,5 +102,9 @@ function TestResult({ test }: { test: ReturnType<typeof useTestConnection> }) {
 
 function testError(error: unknown): string {
   const app = toAppError(error)
-  return app.code === "PASSWORD_REQUIRED" ? text.needsPassword : app.message
+  if (app.code === "PASSWORD_REQUIRED") return text.needsPassword
+  if (app.code === "SSH_SECRET_REQUIRED") {
+    return strings.connections.ssh.testNeedsSecret
+  }
+  return app.message
 }

@@ -18,6 +18,28 @@ export namespace model {
 	        this.expired = source["expired"];
 	    }
 	}
+	export class SSH {
+	    enabled: boolean;
+	    host: string;
+	    port: number;
+	    user: string;
+	    auth: string;
+	    keyPath: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SSH(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.host = source["host"];
+	        this.port = source["port"];
+	        this.user = source["user"];
+	        this.auth = source["auth"];
+	        this.keyPath = source["keyPath"];
+	    }
+	}
 	export class Connection {
 	    id: number;
 	    uuid: number[];
@@ -33,6 +55,7 @@ export namespace model {
 	    readOnly: boolean;
 	    production: boolean;
 	    statementTimeout: number;
+	    ssh: SSH;
 	
 	    static createFrom(source: any = {}) {
 	        return new Connection(source);
@@ -54,8 +77,42 @@ export namespace model {
 	        this.readOnly = source["readOnly"];
 	        this.production = source["production"];
 	        this.statementTimeout = source["statementTimeout"];
+	        this.ssh = this.convertValues(source["ssh"], SSH);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Credentials {
+	    password: string;
+	    sshSecret: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Credentials(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.password = source["password"];
+	        this.sshSecret = source["sshSecret"];
 	    }
 	}
+	
 	export class Tab {
 	    id: string;
 	    title: string;

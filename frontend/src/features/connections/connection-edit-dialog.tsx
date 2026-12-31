@@ -1,7 +1,7 @@
 import { useState, type JSX } from "react"
 import { toastSuccess } from "@/shared/toast"
 import { strings } from "@/shared/strings"
-import type { model } from "@/api"
+import type { Credentials, model } from "@/api"
 import {
   Dialog,
   DialogContent,
@@ -26,9 +26,9 @@ export function ConnectionEditDialog({
   const [open, setOpen] = useState(false)
   const updateConnection = useUpdateConnection()
 
-  async function save(updated: model.Connection, password: string) {
+  async function save(updated: model.Connection, creds: Credentials) {
     try {
-      await updateConnection.mutateAsync({ connection: updated, password })
+      await updateConnection.mutateAsync({ connection: updated, creds })
       toastSuccess(
         strings.connections.edit.updatedTitle,
         strings.connections.edit.updatedDescription,

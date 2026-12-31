@@ -1,15 +1,9 @@
-import {
-  useEffect,
-  useImperativeHandle,
-  useState,
-  type ReactNode,
-  type Ref,
-} from "react"
+import { useEffect, useImperativeHandle, useState, type Ref } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ChevronRight } from "lucide-react"
 import { Controller, useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { connections, model } from "@/api"
+import { connections, model, type Credentials } from "@/api"
 import { cn } from "@/shared/lib/utils"
 import { isLocalHost } from "@/shared/lib/is-local-host"
 import { queryKeys } from "@/shared/lib/query-keys"
@@ -21,13 +15,13 @@ import {
   CollapsibleTrigger,
 } from "@/shared/ui/collapsible"
 import { Input } from "@/shared/ui/input"
-import { Label } from "@/shared/ui/label"
 import { CertificateField } from "./certificate-field"
 import {
   connectionFormSchema,
   type ConnectionFormInput,
   type ConnectionFormValues,
 } from "./connection-form-schema"
+import { Field, type FormLayout } from "./form-field"
 import {
   looksLikeConnectionUrl,
   looksLikeKeyValueString,
@@ -35,6 +29,8 @@ import {
   type UrlNote,
 } from "./parse-connection-url"
 import { SSLModeSelect, isVerifyMode } from "./ssl-mode-select"
+import { SSHFields } from "./ssh-fields"
+import { sshDefaults, sshSettings } from "./ssh-schema"
 
 const text = strings.connections.form
 
@@ -73,54 +69,8 @@ function defaultValues(
     statementTimeout: connection?.statementTimeout
       ? String(connection.statementTimeout)
       : "",
+    ssh: sshDefaults(connection?.ssh),
   }
-}
-
-// The dialogs put the label beside the field, in a four-column grid. The
-// stacked layout (the first run) puts it above, so that two fields fit a row.
-export type FormLayout = "dialog" | "stacked"
-
-// A label, the field and its error.
-function Field({
-  id,
-  label,
-  error,
-  layout,
-  className,
-  children,
-}: {
-  id: string
-  label: string
-  error?: string
-  layout: FormLayout
-  className?: string
-  children: ReactNode
-}) {
-  const message = error && (
-    <p id={`${id}-error`} role="alert" className="text-sm text-ps-err">
-      {error}
-    </p>
-  )
-  if (layout === "stacked") {
-    return (
-      <div className={cn("grid content-start gap-1", className)}>
-        <Label htmlFor={id}>{label}</Label>
-        {children}
-        {message}
-      </div>
-    )
-  }
-  return (
-    <div className={cn("grid grid-cols-4 items-start gap-4", className)}>
-      <Label htmlFor={id} className="pt-2.5 text-right">
-        {label}
-      </Label>
-      <div className="col-span-3 grid gap-1">
-        {children}
-        {message}
-      </div>
-    </div>
-  )
 }
 
 // What a parent can ask of the form.
@@ -159,7 +109,7 @@ export function ConnectionForm({
   connection?: model.Connection
   submitLabel: string
   pending: boolean
-  onSubmit: (connection: model.Connection, password: string) => void
+  onSubmit: (connection: model.Connection, creds: Credentials) => void
   layout?: FormLayout
   // The stacked layout has a Back button when this is given.
   onBack?: () => void
@@ -215,6 +165,7 @@ export function ConnectionForm({
   const [urlNotes, setUrlNotes] = useState<UrlNote[]>([])
 
   const sslMode = watch("sslMode")
+  const sshOn = watch("ssh.enabled")
   const sslRootCert = watch("sslRootCert")
   const verify = isVerifyMode(sslMode)
   const remote = host.trim() !== "" && !isLocalHost(host.trim())
@@ -222,15 +173,21 @@ export function ConnectionForm({
   // The Advanced section starts open when its settings are not the defaults,
   // and opens by itself when one of its fields has an error.
   const [advancedOpen, setAdvancedOpen] = useState(
-    mode === "edit" && (sslMode !== "" || connection?.savePassword === false),
+    mode === "edit" &&
+      (sslMode !== "" ||
+        connection?.savePassword === false ||
+        connection?.ssh?.enabled === true),
   )
   const advancedError =
-    errors.sslRootCert !== undefined || errors.statementTimeout !== undefined
+    errors.sslRootCert !== undefined ||
+    errors.statementTimeout !== undefined ||
+    errors.ssh !== undefined
   useEffect(() => {
     if (advancedError) setAdvancedOpen(true)
   }, [advancedError])
 
-  // Fills the form from a pasted URL. Only what the URL names is set.
+  // Fills the form from a pasted URL. Only what the URL names is set, so the SSH
+  // settings stay as they are.
   function applyUrl(raw: string): boolean {
     const result = parseConnectionUrl(raw)
     if (!result.ok) {
@@ -271,6 +228,7 @@ export function ConnectionForm({
   }
 
   const submit = handleSubmit((values) => {
+    const { ssh, sshSecret } = sshSettings(values.ssh)
     const verifies = isVerifyMode(values.sslMode)
     const saved = new model.Connection({
       ...(connection ?? {}),
@@ -288,8 +246,9 @@ export function ConnectionForm({
       readOnly: values.readOnly,
       production: values.production,
       statementTimeout: values.statementTimeout,
+      ssh,
     })
-    onSubmit(saved, values.password)
+    onSubmit(saved, { password: values.password, sshSecret })
   })
 
   const urlField = (
@@ -465,6 +424,7 @@ export function ConnectionForm({
           )}
         />
       )}
+      <SSHFields form={form} saved={connection?.ssh} />
       {keychain && (
         <label className="flex items-start gap-2 text-sm">
           <input
@@ -474,7 +434,10 @@ export function ConnectionForm({
           />
           <span>
             {text.savePassword}
-            <span className="block text-ps-text2">{text.savePasswordHint}</span>
+            <span className="block text-ps-text2">
+              {text.savePasswordHint}
+              {sshOn && ` ${strings.connections.ssh.savedToo}`}
+            </span>
           </span>
         </label>
       )}

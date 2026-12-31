@@ -9,6 +9,7 @@ import {
   ListConnections,
   SetActiveConnection,
   TestConnection,
+  TrustSSHHost,
   UpdateConnection,
 } from "../../wailsjs/go/app/ConnectionsAPI"
 import { AppError } from "./errors"
@@ -23,6 +24,7 @@ vi.mock("../../wailsjs/go/app/ConnectionsAPI", () => ({
   ListConnections: vi.fn(),
   SetActiveConnection: vi.fn(),
   TestConnection: vi.fn(),
+  TrustSSHHost: vi.fn(),
   UpdateConnection: vi.fn(),
 }))
 
@@ -39,6 +41,8 @@ const conn = new model.Connection({
   savePassword: true,
 })
 
+const creds = { password: "s3cret", sshSecret: "" }
+
 const jsonError = (code: string) =>
   new Error(JSON.stringify({ code, message: `${code} message` }))
 
@@ -54,22 +58,22 @@ describe("connections", () => {
     expect(ListConnections).toHaveBeenCalledWith()
   })
 
-  it("add forwards the connection and the password separately, in order, and returns the saved connection", async () => {
+  it("add forwards the connection and the secrets separately, in order, and returns the saved connection", async () => {
     const saved = new model.Connection({ ...conn, uuid: "u-1" })
     vi.mocked(AddConnection).mockResolvedValue(saved)
 
-    await expect(connections.add(conn, "s3cret")).resolves.toBe(saved)
+    await expect(connections.add(conn, creds)).resolves.toBe(saved)
 
     expect(AddConnection).toHaveBeenCalledTimes(1)
-    expect(AddConnection).toHaveBeenCalledWith(conn, "s3cret")
+    expect(AddConnection).toHaveBeenCalledWith(conn, creds)
   })
 
-  it("connect forwards the uuid and the password, in order", async () => {
+  it("connect forwards the uuid and the secrets, in order", async () => {
     vi.mocked(Connect).mockResolvedValue()
 
-    await connections.connect("u-1", "typed")
+    await connections.connect("u-1", creds)
 
-    expect(Connect).toHaveBeenCalledWith("u-1", "typed")
+    expect(Connect).toHaveBeenCalledWith("u-1", creds)
   })
 
   it("remove forwards the uuid", async () => {
@@ -92,6 +96,14 @@ describe("connections", () => {
     expect(TestConnection).toHaveBeenCalledWith("u-1")
   })
 
+  it("trustSSHHost forwards the address and the fingerprint, in order", async () => {
+    vi.mocked(TrustSSHHost).mockResolvedValue()
+
+    await connections.trustSSHHost("bastion:22", "SHA256:x")
+
+    expect(TrustSSHHost).toHaveBeenCalledWith("bastion:22", "SHA256:x")
+  })
+
   it("keychainAvailable returns the answer", async () => {
     vi.mocked(KeychainAvailable).mockResolvedValue(false)
 
@@ -109,13 +121,13 @@ describe("connections", () => {
     })
   })
 
-  it("update forwards the connection and the password separately, in order", async () => {
+  it("update forwards the connection and the secrets separately, in order", async () => {
     vi.mocked(UpdateConnection).mockResolvedValue()
 
-    await connections.update(conn, "n3w")
+    await connections.update(conn, creds)
 
     expect(UpdateConnection).toHaveBeenCalledTimes(1)
-    expect(UpdateConnection).toHaveBeenCalledWith(conn, "n3w")
+    expect(UpdateConnection).toHaveBeenCalledWith(conn, creds)
   })
 
   it("setActive forwards the connection", async () => {
@@ -128,15 +140,15 @@ describe("connections", () => {
 
   it.each([
     ["list", () => connections.list(), ListConnections],
-    ["add", () => connections.add(conn, "p"), AddConnection],
-    ["connect", () => connections.connect("u", "p"), Connect],
+    ["add", () => connections.add(conn, creds), AddConnection],
+    ["connect", () => connections.connect("u", creds), Connect],
     ["remove", () => connections.remove("u"), DeleteConnection],
     [
       "keychainAvailable",
       () => connections.keychainAvailable(),
       KeychainAvailable,
     ],
-    ["update", () => connections.update(conn, "p"), UpdateConnection],
+    ["update", () => connections.update(conn, creds), UpdateConnection],
     ["setActive", () => connections.setActive(conn), SetActiveConnection],
   ] as const)("%s converts a rejection to an AppError", async (_, run, api) => {
     vi.mocked(api).mockRejectedValue(jsonError("AUTH_FAILED"))

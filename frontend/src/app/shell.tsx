@@ -10,6 +10,7 @@ import { useActiveConnection } from "@/features/connections/queries"
 import { useRefreshAfterDdl } from "@/features/schema/refresh"
 import { SettingsDialog } from "@/features/settings/settings-dialog"
 import { PasswordPromptDialog } from "@/features/connections/password-prompt-dialog"
+import { SSHTrustDialog } from "@/features/connections/ssh-trust-dialog"
 import { QueryTabs } from "@/features/sql/query-tabs"
 import { TabSelect } from "@/features/sql/tab-select"
 import {
@@ -97,6 +98,7 @@ export function Shell() {
       <SaveDialogs />
       <PaletteConnectionDialogs />
       <PasswordPromptDialog />
+      <SSHTrustDialog />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <Toaster />
     </div>

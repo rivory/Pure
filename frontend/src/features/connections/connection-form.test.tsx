@@ -135,7 +135,7 @@ describe("ConnectionForm fields", () => {
     await user.click(screen.getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
-    const [saved, password] = onSubmit.mock.calls[0]
+    const [saved, creds] = onSubmit.mock.calls[0]
     expect(saved).toMatchObject({
       name: "shop@db.example.com",
       host: "db.example.com",
@@ -146,7 +146,7 @@ describe("ConnectionForm fields", () => {
       sslRootCert: "",
       savePassword: true,
     })
-    expect(password).toBe("pw")
+    expect(creds).toEqual({ password: "pw", sshSecret: "" })
   })
 })
 
@@ -457,7 +457,7 @@ describe("ConnectionForm edit", () => {
     await user.click(screen.getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
-    const [saved, password] = onSubmit.mock.calls[0]
+    const [saved, creds] = onSubmit.mock.calls[0]
     expect(saved).toMatchObject({
       id: 7,
       uuid: "uuid-7",
@@ -468,7 +468,7 @@ describe("ConnectionForm edit", () => {
       sslRootCert: PEM,
       savePassword: false,
     })
-    expect(password).toBe("")
+    expect(creds).toEqual({ password: "", sshSecret: "" })
   })
 
   it("shows a verify connection saved without a certificate as using the system's", async () => {
@@ -487,5 +487,152 @@ describe("ConnectionForm edit", () => {
       sslMode: "verify-full",
       sslRootCert: "",
     })
+  })
+})
+
+describe("ConnectionForm SSH tunnel", () => {
+  const ssh = {
+    enabled: true,
+    host: "bastion",
+    port: 2222,
+    user: "me",
+    auth: "password",
+    keyPath: "",
+  }
+  const toggle = () => screen.getByLabelText(/^Connect through an SSH tunnel/)
+
+  it("is off by default, and then sends no settings", async () => {
+    const { user, onSubmit } = setup()
+    await fillBasics(user)
+    await openAdvanced(user)
+    expect(toggle()).not.toBeChecked()
+    expect(screen.queryByLabelText("SSH host")).toBeNull()
+
+    // Half-typed settings do not count once it is off again.
+    await user.click(toggle())
+    await user.type(screen.getByLabelText("SSH host"), "bastion")
+    await user.click(toggle())
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0][0].ssh).toMatchObject({
+      enabled: false,
+      host: "",
+      user: "",
+    })
+  })
+
+  it("asks for what is missing, next to each field", async () => {
+    const { user, onSubmit } = setup()
+    await fillBasics(user)
+    await openAdvanced(user)
+    await user.click(toggle())
+    await user.clear(screen.getByLabelText("SSH port"))
+    await user.click(screen.getByLabelText("Sign in with"))
+    await user.click(await screen.findByRole("option", { name: "Private key" }))
+
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    expect(await screen.findByText("Enter the SSH host.")).toBeInTheDocument()
+    expect(screen.getByText("Enter the SSH user.")).toBeInTheDocument()
+    expect(
+      screen.getByText("Enter the path of the private key."),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText("The port is a number from 1 to 65535."),
+    ).toBeInTheDocument()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it("sends the settings, and the secret apart from them", async () => {
+    const { user, onSubmit } = setup()
+    await fillBasics(user)
+    await openAdvanced(user)
+    await user.click(toggle())
+    await user.type(screen.getByLabelText("SSH host"), " bastion ")
+    await user.type(screen.getByLabelText("SSH user"), "me")
+    await user.click(screen.getByLabelText("Sign in with"))
+    await user.click(await screen.findByRole("option", { name: "Private key" }))
+    await user.type(screen.getByLabelText("Key file"), "~/.ssh/id")
+    await user.type(screen.getByLabelText("Passphrase"), "s3cret")
+
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    const [saved, creds] = onSubmit.mock.calls[0]
+    expect(saved.ssh).toMatchObject({
+      enabled: true,
+      host: "bastion",
+      port: 22,
+      user: "me",
+      auth: "key",
+      keyPath: "~/.ssh/id",
+    })
+    expect(creds).toEqual({ password: "", sshSecret: "s3cret" })
+    expect(JSON.stringify(saved)).not.toContain("s3cret")
+  })
+
+  it("forgets a typed secret when the way to sign in changes", async () => {
+    const { user } = setup()
+    await openAdvanced(user)
+    await user.click(toggle())
+    await user.click(screen.getByLabelText("Sign in with"))
+    await user.click(await screen.findByRole("option", { name: "Private key" }))
+    await user.type(screen.getByLabelText("Passphrase"), "s3cret")
+    await user.click(screen.getByLabelText("Sign in with"))
+    await user.click(await screen.findByRole("option", { name: "Password" }))
+
+    expect(screen.getByLabelText("SSH password")).toHaveValue("")
+  })
+
+  it("opens Advanced on an edit, and says when the saved secret no longer counts", async () => {
+    const { user } = setup({
+      mode: "edit",
+      connection: makeConnection({ ssh }),
+    })
+
+    expect(screen.getByLabelText("SSH port")).toHaveValue("2222")
+    const secret = screen.getByLabelText("SSH password")
+    expect(secret).toHaveValue("")
+    expect(secret).toHaveAttribute("placeholder", "Unchanged")
+
+    await user.type(screen.getByLabelText("SSH host"), "2")
+
+    expect(secret).not.toHaveAttribute("placeholder")
+    expect(
+      screen.getByText("The SSH settings changed, so enter it again."),
+    ).toBeInTheDocument()
+  })
+
+  it("refuses a unix socket as the database host", async () => {
+    const { user, onSubmit } = setup({
+      mode: "edit",
+      connection: makeConnection({ host: "/var/run/postgresql", ssh }),
+    })
+
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    expect(
+      await screen.findByText(/A unix socket cannot be reached/),
+    ).toBeInTheDocument()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it("leaves the SSH fields alone when a URL is pasted", async () => {
+    const { user } = setup({
+      mode: "edit",
+      connection: makeConnection({ ssh }),
+    })
+
+    await user.click(screen.getByLabelText("Connection URL"))
+    await user.paste("postgres://app:pw@db.example.com:6543/shop")
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Host")).toHaveValue("db.example.com"),
+    )
+    expect(toggle()).toBeChecked()
+    expect(screen.getByLabelText("SSH host")).toHaveValue("bastion")
+    expect(screen.getByLabelText("SSH port")).toHaveValue("2222")
+    expect(screen.getByLabelText("SSH user")).toHaveValue("me")
   })
 })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { connectionFormSchema } from "./connection-form-schema"
+import { sshDefaults } from "./ssh-schema"
 
 const values = {
   name: "",
@@ -14,6 +15,7 @@ const values = {
   savePassword: false,
   readOnly: true,
   production: true,
+  ssh: sshDefaults(undefined),
 }
 
 describe("the statement timeout", () => {

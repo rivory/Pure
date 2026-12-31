@@ -9,13 +9,14 @@ export type { SavedQuery } from "./saved"
 export * as appWindow from "./window"
 export * as clipboard from "./clipboard"
 export { AppError, toAppError } from "./errors"
-export type { AppErrorCode } from "./errors"
+export type { AppErrorCode, SSHHost } from "./errors"
 export { subscribe, jobEvents } from "./events"
 export type { JobHandlers } from "./events"
 export { call } from "./call"
 export { model } from "./types"
 export type {
   Connection,
+  Credentials,
   QueryRequest,
   QueryResult,
   ResultPage,

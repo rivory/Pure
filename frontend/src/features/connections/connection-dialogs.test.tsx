@@ -81,7 +81,7 @@ describe("ConnectionEditDialog", () => {
         host: "localhost",
         port: 5432,
       }),
-      "s3cret",
+      { password: "s3cret", sshSecret: "" },
     )
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith(
@@ -106,7 +106,7 @@ describe("ConnectionEditDialog", () => {
     await waitFor(() =>
       expect(connections.update).toHaveBeenCalledWith(
         expect.objectContaining({ uuid: local.uuid }),
-        "",
+        { password: "", sshSecret: "" },
       ),
     )
   })
@@ -159,7 +159,7 @@ describe("ConnectionAddDialog", () => {
         sslMode: "",
         savePassword: true,
       }),
-      "pw",
+      { password: "pw", sshSecret: "" },
     )
   })
 
@@ -302,6 +302,10 @@ describe("testing and duplicating from the list", () => {
     [
       new AppError("PASSWORD_REQUIRED", "password required"),
       "Open it once to enter its password, then test it.",
+    ],
+    [
+      new AppError("SSH_SECRET_REQUIRED", "secret required"),
+      "Open it once to enter its SSH password or passphrase, then test it.",
     ],
   ])("shows a failure in the row, not as a toast (%s)", async (error, text) => {
     vi.mocked(connections.test).mockRejectedValue(error)

@@ -229,7 +229,8 @@ export const strings = {
       hideAdvanced: "Hide advanced",
       back: "Back",
       fillExample: "Fill an example",
-      stackedHint: "PostgreSQL only for now. Encryption is under Advanced.",
+      stackedHint:
+        "PostgreSQL only for now. Encryption and SSH tunnels are under Advanced.",
       namePlaceholder: "Defaults to database@host",
       required: {
         host: "Enter the host.",
@@ -310,6 +311,65 @@ export const strings = {
       submit: "Save Changes",
       updatedTitle: "Connection updated",
       updatedDescription: "Connection updated and reconnected successfully.",
+    },
+    // Connecting through an SSH tunnel: the fields, the prompts and the key of
+    // the server.
+    ssh: {
+      enabled: "Connect through an SSH tunnel",
+      enabledHint:
+        "The SSH server looks up the database host and port entered above.",
+      host: "SSH host",
+      port: "SSH port",
+      user: "SSH user",
+      auth: "Sign in with",
+      auths: {
+        agent: "SSH agent",
+        key: "Private key",
+        password: "Password",
+      },
+      agentHint:
+        "Uses the keys loaded in the agent of this computer (ssh-add).",
+      keyPath: "Key file",
+      keyPathPlaceholder: "~/.ssh/id_ed25519",
+      password: "SSH password",
+      passphrase: "Passphrase",
+      passphraseHint: "Leave it empty if the key has none.",
+      enterAgain: "The SSH settings changed, so enter it again.",
+      savedToo: "The SSH password or passphrase is kept the same way.",
+      required: {
+        host: "Enter the SSH host.",
+        user: "Enter the SSH user.",
+        keyPath: "Enter the path of the private key.",
+      },
+      unixSocket:
+        "A unix socket cannot be reached through an SSH tunnel. Enter a host name, or localhost for a database on the SSH server.",
+      trust: {
+        title: (host: string) => `First connection to ${host}`,
+        description:
+          "Check this fingerprint. It should be the one the server's administrator gives you. If it is not, someone may be intercepting the connection.",
+        keyType: (type: string) => `Key type: ${type}`,
+        accept: "Trust and connect",
+        cancel: "Cancel",
+        refused:
+          "The key of the SSH server was not trusted, so nothing was sent to it.",
+      },
+      prompt: {
+        passwordTitle: "Enter the SSH password",
+        passphraseTitle: "Enter the passphrase",
+        password: (name: string, user: string, host: string) =>
+          `${name} needs the SSH password of ${user} on ${host}.`,
+        passphrase: (name: string, path: string) =>
+          `${name} needs the passphrase of ${path}.`,
+        wrongPassword: "The SSH server refused this password. Try again.",
+      },
+      testNeedsSecret:
+        "Open it once to enter its SSH password or passphrase, then test it.",
+      firstRun: {
+        giveUp: "Gives up after 20 seconds",
+        add: (host: string, ssh: string, user: string) =>
+          `Find ${host} through ${ssh} and sign in as ${user}`,
+        checkAdvanced: "The SSH settings are in Advanced.",
+      },
     },
   },
 

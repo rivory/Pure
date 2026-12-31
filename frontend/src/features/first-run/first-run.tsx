@@ -8,6 +8,7 @@ import {
   ConnectionForm,
   type ConnectionFormHandle,
 } from "@/features/connections/connection-form"
+import { SSHTrustDialog } from "@/features/connections/ssh-trust-dialog"
 import { SettingsDialog } from "@/features/settings/settings-dialog"
 import { strings } from "@/shared/strings"
 import type { Screen } from "./figure/drawing"
@@ -170,9 +171,9 @@ export function FirstRun() {
               passwordError={
                 passwordRefused ? text.details.passwordRefused : undefined
               }
-              onSubmit={(connection, password) => {
+              onSubmit={(connection, creds) => {
                 setPasswordRefused(false)
-                void submit(connection, password)
+                void submit(connection, creds)
               }}
             />
           </div>
@@ -201,6 +202,7 @@ export function FirstRun() {
           )}
         </div>
       </main>
+      <SSHTrustDialog />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   )

@@ -20,8 +20,9 @@ export function makeConnection(
     readOnly: false,
     production: false,
     statementTimeout: 0,
+    ssh: { enabled: false, host: "", port: 0, user: "", auth: "", keyPath: "" },
     ...rest,
-  }
+  } as model.Connection
 }
 
 // A schema snapshot, from a list of schemas: each has a name and tables, each

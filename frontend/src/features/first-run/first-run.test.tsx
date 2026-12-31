@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -28,6 +28,7 @@ vi.mock("@/api", async (importOriginal) => ({
     keychainAvailable: vi.fn(),
     chooseCertificate: vi.fn(),
     describeCertificate: vi.fn(),
+    trustSSHHost: vi.fn(),
   },
   schema: { getSnapshot: vi.fn() },
   appWindow: { titleBarDoubleClick: vi.fn() },
@@ -154,7 +155,7 @@ describe("FirstRun", () => {
     expect(connections.add).toHaveBeenCalledTimes(1)
     expect(connections.add).toHaveBeenCalledWith(
       expect.objectContaining({ host: "db.example.com", username: "app" }),
-      "pw",
+      { password: "pw", sshSecret: "" },
     )
     expect(connections.setActive).toHaveBeenCalledWith(saved)
     // What the first run learned is in the cache for the app.
@@ -339,6 +340,86 @@ describe("FirstRun", () => {
     for (const toast of [toastError, toastFailure, toastInfo, toastSuccess]) {
       expect(toast).not.toHaveBeenCalled()
     }
+  })
+
+  describe("through an SSH tunnel", () => {
+    async function submitWithSSH(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(
+        screen.getByRole("button", { name: /^Add a connection/ }),
+      )
+      await user.type(screen.getByLabelText("Host"), "db.internal")
+      await user.type(screen.getByLabelText("Username"), "app")
+      await user.click(screen.getByRole("button", { name: "Advanced" }))
+      await user.click(screen.getByLabelText(/^Connect through an SSH tunnel/))
+      await user.type(screen.getByLabelText("SSH host"), "bastion")
+      await user.type(screen.getByLabelText("SSH user"), "me")
+      await user.click(screen.getByRole("button", { name: /^Connect/ }))
+    }
+    const unknown = new AppError("SSH_HOST_UNKNOWN", "First connection", {
+      sshHost: {
+        address: "bastion:22",
+        keyType: "ssh-ed25519",
+        fingerprint: "SHA256:abc",
+      },
+    })
+
+    it("asks about the key of a new server, then goes on", async () => {
+      vi.mocked(connections.add)
+        .mockRejectedValueOnce(unknown)
+        .mockResolvedValueOnce(saved)
+      const { user } = renderFirstRun()
+      await submitWithSSH(user)
+
+      expect(
+        await screen.findByRole("dialog", {
+          name: "First connection to bastion:22",
+        }),
+      ).toHaveTextContent("SHA256:abc")
+      expect(
+        screen.getByText("Find db.internal through bastion and sign in as app"),
+      ).toBeInTheDocument()
+      expect(screen.getByText("Gives up after 20 seconds")).toBeInTheDocument()
+      await user.click(
+        screen.getByRole("button", { name: "Trust and connect" }),
+      )
+
+      await screen.findByRole("heading", { name: /is ready/ })
+      expect(connections.trustSSHHost).toHaveBeenCalledWith(
+        "bastion:22",
+        "SHA256:abc",
+      )
+    })
+
+    it("goes back to the form when the user does not trust it", async () => {
+      vi.mocked(connections.add).mockRejectedValue(unknown)
+      const { user } = renderFirstRun()
+      await submitWithSSH(user)
+      const dialog = await screen.findByRole("dialog")
+
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+
+      await waitFor(() =>
+        expect(screen.getByLabelText("Host")).toHaveValue("db.internal"),
+      )
+      expect(screen.getByLabelText("Host")).toBeVisible()
+      expect(screen.getByLabelText("SSH host")).toHaveValue("bastion")
+      expect(connections.trustSSHHost).not.toHaveBeenCalled()
+      expect(connections.add).toHaveBeenCalledTimes(1)
+    })
+
+    it("points to Advanced when the SSH server refuses the sign-in", async () => {
+      vi.mocked(connections.add).mockRejectedValue(
+        new AppError("SSH_AUTH_FAILED", "The SSH server refused the keys."),
+      )
+      const { user } = renderFirstRun()
+      await submitWithSSH(user)
+
+      const alert = await screen.findByRole("alert")
+      expect(alert).toHaveTextContent("The SSH server refused the keys.")
+      expect(alert).toHaveTextContent("The SSH settings are in Advanced.")
+      await user.click(screen.getByRole("button", { name: "Back to the form" }))
+      expect(screen.getByLabelText("SSH host")).toHaveValue("bastion")
+    })
   })
 
   it("says so when the server has no tables", async () => {

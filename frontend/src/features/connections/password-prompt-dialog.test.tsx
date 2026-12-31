@@ -12,7 +12,7 @@ import { useConnectionStore } from "./store"
 
 vi.mock("@/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api")>()),
-  connections: { connect: vi.fn(), list: vi.fn() },
+  connections: { connect: vi.fn(), list: vi.fn(), trustSSHHost: vi.fn() },
 }))
 vi.mock("@/shared/toast", () => ({ toastError: vi.fn() }))
 
@@ -62,7 +62,10 @@ describe("PasswordPromptDialog", () => {
 
     await user.type(field(), "s3cret{Enter}")
 
-    expect(connections.connect).toHaveBeenCalledWith("uuid-1", "s3cret")
+    expect(connections.connect).toHaveBeenCalledWith("uuid-1", {
+      password: "s3cret",
+      sshSecret: "",
+    })
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(useConnectionStore.getState()).toMatchObject({
       activatedKey: "uuid-1",
@@ -92,7 +95,10 @@ describe("PasswordPromptDialog", () => {
     await user.type(field(), "right{Enter}")
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(connections.connect).toHaveBeenLastCalledWith("uuid-1", "right")
+    expect(connections.connect).toHaveBeenLastCalledWith("uuid-1", {
+      password: "right",
+      sshSecret: "",
+    })
   })
 
   it("shows any other failure in the dialog and stays open", async () => {
@@ -192,5 +198,98 @@ describe("PasswordPromptDialog", () => {
     await act(async () => finish())
 
     expect(useConnectionStore.getState().activatedKey).toBeNull()
+  })
+
+  describe("with an SSH tunnel", () => {
+    const ssh = {
+      enabled: true,
+      host: "bastion",
+      port: 22,
+      user: "me",
+      auth: "password",
+      keyPath: "",
+    }
+    const sshField = () => screen.getByLabelText("SSH password")
+
+    function askForSSH(settings = ssh) {
+      const queryClient = createTestQueryClient()
+      const tunnelled = makeConnection({
+        uuid: "uuid-1",
+        name: "Local",
+        username: "app",
+        ssh: settings,
+      })
+      vi.mocked(connections.list).mockResolvedValue([tunnelled])
+      queryClient.setQueryData(queryKeys.connections, [tunnelled])
+      renderWithProviders(<PasswordPromptDialog />, { queryClient })
+      act(() => {
+        useConnectionStore.getState().select("uuid-1")
+        useConnectionStore.getState().requestPassword("uuid-1", "ssh")
+      })
+    }
+
+    it("asks only for the SSH password when only that is missing", async () => {
+      vi.mocked(connections.connect).mockResolvedValue(undefined)
+      const user = userEvent.setup()
+      askForSSH()
+
+      expect(
+        await screen.findByRole("dialog", { name: "Enter the SSH password" }),
+      ).toHaveTextContent("Local needs the SSH password of me on bastion.")
+      expect(screen.queryByLabelText("Password")).toBeNull()
+      await waitFor(() => expect(sshField()).toHaveFocus())
+      await user.type(sshField(), "s3cret{Enter}")
+
+      expect(connections.connect).toHaveBeenCalledWith("uuid-1", {
+        password: "",
+        sshSecret: "s3cret",
+      })
+    })
+
+    it("asks for the passphrase of a key, and shows why Go refused it", async () => {
+      vi.mocked(connections.connect).mockRejectedValue(
+        new AppError("SSH_AUTH_FAILED", "The passphrase does not open it."),
+      )
+      const user = userEvent.setup()
+      askForSSH({ ...ssh, auth: "key", keyPath: "~/.ssh/id" })
+
+      expect(
+        await screen.findByRole("dialog", { name: "Enter the passphrase" }),
+      ).toHaveTextContent("Local needs the passphrase of ~/.ssh/id.")
+      await user.type(screen.getByLabelText("Passphrase"), "x{Enter}")
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The passphrase does not open it.",
+      )
+    })
+
+    it("adds the password when the backend asks for it too, and keeps the other value", async () => {
+      vi.mocked(connections.connect)
+        .mockRejectedValueOnce(new AppError("AUTH_FAILED", "28P01"))
+        .mockRejectedValueOnce(new AppError("SSH_AUTH_FAILED", "refused"))
+      const user = userEvent.setup()
+      askForSSH()
+      await screen.findByRole("dialog")
+      await user.type(sshField(), "s3cret{Enter}")
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Wrong password. Try again.",
+      )
+      expect(field()).toHaveFocus()
+      expect(sshField()).toHaveValue("s3cret")
+
+      await user.type(field(), "pw{Enter}")
+
+      expect(connections.connect).toHaveBeenLastCalledWith("uuid-1", {
+        password: "pw",
+        sshSecret: "s3cret",
+      })
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The SSH server refused this password.",
+      )
+      expect(sshField()).toHaveValue("")
+      expect(sshField()).toHaveFocus()
+      expect(field()).toHaveValue("pw")
+    })
   })
 })

@@ -3,6 +3,10 @@ import { create } from "zustand"
 // Which connection the user picked, and which one the backend has activated.
 // Only keys live here: the connection itself is read from the connections query
 // by key, so an edit shows up everywhere without a copy to keep in step.
+// The secret the backend asked for: the password of the database, or the SSH
+// password or passphrase.
+export type Missing = "password" | "ssh"
+
 interface ConnectionState {
   activeKey: string | null
   // The key the backend last confirmed as its active connection.
@@ -11,12 +15,14 @@ interface ConnectionState {
   // set until the connection is activated or another one is selected, so the
   // user can come back to it after closing the prompt.
   passwordKey: string | null
+  // Which secret that connection lacks.
+  missing: Missing
   // Whether the password prompt is showing.
   passwordOpen: boolean
   select: (key: string) => void
   markActivated: (key: string) => void
   // Asks for the password of the connection, and opens the prompt.
-  requestPassword: (key: string) => void
+  requestPassword: (key: string, missing?: Missing) => void
   setPasswordOpen: (open: boolean) => void
   // Forgets the selection, for when the selected connection is deleted.
   clear: () => void
@@ -26,6 +32,7 @@ export const useConnectionStore = create<ConnectionState>((set) => ({
   activeKey: null,
   activatedKey: null,
   passwordKey: null,
+  missing: "password",
   passwordOpen: false,
   // Selecting another connection ends a password request for this one.
   select: (key) =>
@@ -42,7 +49,8 @@ export const useConnectionStore = create<ConnectionState>((set) => ({
         ? { passwordKey: null, passwordOpen: false }
         : {}),
     })),
-  requestPassword: (key) => set({ passwordKey: key, passwordOpen: true }),
+  requestPassword: (key, missing = "password") =>
+    set({ passwordKey: key, missing, passwordOpen: true }),
   setPasswordOpen: (passwordOpen) => set({ passwordOpen }),
   clear: () =>
     set({

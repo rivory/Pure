@@ -1,7 +1,7 @@
 import { type JSX } from "react"
 import { useControllableOpen } from "@/shared/hooks/use-controllable-open"
 import { strings } from "@/shared/strings"
-import type { model } from "@/api"
+import type { Credentials, model } from "@/api"
 
 import {
   Dialog,
@@ -28,9 +28,9 @@ export function ConnectionAddDialog({
   const [open, setOpen] = useControllableOpen(openProp, onOpenChange)
   const addConnection = useAddConnection()
 
-  async function save(connection: model.Connection, password: string) {
+  async function save(connection: model.Connection, creds: Credentials) {
     try {
-      await addConnection.mutateAsync({ connection, password })
+      await addConnection.mutateAsync({ connection, creds })
       setOpen(false)
     } catch {
       // The query client shows the error toast (see useAddConnection), and the
