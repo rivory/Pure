@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -126,14 +127,14 @@ func TestAFailedExportKeepsTheFileThatWasThere(t *testing.T) {
 	}
 	onlyFiles(t, dir, "out.csv")
 
-	// A good one replaces it, and keeps its permissions.
+	// A good one replaces it, and keeps its permissions, which Windows has not.
 	if err := e.Export(bg, spec, path, ignore); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, path); !strings.HasPrefix(got, "3,\n") {
 		t.Errorf("the file = %q", got)
 	}
-	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+	if info, _ := os.Stat(path); runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("mode = %v", info.Mode())
 	}
 	onlyFiles(t, dir, "out.csv")
