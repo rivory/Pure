@@ -36,8 +36,19 @@ type Connection struct {
 	Production   bool
 	// StatementTimeout is in seconds, 0 for none.
 	StatementTimeout int
+	SSH              SSH
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+}
+
+// SSH is the server a connection goes through. It has no secret either.
+type SSH struct {
+	Enabled bool
+	Host    string
+	Port    int
+	User    string
+	Auth    string // agent, key or password
+	KeyPath string
 }
 
 // Store is a handle to the application database. It is safe for concurrent
@@ -83,7 +94,7 @@ func (s *Store) Close() error {
 // ListConnections returns all connections in the order they were first saved.
 func (s *Store) ListConnections(ctx context.Context) ([]Connection, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, type, host, port, username, database, ssl_mode, ssl_root_cert, save_password, read_only, statement_timeout, production, created_at, updated_at
+		SELECT id, name, type, host, port, username, database, ssl_mode, ssl_root_cert, save_password, read_only, statement_timeout, production, ssh_enabled, ssh_host, ssh_port, ssh_user, ssh_auth, ssh_key_path, created_at, updated_at
 		FROM connections ORDER BY seq`)
 	if err != nil {
 		return nil, err
@@ -96,7 +107,7 @@ func (s *Store) ListConnections(ctx context.Context) ([]Connection, error) {
 			c                  Connection
 			createdAt, updated string
 		)
-		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.Host, &c.Port, &c.Username, &c.Database, &c.SSLMode, &c.SSLRootCert, &c.SavePassword, &c.ReadOnly, &c.StatementTimeout, &c.Production, &createdAt, &updated); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.Host, &c.Port, &c.Username, &c.Database, &c.SSLMode, &c.SSLRootCert, &c.SavePassword, &c.ReadOnly, &c.StatementTimeout, &c.Production, &c.SSH.Enabled, &c.SSH.Host, &c.SSH.Port, &c.SSH.User, &c.SSH.Auth, &c.SSH.KeyPath, &createdAt, &updated); err != nil {
 			return nil, err
 		}
 		if c.CreatedAt, err = parseTime(createdAt); err != nil {
@@ -139,8 +150,8 @@ func upsertConnection(ctx context.Context, ex execer, c Connection, now time.Tim
 	}
 
 	_, err := ex.ExecContext(ctx, `
-		INSERT INTO connections (id, seq, name, type, host, port, username, database, ssl_mode, ssl_root_cert, save_password, read_only, statement_timeout, production, created_at, updated_at)
-		VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM connections), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO connections (id, seq, name, type, host, port, username, database, ssl_mode, ssl_root_cert, save_password, read_only, statement_timeout, production, ssh_enabled, ssh_host, ssh_port, ssh_user, ssh_auth, ssh_key_path, created_at, updated_at)
+		VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM connections), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			type = excluded.type,
@@ -154,8 +165,14 @@ func upsertConnection(ctx context.Context, ex execer, c Connection, now time.Tim
 			read_only = excluded.read_only,
 			statement_timeout = excluded.statement_timeout,
 			production = excluded.production,
+			ssh_enabled = excluded.ssh_enabled,
+			ssh_host = excluded.ssh_host,
+			ssh_port = excluded.ssh_port,
+			ssh_user = excluded.ssh_user,
+			ssh_auth = excluded.ssh_auth,
+			ssh_key_path = excluded.ssh_key_path,
 			updated_at = excluded.updated_at`,
-		c.ID, c.Name, c.Type, c.Host, c.Port, c.Username, c.Database, c.SSLMode, c.SSLRootCert, c.SavePassword, c.ReadOnly, c.StatementTimeout, c.Production, formatTime(c.CreatedAt), formatTime(now))
+		c.ID, c.Name, c.Type, c.Host, c.Port, c.Username, c.Database, c.SSLMode, c.SSLRootCert, c.SavePassword, c.ReadOnly, c.StatementTimeout, c.Production, c.SSH.Enabled, c.SSH.Host, c.SSH.Port, c.SSH.User, c.SSH.Auth, c.SSH.KeyPath, formatTime(c.CreatedAt), formatTime(now))
 	if err != nil {
 		return fmt.Errorf("save connection %s: %w", c.ID, err)
 	}

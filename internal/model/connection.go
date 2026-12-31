@@ -67,14 +67,19 @@ type Connection struct {
 	// StatementTimeout stops a statement of a query tab after that many
 	// seconds. 0 leaves the server's setting.
 	StatementTimeout int `json:"statementTimeout"`
+	// SSH is the server the connection goes through, when enabled.
+	SSH SSH `json:"ssh"`
 	// Password is never sent to or received from the frontend. It is filled
 	// from the secrets store just before a DSN is built.
 	Password string `json:"-"`
+	// SSHSecret is the password of the SSH user or the passphrase of the key.
+	// Like Password, it never crosses to the frontend. Empty means not known.
+	SSHSecret string `json:"-"`
 }
 
 // LogValue makes a Connection safe to log: it lists the settings that help to
 // diagnose a problem and leaves the password out, so passing a Connection (or a
-// pointer to one) to slog never writes the secret.
+// pointer to one) to slog never writes a secret.
 func (c Connection) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.String("uuid", c.Uuid.String()),
@@ -89,6 +94,7 @@ func (c Connection) LogValue() slog.Value {
 		slog.Bool("readOnly", c.ReadOnly),
 		slog.Bool("production", c.Production),
 		slog.Int("statementTimeout", c.StatementTimeout),
+		slog.Any("ssh", c.SSH),
 	)
 }
 
@@ -128,6 +134,12 @@ func ResolveSSLMode(mode, host string) (string, error) {
 func (c Connection) Validate() error {
 	if c.StatementTimeout < 0 || c.StatementTimeout > MaxStatementTimeout {
 		return invalidf("the statement timeout is from 0 to %d seconds", MaxStatementTimeout)
+	}
+	if err := c.SSH.Validate(); err != nil {
+		return err
+	}
+	if c.SSH.Enabled && strings.HasPrefix(c.Host, "/") {
+		return invalidf("an SSH tunnel does not reach a unix socket: enter the host name of the database")
 	}
 	mode, err := ResolveSSLMode(c.SSLMode, c.Host)
 	if err != nil {
