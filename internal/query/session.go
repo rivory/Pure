@@ -250,6 +250,34 @@ func (s *Session) Close(ctx context.Context) error {
 	return s.cs.Close(ctx)
 }
 
+// start takes the session for a run, or says why it cannot. The context it returns
+// is the one Close cancels, and end gives the session back.
+func (s *Session) start(ctx context.Context) (runCtx context.Context, end func(), err error) {
+	if !s.runMu.TryLock() {
+		e := apperr.New(apperr.CodeBusy, "This tab is still running a query.")
+		e.Retryable = true
+		return nil, nil, e
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.broken != nil {
+		s.runMu.Unlock()
+		if s.broken != nil {
+			return nil, nil, s.broken
+		}
+		return nil, nil, apperr.New(apperr.CodeNotFound, "This tab was closed.")
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	s.cancel = cancel
+	return runCtx, func() {
+		cancel()
+		s.mu.Lock()
+		s.cancel = nil
+		s.mu.Unlock()
+		s.runMu.Unlock()
+	}, nil
+}
+
 // Run runs the statements of the request one after the other on the session's
 // connection, and stops at the first that fails (that is in the result, not an
 // error). The error is for a run that could not start or that lost the
@@ -258,32 +286,11 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 	if req.Policy != "" && req.Policy != PolicyUser {
 		return nil, apperr.New(apperr.CodeValidation, "unknown policy: "+string(req.Policy))
 	}
-	if !s.runMu.TryLock() {
-		e := apperr.New(apperr.CodeBusy, "This tab is still running a query.")
-		e.Retryable = true
-		return nil, e
-	}
-	defer s.runMu.Unlock()
-
-	s.mu.Lock()
-	switch {
-	case s.closed || s.broken != nil:
-		err := s.broken
-		s.mu.Unlock()
-		if err == nil {
-			err = apperr.New(apperr.CodeNotFound, "This tab was closed.")
-		}
+	runCtx, end, err := s.start(ctx)
+	if err != nil {
 		return nil, err
 	}
-	runCtx, cancel := context.WithCancel(ctx)
-	s.cancel = cancel
-	s.mu.Unlock()
-	defer func() {
-		cancel()
-		s.mu.Lock()
-		s.cancel = nil
-		s.mu.Unlock()
-	}()
+	defer end()
 
 	stmts := Split(req.SQL)
 	for _, st := range stmts {
