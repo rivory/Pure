@@ -271,12 +271,22 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # On the network of the database, which it knows as "postgres".
+      - name: Start an SSH server
+        run: |
+          ssh-keygen -q -t ed25519 -N test-passphrase -f "$RUNNER_TEMP/ssh_key"
+          scripts/ssh-test-server.sh "${{ job.services.postgres.network }}" 2222 "$RUNNER_TEMP/ssh_key.pub"
+
       # Everything but the root package, which needs the built frontend.
       - name: Test against a real server
         run: go test -race -count=1 ./internal/... ./app/...
         env:
           PURESQL_TEST_PORT: "5432"
           PURESQL_TEST_PASSWORD: postgres
+          PURESQL_TEST_SSH_PORT: "2222"
+          PURESQL_TEST_SSH_DB_HOST: postgres
+          PURESQL_TEST_SSH_KEY: ${{ runner.temp }}/ssh_key
+          PURESQL_TEST_SSH_PASSPHRASE: test-passphrase
 
   security:
     name: Vulnerability scan
