@@ -82,6 +82,10 @@ type ResultSet struct {
 	TruncatedBy string `json:"truncatedBy,omitempty"`
 	// Edit says what can be changed in the rows.
 	Edit *Edit `json:"edit,omitempty"`
+	// Rerunnable: the set is truncated and its statement only reads, so an
+	// export can run it again for all the rows (ExportSpec.AllRows). That also
+	// needs a session with no transaction open.
+	Rerunnable bool `json:"rerunnable"`
 }
 
 // Page is a slice of a result set.
@@ -174,6 +178,8 @@ type Session struct {
 	notices []Notice
 	dropped int
 	noting  bool // a statement is running: notices are kept
+	// exporting: what holds runMu is an export that runs its query again.
+	exporting bool
 
 	// stop is closed by Close, to end the watcher.
 	stop chan struct{}
@@ -262,24 +268,22 @@ func (s *Session) Close(ctx context.Context) error {
 	return s.cs.Close(ctx)
 }
 
-// start takes the session for one piece of work, which done ends. Cancelling
-// ctx, or closing the session, cancels the context returned.
-func (s *Session) start(ctx context.Context) (runCtx context.Context, done func(), err error) {
+// start takes the session for one piece of work: a run, an export or a change of
+// rows. The context it returns ends with ctx, or when the session closes; release
+// gives the session back.
+func (s *Session) start(ctx context.Context) (runCtx context.Context, release func(), err error) {
 	if !s.runMu.TryLock() {
-		e := apperr.New(apperr.CodeBusy, "This tab is still running a query.")
-		e.Retryable = true
-		return nil, nil, e
+		return nil, nil, s.busy()
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.broken != nil {
-		err := s.broken
 		s.runMu.Unlock()
-		if err == nil {
-			err = apperr.New(apperr.CodeNotFound, "This tab was closed.")
+		if s.broken != nil {
+			return nil, nil, s.broken
 		}
-		return nil, nil, err
+		return nil, nil, apperr.New(apperr.CodeNotFound, "This tab was closed.")
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	s.cancel = cancel
@@ -300,6 +304,19 @@ func (s *Session) breaks(err error) {
 	s.broken = apperr.From(err)
 }
 
+func (s *Session) busy() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	message := "This tab is still running a query."
+	if s.exporting {
+		message = "This tab is running its query again for an export. Wait for it, or cancel the export."
+	}
+	e := apperr.New(apperr.CodeBusy, message)
+	e.Retryable = true
+	return e
+}
+
 // Run runs the statements of the request one after the other on the session's
 // connection, and stops at the first that fails (that is in the result, not an
 // error). The error is for a run that could not start or that lost the
@@ -308,11 +325,11 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 	if req.Policy != "" && req.Policy != PolicyUser {
 		return nil, apperr.New(apperr.CodeValidation, "unknown policy: "+string(req.Policy))
 	}
-	runCtx, done, err := s.start(ctx)
+	runCtx, release, err := s.start(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer done()
+	defer release()
 
 	stmts := Split(req.SQL)
 	for _, st := range stmts {
@@ -473,7 +490,7 @@ func (s *Session) runStatement(ctx context.Context, index int, st Statement, has
 
 	rows, err := s.cs.Conn.Query(ctx, st.SQL)
 	if err == nil {
-		out.Set, err = s.readRows(rows, hash)
+		out.Set, err = s.readRows(rows, st.SQL, hash)
 		if err == nil {
 			tag := rows.CommandTag()
 			out.Command = command(tag.String())
@@ -503,7 +520,7 @@ func (s *Session) runStatement(ctx context.Context, index int, st Statement, has
 // readRows reads the rows of a statement that returns some, keeps up to the caps
 // and returns the set. The rest are read and dropped, so that the command tag is
 // right and the connection is ready for the next statement.
-func (s *Session) readRows(rows pgx.Rows, hash bool) (*ResultSet, error) {
+func (s *Session) readRows(rows pgx.Rows, sql string, hash bool) (*ResultSet, error) {
 	defer rows.Close()
 
 	fds := rows.FieldDescriptions()
@@ -512,16 +529,8 @@ func (s *Session) readRows(rows pgx.Rows, hash bool) (*ResultSet, error) {
 		return nil, rows.Err()
 	}
 
-	types := s.cs.Conn.TypeMap()
-	set := &ResultSet{ID: uuid.NewString(), Columns: make([]Column, len(fds)), Rows: [][]any{}}
-	oids := make([]uint32, len(fds))
-	for i, fd := range fds {
-		oids[i] = fd.DataTypeOID
-		set.Columns[i] = Column{Name: fd.Name, TypeOID: fd.DataTypeOID, TableOID: fd.TableOID, attnum: int16(fd.TableAttributeNumber)}
-		if t, ok := types.TypeForOID(fd.DataTypeOID); ok {
-			set.Columns[i].TypeName = t.Name
-		}
-	}
+	columns := s.columns(fds)
+	set := &ResultSet{ID: uuid.NewString(), Columns: columns, Rows: [][]any{}}
 
 	fill := s.engine.results.fill(s.id)
 	full := false
@@ -544,12 +553,12 @@ func (s *Session) readRows(rows pgx.Rows, hash bool) (*ResultSet, error) {
 			size += int64(len(raw)) + perValue
 			if hash {
 				size += hashSize
-				hashes = append(hashes, hashCell(oids[i], fds[i].Format, raw))
+				hashes = append(hashes, hashCell(columns[i].TypeOID, fds[i].Format, raw))
 			}
 		}
 		row := make([]any, len(values))
 		for i, v := range values {
-			row[i] = Convert(oids[i], v)
+			row[i] = Convert(columns[i].TypeOID, v)
 		}
 		if !fill.add(row, size, hashes...) {
 			set.Truncated, set.TruncatedBy, full = true, "memory", true
@@ -566,8 +575,23 @@ func (s *Session) readRows(rows pgx.Rows, hash bool) (*ResultSet, error) {
 		first = first[:FirstPage]
 	}
 	set.Rows = first
+	if set.Truncated && isRead(tokens(sql)) {
+		set.Rerunnable, fill.sql = true, sql
+	}
 	fill.put(set.ID, set.Columns...)
 	return set, nil
+}
+
+func (s *Session) columns(fds []pgconn.FieldDescription) []Column {
+	types := s.cs.Conn.TypeMap()
+	columns := make([]Column, len(fds))
+	for i, fd := range fds {
+		columns[i] = Column{Name: fd.Name, TypeOID: fd.DataTypeOID, TableOID: fd.TableOID, attnum: int16(fd.TableAttributeNumber)}
+		if t, ok := types.TypeForOID(fd.DataTypeOID); ok {
+			columns[i].TypeName = t.Name
+		}
+	}
+	return columns
 }
 
 func command(tag string) string {

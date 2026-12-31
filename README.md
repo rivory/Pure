@@ -81,6 +81,7 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - Columns resize by dragging the edge of their header; double-click it to fit. **Expand** shows a long value in full.
 - **Find** searches every row kept, not only the page on screen. Enter and Shift+Enter step through the matches.
 - Select rows with click, Shift+click and Cmd/Ctrl+click. **Copy** writes the selection or the whole result as CSV, JSON or `INSERT` statements; Cmd/Ctrl+C copies the selection as tab-separated text.
+- **Export** (Cmd/Ctrl+E) writes the result or the selected rows to a file as CSV, JSON or `INSERT` statements. When a result was cut at the cap, **All rows** runs the query again in a read-only transaction and writes everything; the tab is busy until it ends. CSV files are UTF-8, and values that look like formulas are written as they are: take care when opening untrusted data in a spreadsheet.
 - Right-click a result to copy a value, a row, a row as SQL or a column name.
 - **Edit** a cell with a double-click or F2: Enter stages the change, Esc leaves it, Tab goes on to the next cell. Right-click for **Set NULL** and **Delete row**. Nothing is written until you press **Review** (Cmd/Ctrl+S in the results), which shows each value before and after, and **Apply**, which writes all of it in one transaction or nothing. If someone else changed a row meanwhile, nothing is written. When deleting a row also changes linked rows in other tables, the review names them. An applied change cannot be undone.
 - Only a plain `SELECT` from one table with its primary key can be edited, outside an open transaction. Double-click a cell of another result to read why it cannot.
@@ -106,6 +107,7 @@ Cmd is the modifier on macOS, Ctrl elsewhere.
 | Shift+Enter | Run the statement at the cursor, or the selection |
 | Cmd/Ctrl+Shift+Enter | Run the selection, or the whole script |
 | Cmd/Ctrl+. | Cancel the run |
+| Cmd/Ctrl+E | Export the result to a file, or show the export going on |
 | Alt+Esc | Start completion in the editor |
 
 ## Development
@@ -179,7 +181,8 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] A structure tab with the `CREATE` statement of a table or view, and tables and views found from the palette
 - [x] Functions, sequences and enum types in the tree
 - [x] Editing with review: staged cell edits and row deletes, applied in one transaction
-- [ ] **Plans and export (S8):** EXPLAIN with a plan viewer, export to a file
+- [x] Export of a result to a file, with every row of a result that was cut short
+- [ ] **Plans (S8):** EXPLAIN with a plan viewer
 - [ ] **Relations and connections (R, 3b):** a relations map from the foreign keys, an SSH tunnel, duplicate and test from the connection manager
 - [ ] **Polish (P):** Windows and Linux builds run by hand (CI only builds them), a screen-reader pass, performance on large databases
 - [ ] **AI phase (A0 to A5):** model spike, AI guard (read-only transactions, escape-attempt tests), Ask AI engine and screens, linear workflows, a library and external providers

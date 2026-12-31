@@ -5,6 +5,8 @@ import {
   CloseAllSessions,
   CloseSession,
   CopyResult,
+  ExportPreview,
+  ExportResult,
   Find,
   GetPage,
   GetSortedPage,
@@ -15,7 +17,7 @@ import {
   Run,
   Statements,
 } from "../../wailsjs/go/app/QueryAPI"
-import type { query } from "../../wailsjs/go/models"
+import { query } from "../../wailsjs/go/models"
 import { call } from "./call"
 
 // The SQL of a tab runs on a session: its own connection, so a transaction and
@@ -191,7 +193,50 @@ export function apply(
   return call(() => Apply(sessionId, runId, wire(changes), confirmed))
 }
 
-// cancel stops the run with this ID. Once the run has ended it rejects with
+// What to export, and how. column, desc and spans are as in copyResult; allRows
+// runs the query again, read-only, for the rows that were not kept.
+export interface ExportSpec {
+  resultId: string
+  format: "csv" | "json" | "insert"
+  table: string
+  column: number
+  desc: boolean
+  spans: { from: number; to: number }[]
+  allRows: boolean
+  // For CSV: the names of the columns first, and NULL as that word.
+  header: boolean
+  nullWord: boolean
+}
+
+// The data of the progress events of an export. total is 0 when it is not known,
+// cut counts the binary values too long to have been kept whole.
+export interface ExportProgress {
+  rows: number
+  total: number
+  bytes: number
+  cut: number
+}
+
+// exportResult asks where to save and resolves with the path, or "" when the
+// user closed the dialog. The file is then written as the job `jobId` (from
+// newRunId): listen with jobEvents before calling, since a short export can end
+// first. cancel(jobId) stops it.
+export function exportResult(
+  jobId: string,
+  spec: ExportSpec,
+  suggestedName: string,
+): Promise<string> {
+  return call(() =>
+    ExportResult(jobId, query.ExportSpec.createFrom(spec), suggestedName),
+  )
+}
+
+// exportPreview returns the first lines exportResult would write.
+export function exportPreview(spec: ExportSpec): Promise<string> {
+  return call(() => ExportPreview(query.ExportSpec.createFrom(spec)))
+}
+
+// cancel stops the run or the export with this ID. Once the run has ended it rejects with
 // NOT_FOUND, which the caller can ignore.
 export function cancel(runId: string): Promise<void> {
   return call(() => Cancel(runId))

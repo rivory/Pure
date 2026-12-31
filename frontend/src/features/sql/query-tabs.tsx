@@ -6,6 +6,7 @@ import { useConnections } from "@/features/connections/queries"
 import { connectionKey } from "@/features/connections/connection-key"
 import { DiscardDialog } from "@/features/sql/discard-dialog"
 import { closeNow, requestCloseTab } from "@/features/sql/close-tab"
+import { ExportProgressDialog } from "@/features/sql/results/export-progress"
 import { useSessionStore } from "@/features/sql/session-store"
 import { TxCloseDialog } from "@/features/sql/tx-close-dialog"
 import { useTabsStore, type Tab } from "@/features/sql/tabs-store"
@@ -95,6 +96,8 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
         </Tabs.Content>
       ))}
       <DiscardDialog />
+      {/* Here and not in a pane: an export goes on while other tabs are used. */}
+      <ExportProgressDialog />
       <TxCloseDialog
         tabTitle={closing?.title ?? null}
         onKeep={() => askClose(null)}
