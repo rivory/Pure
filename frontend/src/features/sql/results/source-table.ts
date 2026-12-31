@@ -24,3 +24,9 @@ export function sourceTable(
   }
   return ""
 }
+
+// The bare name of a table that sourceTable wrote, for a file name.
+export function bareName(table: string): string {
+  const [, quoted, plain] = /(?:"((?:[^"]|"")*)"|([^.]*))$/.exec(table) ?? []
+  return quoted?.replaceAll('""', '"') ?? plain ?? ""
+}

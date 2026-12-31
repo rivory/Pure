@@ -17,6 +17,8 @@ export const queryKeys = {
   // The past runs of a connection that hold a text.
   history: (connectionKey: string | null, needle: string) =>
     ["history", connectionKey, needle] as const,
+  // The first lines of an export, by what is asked.
+  exportPreview: (spec: object) => ["export-preview", spec] as const,
   saved: (connectionKey: string | null, needle: string) =>
     ["saved", connectionKey, needle] as const,
 }

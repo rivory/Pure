@@ -12,6 +12,11 @@ function formatMs(ms: number): string {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`
 }
 
+// 1 row, 1,042,118 rows.
+function countRows(n: number): string {
+  return `${n.toLocaleString()} ${n === 1 ? "row" : "rows"}`
+}
+
 export const strings = {
   common: {
     defaultErrorTitle: "Something went wrong",
@@ -133,6 +138,14 @@ export const strings = {
     formatQuery: {
       title: "Format query",
       keywords: ["tidy", "indent", "beautify", "sql"],
+    },
+    exportResult: {
+      title: "Export these results",
+      keywords: ["save", "file", "download", "csv", "json", "sql"],
+    },
+    exportProgress: {
+      title: "Show the export",
+      keywords: ["progress", "file", "cancel"],
     },
     closeTab: { title: "Close tab", keywords: ["remove", "editor"] },
     reopenTab: {
@@ -583,5 +596,51 @@ export const strings = {
       keep: "Keep open",
       rollback: "Roll back and close",
     },
+  },
+
+  export: {
+    button: "Export",
+    buttonBusy: "Exporting…",
+    hint: (key: string) => `Export to a file (${key})`,
+    title: (rows: number) => `Export ${countRows(rows)}`,
+    titleAll: "Export all rows",
+    format: "Format",
+    formats: { csv: "CSV", json: "JSON", insert: "SQL inserts" },
+    preview: "Preview",
+    rows: "Rows",
+    rowsSelected: (rows: number) => `The ${countRows(rows)} selected`,
+    rowsLoaded: (rows: number) => `The ${countRows(rows)} loaded`,
+    rowsAll: "All rows (runs the query again, read-only)",
+    onlyLoaded:
+      "The query has more rows than were loaded. Only the loaded ones are exported.",
+    onlyLoadedTx:
+      "The query has more rows than were loaded. To export them all, commit or roll back the transaction first.",
+    header: "Include column names",
+    nullAs: "Write NULL as",
+    nullEmpty: "An empty field",
+    nullWord: "The word NULL",
+    cancel: "Cancel",
+    save: "Save to file…",
+    failed: "The result could not be exported",
+    writingTitle: (rows: number) => `Exporting ${countRows(rows)}`,
+    writingAll: "Exporting all rows",
+    writing: (file: string, folder: string) =>
+      folder ? `Writing ${file} to ${folder}.` : `Writing ${file}.`,
+    progress: "Export progress",
+    written: (rows: number, total: number, size: string) =>
+      total > 0
+        ? `${rows.toLocaleString()} of ${countRows(total)}, ${size}.`
+        : `${countRows(rows)}, ${size}.`,
+    keepWorking: "You can keep working while it writes.",
+    tabBusy: "This tab is busy until it ends.",
+    otherTabBusy: (tab: string) => `${tab} is busy until it ends.`,
+    hide: "Hide",
+    stop: "Cancel export",
+    stopping: "Cancelling…",
+    done: (rows: number, file: string) =>
+      `Exported ${countRows(rows)} to ${file}.`,
+    cut: (count: number) =>
+      `${count.toLocaleString()} binary ${count === 1 ? "value was" : "values were"} too long to keep whole, and ${count === 1 ? "is" : "are"} cut in the file.`,
+    cancelled: "Export cancelled. The partial file was deleted.",
   },
 } as const
