@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -407,5 +408,60 @@ func TestTrackCancelAndRelease(t *testing.T) {
 	}
 	if apperr.From(r.Cancel(id)).Code != apperr.CodeNotFound {
 		t.Error("Cancel after release is not NOT_FOUND")
+	}
+}
+
+func TestStartAsUsesTheIDOfTheCaller(t *testing.T) {
+	rec := newRecorder()
+	r := New(rec.emit)
+	const id = "6f1c1f2e-7d1f-4c0a-9d9f-0a1b2c3d4e5f"
+	hold := make(chan struct{})
+
+	if err := r.StartAs(context.Background(), id, func(context.Context, func(any)) error {
+		<-hold
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ran := func(context.Context, func(any)) error { t.Error("ran"); return nil }
+	for _, bad := range []string{id, "not-a-uuid"} {
+		if err := r.StartAs(context.Background(), bad, ran); apperr.From(err).Code != apperr.CodeValidation {
+			t.Errorf("StartAs(%q) = %v, want VALIDATION", bad, err)
+		}
+	}
+	close(hold)
+	rec.wait(t, "job:"+id+":done")
+}
+
+func TestStopCancelsTheJobsAndWaits(t *testing.T) {
+	rec := newRecorder()
+	r := New(rec.emit)
+	var cleaned atomic.Bool
+	started := make(chan struct{})
+	r.Start(context.Background(), func(ctx context.Context, _ func(any)) error {
+		close(started)
+		<-ctx.Done()
+		time.Sleep(50 * time.Millisecond)
+		cleaned.Store(true)
+		return ctx.Err()
+	})
+	<-started
+
+	if !r.Stop(5*time.Second) || !cleaned.Load() {
+		t.Error("Stop returned before the job had cleaned up")
+	}
+
+	late := r.Start(context.Background(), func(ctx context.Context, _ func(any)) error { return ctx.Err() })
+	rec.wait(t, "job:"+late+":error")
+}
+
+func TestStopGivesUpAfterTheTimeout(t *testing.T) {
+	r := New(newRecorder().emit)
+	hold := make(chan struct{})
+	defer close(hold)
+	r.Start(context.Background(), func(context.Context, func(any)) error { <-hold; return nil })
+
+	if r.Stop(20 * time.Millisecond) {
+		t.Error("Stop said the job had ended")
 	}
 }
