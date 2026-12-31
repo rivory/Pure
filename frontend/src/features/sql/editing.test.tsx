@@ -1,3 +1,4 @@
+import { Fragment, StrictMode } from "react"
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
@@ -113,7 +114,11 @@ function Window() {
 }
 
 // The table with its rows, as after a run.
-async function show(rows: unknown[][] = ROWS, over = {}) {
+async function show(
+  rows: unknown[][] = ROWS,
+  over = {},
+  Mode: typeof Fragment = Fragment,
+) {
   vi.mocked(query.run).mockResolvedValue(result(rows, over))
   useTabsStore.setState({
     tabs: [
@@ -135,7 +140,11 @@ async function show(rows: unknown[][] = ROWS, over = {}) {
     activeTabId: "t1",
   })
   const user = userEvent.setup()
-  renderWithProviders(<Window />)
+  renderWithProviders(
+    <Mode>
+      <Window />
+    </Mode>,
+  )
   await user.click(screen.getByRole("button", { name: /^Run/ }))
   await waitFor(() => expect(region()).not.toBeNull())
   return user
@@ -291,6 +300,24 @@ describe("editing a cell", () => {
       value: "{}",
       original: '{"a": 1.0}',
     })
+  })
+
+  it("reads one cell at a time, once each", async () => {
+    const answers: ((text: string) => void)[] = []
+    vi.mocked(query.cellText).mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve)),
+    )
+    const user = await show(ROWS, {}, StrictMode)
+
+    await user.dblClick(cell(0, 2))
+    await user.keyboard("{Escape}")
+    await user.dblClick(cell(0, 2))
+    expect(query.cellText).toHaveBeenCalledTimes(1)
+    answers[0]("first")
+    await waitFor(() => expect(query.cellText).toHaveBeenCalledTimes(2))
+    answers[1]("second")
+
+    await waitFor(() => expect(field()).toHaveValue("second"))
   })
 
   it("closes when the value cannot be read", async () => {

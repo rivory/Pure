@@ -48,12 +48,15 @@ export function CellEditor({
     onClose(keyboard)
   }
 
-  // Read once, for the cell the field was opened on.
+  // Read once, for the cell the field was opened on. The promise is kept for
+  // StrictMode, which runs the effect twice.
   const first = useRef({ load, close })
+  const reading = useRef<Promise<string | null> | undefined>(undefined)
   useEffect(() => {
     if (initial !== undefined) return
     let gone = false
-    void first.current.load?.().then((read) => {
+    reading.current ??= first.current.load?.()
+    void reading.current?.then((read) => {
       if (gone) return
       if (read === null) return first.current.close(true)
       setStart(read)
@@ -64,8 +67,8 @@ export function CellEditor({
     }
   }, [initial])
 
+  // Focused from the start, so that Esc works while the value is read.
   useEffect(() => {
-    if (loading) return
     field.current?.focus({ preventScroll: true })
     field.current?.select()
   }, [loading])

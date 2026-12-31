@@ -41,6 +41,20 @@ const EXACT = new Set(["text", "varchar", "bool", "int2", "int4", "int8", ""])
 
 const noRows: StagedRows = {}
 
+// The read that goes on, by tab. A session does one thing at a time, so a cell
+// opened while another is read waits for it.
+const reads = new Map<string, Promise<unknown>>()
+
+function inTurn<T>(tabId: string, read: () => Promise<T>): Promise<T> {
+  const next = (reads.get(tabId) ?? Promise.resolve()).then(read, read)
+  const done = () => {
+    if (reads.get(tabId) === next) reads.delete(tabId)
+  }
+  reads.set(tabId, next)
+  next.then(done, done)
+  return next
+}
+
 export function useEditing(
   tabId: string,
   set: ResultSet,
@@ -64,7 +78,9 @@ export function useEditing(
       const sessionId = useSessionStore.getState().runs[tabId]?.sessionId
       if (!sessionId) return null
       try {
-        return await query.cellText(sessionId, set.id, row, column)
+        return await inTurn(tabId, () =>
+          query.cellText(sessionId, set.id, row, column),
+        )
       } catch (e) {
         const error = toAppError(e)
         // Not an answer about the cell: the connection is gone.
