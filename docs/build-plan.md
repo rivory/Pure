@@ -279,6 +279,11 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
 ### Stage 3b: SSH tunnel (S to M)
 - SSH tunnel with `golang.org/x/crypto/ssh` (host key check, agent or key file), and a connection manager (list, edit, duplicate, test).
 - Done when: it works through a Docker bastion in CI.
+- **Built (3b):** `Duplicate` and `TestSaved` (`internal/conn/manage.go`), and Test and Duplicate in each row of the connection list, with the result in the row. The SSH tunnel is `internal/sshtunnel`: one lazy SSH connection per saved connection and its SSH settings, shared by its pools and sessions, with a keepalive every 15 s and closed after 60 s without use. It feeds pgx through `DialFunc`, which always dials the configured database (an SSH channel reports 0.0.0.0:0, and pgx sends a cancel there), and `LookupFunc` leaves the name to the SSH server. A `net.Pipe` per connection gives pgx the deadlines that SSH channels lack. TLS stays end to end.
+  - **Host keys:** read from `~/.ssh/known_hosts` and an app-owned `known_hosts`, written only to the second. An unknown key is a question with its fingerprint (`withTrust` in `ssh-trust.ts` asks, trusts and runs the call again); Go saves only a key it saw itself. A changed or revoked key is refused with its file and line, and nothing skips the check.
+  - **Secrets:** passwords go to Go as `model.Credentials{Password, SSHSecret}`, which prints and logs as redacted. The SSH secret is in the keychain under `<uuid>/ssh`, and is dropped when the SSH host, port, user, way to sign in or key changes, so that it never goes to another server.
+  - **Tests:** an SSH server inside the tests (`internal/pgtest/sshfake`), and OpenSSH in the database job of CI (`scripts/ssh-test-server.sh`).
+  - **Left out:** `~/.ssh/config`, jump hosts, the Windows agent, a file dialog for the key.
 
 ### Stage P: polish for the SQL client (M)
 - Windows and Linux builds checked, the accessibility pass on real screens (including a screen reader), keyboard shortcuts documented, and performance checks on large databases.

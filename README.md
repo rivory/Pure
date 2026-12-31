@@ -55,7 +55,16 @@ Welcome opens when no connection is saved. Paste a `postgres://` URL, or fill in
 - **Production** and **Read only** (recommended for production): a production connection asks before running anything that is not a read; a read-only one starts its sessions read only, which SQL can still turn off.
 - **Statement timeout** (under Advanced): stops a statement of a query tab after that many seconds.
 
-A saved connection whose password is unknown asks for it when activated. SSH tunnels are not built yet.
+- **Connect through an SSH tunnel** (under Advanced): host, port and user of the SSH server, and how to sign in: the SSH agent (macOS and Linux), a private key with or without a passphrase, or a password.
+
+A saved connection whose password is unknown asks for it when activated. The list of connections can test and duplicate one; the copy keeps the saved secrets.
+
+About the SSH tunnel:
+
+- The SSH server looks up the database host, so `localhost` means the SSH server itself. TLS runs from pureSQL to the database, and verify-full still checks the name of the database host.
+- The first connection to a server shows the fingerprint of its key, and nothing is sent before you trust it. Keys are read from `~/.ssh/known_hosts` and from a `known_hosts` file in the app's data folder; pureSQL only writes to its own. A key that changed is refused, with the file and the line to check.
+- The SSH password or passphrase is kept like the database password, and dropped when the SSH settings change.
+- Not supported: `~/.ssh/config`, jump hosts, and the SSH agent on Windows.
 
 ### Browsing the schema
 
@@ -134,6 +143,8 @@ nvm use 22                                  # the frontend tests need Node 22.19
 PURESQL_TEST_PORT=5432 PURESQL_TEST_PASSWORD=1234 scripts/check.sh
 ```
 
+To try or test the SSH tunnel, `scripts/ssh-test-server.sh` starts a throwaway OpenSSH server in Docker. CI connects through one; `internal/conn/openssh_test.go` lists the variables to do it locally.
+
 `scripts/check.sh` runs what CI runs: gofmt, `go mod tidy -diff`, `go vet`, `go test -race`, the frontend lint, format check, tests, build, and the website check. Without `PURESQL_TEST_PORT` the PostgreSQL tests are skipped. `PURESQL_TEST_HOST` (default `127.0.0.1`) and `PURESQL_TEST_USER` (default `postgres`) select the server. The tests create and drop databases and roles, so use a throwaway server.
 
 - One frontend test file: `cd frontend && npx vitest run src/features/sql`. Fuzz the splitter: `go test -run=^$ -fuzz=FuzzSplit ./internal/query`
@@ -175,9 +186,10 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Query history and saved queries, searched from the palette
 - [x] A structure tab with the `CREATE` statement of a table or view, and tables and views found from the palette
 - [x] Functions, sequences and enum types in the tree
+- [x] Connect through an SSH tunnel; test and duplicate a connection from the list
 - [ ] **Plans and export (S8):** EXPLAIN with a plan viewer, export to a file
 - [ ] **Editing with review (S9):** staged cell edits and row deletes, reviewed with before and after values and applied in one transaction; read-only tables without a primary key
-- [ ] **Relations and connections (R, 3b):** a relations map from the foreign keys, an SSH tunnel, duplicate and test from the connection manager
+- [ ] **Relations (R):** a relations map from the foreign keys
 - [ ] **Polish (P):** Windows and Linux builds run by hand (CI only builds them), a screen-reader pass, performance on large databases
 - [ ] **AI phase (A0 to A5):** model spike, AI guard (read-only transactions, escape-attempt tests), Ask AI engine and screens, linear workflows, a library and external providers
 

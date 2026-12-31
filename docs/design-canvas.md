@@ -52,10 +52,10 @@ Update this table in every PR that touches a screen.
 
 | Canvas screen | State in the repo |
 | --- | --- |
-| First run: Welcome, details, connecting, failed, ready, skipped | Built (PR 4, reworked): the isometric figure (`features/first-run/figure`, MIT Hairline helpers, see `frontend/THIRD_PARTY_NOTICES.md`), Skip, the stacked form, three real connecting rows, Esc to cancel, 10 s limit enforced in Go, the table list on ready. Not built: the AI steps and the SSH tunnel |
-| First run: Advanced | Built in PR 3b (SSL mode with verify modes, root certificate, keychain choice). The SSH tunnel is not built (no backend) |
+| First run: Welcome, details, connecting, failed, ready, skipped | Built (PR 4, reworked): the isometric figure (`features/first-run/figure`, MIT Hairline helpers, see `frontend/THIRD_PARTY_NOTICES.md`), Skip, the stacked form, three real connecting rows, Esc to cancel, 10 s limit enforced in Go, the table list on ready. Through an SSH tunnel the limit is 20 s. Not built: the AI steps |
+| First run: Advanced | Built in PR 3b (SSL mode with verify modes, root certificate, keychain choice). SSH tunnel built in stage 3b: the canvas has only the checkbox, so its fields, the fingerprint question and the SSH password prompt follow the existing form (`ssh-fields.tsx`, `ssh-trust-dialog.tsx`) |
 | First run: AI choice, key, download | Not built, waits for the AI phase |
-| Connection manager, new connection, delete, failed test | Built (PRs 3a and 3b) in simpler form |
+| Connection manager, new connection, delete, failed test | Built (PRs 3a and 3b) in simpler form. Stage 3b added Test and Duplicate to each row. Unlike the canvas, a copy keeps the saved password, copied inside Go |
 | Settings and motion | Built (stage 2): one motion setting (System, Full, Calm, Off; Calm is fades only) |
 | SQL mode: results, running, cancelled, error, multi, multi-fail, read-only transaction pill | Built (S1): guard and tx-close dialogs, Messages tab, paging with a page size select (the canvas has no pager), truncated banner, lost-connection banner: `features/sql` (`query-pane.tsx`, `results/`). Not built: Explain, Plan, per-table guard titles and type-to-confirm, retry loop and 'Attempt N of 5' on reconnect (dropped: the Reconnect button is enough) |
 | SQL mode: editor, Format | Built (S3): tabs kept across restarts, run the statement at the cursor (Shift+Enter; the canvas shows ⌘↵), error marks, Format (a button and Shift+Option+F, not on the canvas's toolbar spot) |
