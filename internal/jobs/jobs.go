@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	"pureSQL/internal/apperr"
 
@@ -30,28 +31,43 @@ type Func func(ctx context.Context, report func(any)) error
 type Registry struct {
 	emit EmitFunc
 
-	mu   sync.Mutex // guards jobs
-	jobs map[string]context.CancelFunc
+	mu      sync.Mutex // guards the fields below
+	jobs    map[string]*job
+	stopped bool
+}
+
+// job is a run in progress. done is closed when its work is over.
+type job struct {
+	cancel context.CancelFunc
+	done   chan struct{}
 }
 
 // New returns a registry that sends its events with emit.
 func New(emit EmitFunc) *Registry {
-	return &Registry{emit: emit, jobs: make(map[string]context.CancelFunc)}
+	return &Registry{emit: emit, jobs: make(map[string]*job)}
 }
 
 // Start runs fn in its own goroutine and returns the job ID. The job stops
 // when parent is cancelled, or on Cancel.
 func (r *Registry) Start(parent context.Context, fn Func) string {
 	id := uuid.NewString()
-	ctx, cancel := context.WithCancel(parent)
-
-	r.mu.Lock()
-	r.jobs[id] = cancel
-	r.mu.Unlock()
-
-	go r.run(parent, ctx, id, cancel, fn)
+	// A new UUID is valid and not in use.
+	_ = r.StartAs(parent, id, fn)
 
 	return id
+}
+
+// StartAs is Start with an ID the caller chose, so that it can listen to the
+// events before the job begins. An id that is not a UUID, or that is in use, is
+// a VALIDATION error.
+func (r *Registry) StartAs(parent context.Context, id string, fn Func) error {
+	ctx, release, err := r.add(parent, id)
+	if err != nil {
+		return err
+	}
+	go r.run(parent, ctx, id, release, fn)
+
+	return nil
 }
 
 // Track registers a run that the caller does the work of itself (it is not a
@@ -60,30 +76,40 @@ func (r *Registry) Start(parent context.Context, fn Func) string {
 // context that Cancel(id) cancels, and a release function to call when the work
 // is over. An id that is not a UUID, or that is in use, is a VALIDATION error.
 func (r *Registry) Track(parent context.Context, id string) (context.Context, func(), error) {
+	return r.add(parent, id)
+}
+
+func (r *Registry) add(parent context.Context, id string) (context.Context, func(), error) {
 	if _, err := uuid.Parse(id); err != nil {
 		return nil, nil, apperr.New(apperr.CodeValidation, "the run id must be a UUID")
 	}
-	ctx, cancel := context.WithCancel(parent)
 
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if _, used := r.jobs[id]; used {
-		r.mu.Unlock()
-		cancel()
 		return nil, nil, apperr.New(apperr.CodeValidation, "the run id is already in use")
 	}
-	r.jobs[id] = cancel
-	r.mu.Unlock()
-
-	release := func() {
-		r.mu.Lock()
-		delete(r.jobs, id)
-		r.mu.Unlock()
+	ctx, cancel := context.WithCancel(parent)
+	if r.stopped {
 		cancel()
+	}
+	j := &job{cancel: cancel, done: make(chan struct{})}
+	r.jobs[id] = j
+
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			r.mu.Lock()
+			delete(r.jobs, id)
+			r.mu.Unlock()
+			cancel()
+			close(j.done)
+		})
 	}
 	return ctx, release, nil
 }
 
-func (r *Registry) run(parent, ctx context.Context, id string, cancel context.CancelFunc, fn Func) {
+func (r *Registry) run(parent, ctx context.Context, id string, release func(), fn Func) {
 	report := func(data any) {
 		r.emit(parent, event(id, "progress"), data)
 	}
@@ -92,10 +118,7 @@ func (r *Registry) run(parent, ctx context.Context, id string, cancel context.Ca
 
 	// Forget the job before the last event, so that whoever sees the event
 	// also sees the registry without the job.
-	r.mu.Lock()
-	delete(r.jobs, id)
-	r.mu.Unlock()
-	cancel()
+	release()
 
 	if err != nil {
 		r.emit(parent, event(id, "error"), apperr.From(err))
@@ -121,15 +144,41 @@ func call(ctx context.Context, report func(any), fn Func) (err error) {
 // NOT_FOUND error.
 func (r *Registry) Cancel(id string) error {
 	r.mu.Lock()
-	cancel, ok := r.jobs[id]
+	j, ok := r.jobs[id]
 	r.mu.Unlock()
 
 	if !ok {
 		return apperr.New(apperr.CodeNotFound, "job not found: "+id)
 	}
-	cancel()
+	j.cancel()
 
 	return nil
+}
+
+// Stop cancels every job and waits until their work is over, for timeout at
+// most. It reports whether all of them ended. A job begun after Stop is
+// cancelled from the start.
+func (r *Registry) Stop(timeout time.Duration) bool {
+	r.mu.Lock()
+	r.stopped = true
+	running := make([]*job, 0, len(r.jobs))
+	for _, j := range r.jobs {
+		j.cancel()
+		running = append(running, j)
+	}
+	r.mu.Unlock()
+
+	late := time.NewTimer(timeout)
+	defer late.Stop()
+	for _, j := range running {
+		select {
+		case <-j.done:
+		case <-late.C:
+			return false
+		}
+	}
+
+	return true
 }
 
 // Len returns the number of jobs that are running.

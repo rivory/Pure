@@ -10,6 +10,7 @@ import type { ResultSet } from "@/api"
 import { ErrorCard, type GoToError } from "./error-card"
 import { collectNotices, NoticesTable } from "./notices-table"
 import { CopyResultMenu, useCopyRows } from "./copy-result-menu"
+import { ExportButton } from "./export-dialog"
 import { selectedCount } from "./selection"
 import { RowsFooter } from "./rows-footer"
 import { RowsTable, type Mark } from "./rows-table"
@@ -286,6 +287,7 @@ function Done({
     <>
       <FindBar find={find} />
       <CopyResultMenu tabId={tabId} set={shownSet} />
+      <ExportButton key={shownSet.id} tabId={tabId} set={shownSet} />
     </>
   )
   if (!result) return null

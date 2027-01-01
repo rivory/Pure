@@ -105,7 +105,7 @@ func newApp(paths config.Paths) *App {
 	a.Connections = &ConnectionsAPI{base: a.baseContext, svc: func() connectionService { return a.current().conns }, files: wailsFiles{}}
 	a.Schema = &SchemaAPI{base: a.baseContext, svc: func() schemaService { return a.current().schema }}
 	a.History = &HistoryAPI{base: a.baseContext, store: a.historyStore}
-	a.Query = &QueryAPI{base: a.baseContext, svc: func() queryService { return a.current().query }, runs: a.jobs, history: a.History}
+	a.Query = &QueryAPI{base: a.baseContext, svc: func() queryService { return a.current().query }, runs: a.jobs, files: wailsFiles{}, history: a.History}
 	a.Saved = &SavedAPI{base: a.baseContext, store: a.savedStore}
 	a.Tabs = &TabsAPI{base: a.baseContext, store: a.tabStore}
 	a.Window = &WindowAPI{base: a.baseContext, rt: wailsWindow{}}
@@ -255,7 +255,11 @@ func (a *App) Shutdown(_ context.Context) {
 	a.store, a.logs = nil, nil
 	a.mu.Unlock()
 
-	// The sessions first: closing one rolls back its open transaction.
+	// The jobs first: an export deletes its partial file.
+	if !a.jobs.Stop(stopTimeout) {
+		slog.Warn("shutdown: a job did not stop in time")
+	}
+	// Then the sessions: closing one rolls back its open transaction.
 	engine.Close()
 	conns.Close()
 	if st != nil {
@@ -270,6 +274,10 @@ func (a *App) Shutdown(_ context.Context) {
 
 // Timeouts of the calls that go to the server or the disk, and not further.
 const connectionsTimeout = 30 * time.Second
+
+// stopTimeout is how long the application waits for its jobs when it closes. A
+// cancelled query can take 5 seconds to answer, and its ROLLBACK as long.
+const stopTimeout = 10 * time.Second
 
 // tabsTimeout bounds a read or write of the saved tabs, in the local database.
 const tabsTimeout = 10 * time.Second
