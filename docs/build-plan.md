@@ -257,7 +257,7 @@ Replaces the old "safe executor" stage. This is the base of the product. Fronten
 - **Built (shortcuts):** the owner wants VS Code's keys. Cmd+P searches and Cmd+Shift+P (or ">") finds commands, replacing Cmd+K; Cmd+N is a new query tab, replacing Cmd+T; Shift+Option+F formats. The canvas still shows Cmd+K.
 - **Built (saved queries):** Cmd+S saves a tab under a name for its connection, and writes back to it afterwards; Cmd+Shift+S saves a copy under another name. They are found with Cmd+P by name or SQL, one tab per saved query, and deleted there after a question.
 - **Built (rename and undo):** F2 or the pencil renames a saved query in its row of the palette, and its tabs with it, the closed ones too. A toast with Undo follows a rename and a delete. `DeleteSaved` returns the whole row and `RestoreSaved` puts it back under the same id, so the tabs save to it again; no migration. If a newer query was given that id (SQLite uses the highest one again), it comes back under another and its tabs follow. If the name was taken meanwhile, a toast that stays says so and can try again. The deleted query is only in that toast: closing it, or the app, ends the undo.
-- **Dropped (owner):** the History and Saved sidebar tabs and folders, for a flat, quiet sidebar.
+- **Next:** the Saved and History tabs of the canvas in the sidebar, beside Schema. Folders for saved queries come later.
 
 ### Stage S7: structure, DDL and more objects (M)
 - The structure tab, a `CREATE TABLE` view of a table, and views, materialized views, functions, sequences and extensions in the tree, plus schema search in the palette.
