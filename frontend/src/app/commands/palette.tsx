@@ -1,5 +1,5 @@
 import { defaultFilter } from "cmdk"
-import { useMemo, useRef } from "react"
+import { useMemo, useRef, useState } from "react"
 import { useUiStore } from "@/app/ui-store"
 import { browseTable } from "@/features/schema/schema-tree"
 import { useSaveStore } from "@/features/sql/save-query"
@@ -23,7 +23,13 @@ import {
   type Command as Cmd,
 } from "./registry"
 import { HISTORY_VALUE, HistoryGroup, useHistory } from "./history-group"
-import { SAVED_VALUE, SavedGroup, useSaved } from "./saved-group"
+import {
+  RENAMING,
+  SAVED_VALUE,
+  SavedGroup,
+  savedValue,
+  useSaved,
+} from "./saved-group"
 import { COMMAND_PREFIX, formatShortcut } from "./shortcut"
 import type { FoundRelation } from "./find-relations"
 import { TABLE_VALUE, TableGroup, tableValue, useTables } from "./table-group"
@@ -78,6 +84,12 @@ export function CommandPalette() {
             ? document.activeElement
             : null
       }}
+      // Escape in the field of a new name leaves the field, not the palette.
+      onEscapeKeyDown={(event) => {
+        if (document.activeElement?.closest(`[${RENAMING}]`)) {
+          event.preventDefault()
+        }
+      }}
       onCloseAutoFocus={(event) => {
         event.preventDefault()
         restoreFocus()
@@ -119,6 +131,9 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
     ? kept.entries.slice(0, UNASKED_SAVED)
     : kept.entries
 
+  const input = useRef<HTMLInputElement>(null)
+  const [renaming, setRenaming] = useState<number | null>(null)
+
   function openTable(entry: FoundRelation, browse: boolean) {
     const { connection, database } = tables
     if (!connection) return
@@ -149,12 +164,18 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
   return (
     <Command
       label={strings.palette.label}
-      // Alt+Enter on a table shows its structure instead of its rows.
+      // Alt+Enter on a table shows its structure instead of its rows, and F2 on
+      // a saved query renames it.
       onKeyDown={(e) => {
-        if (e.key !== "Enter" || !e.altKey) return
+        if (e.key !== "F2" && (e.key !== "Enter" || !e.altKey)) return
         const value = e.currentTarget
           .querySelector('[cmdk-item][data-selected="true"]')
           ?.getAttribute("data-value")
+        if (e.key === "F2") {
+          const query = savedEntries.find((q) => savedValue(q) === value)
+          if (query && showSaved) setRenaming(query.id)
+          return
+        }
         const entry = tables.entries.find((t) => tableValue(t) === value)
         if (!entry) return
         e.preventDefault()
@@ -169,6 +190,9 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
       }
     >
       <CommandInput
+        ref={input}
+        // Back to the search: nothing is being renamed any more.
+        onFocus={() => setRenaming(null)}
         value={query}
         onValueChange={setQuery}
         placeholder={
@@ -190,6 +214,12 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
           <SavedGroup
             entries={savedEntries}
             more={moreSaved}
+            renaming={renaming}
+            onRename={(entry) => setRenaming(entry.id)}
+            onRenamed={() => {
+              setRenaming(null)
+              input.current?.focus()
+            }}
             onDelete={(entry) =>
               onRun(() => useSaveStore.setState({ deleting: entry }))
             }
@@ -268,25 +298,42 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
           ))}
       </CommandList>
       <div className="flex flex-none flex-wrap gap-4 border-t border-ps-line px-5 py-2 text-xs leading-4 text-ps-muted">
-        <span className="flex items-center gap-1">
-          <Kbd>↑</Kbd>
-          <Kbd>↓</Kbd> {strings.palette.hintMove}
-        </span>
-        <span className="flex items-center gap-1">
-          <Kbd>↵</Kbd>{" "}
-          {showTables || showHistory || showSaved
-            ? strings.palette.hintOpen
-            : strings.palette.hintRun}
-        </span>
-        {showTables && (
-          <span className="flex items-center gap-1">
-            <Kbd>{isMac ? "⌥↵" : "Alt ↵"}</Kbd> {strings.palette.hintStructure}
-          </span>
+        {renaming !== null ? (
+          <>
+            <Hint keys={["↵"]}>{strings.palette.hintRename}</Hint>
+            <Hint keys={["esc"]}>{strings.palette.hintCancel}</Hint>
+          </>
+        ) : (
+          <>
+            <Hint keys={["↑", "↓"]}>{strings.palette.hintMove}</Hint>
+            <Hint keys={["↵"]}>
+              {showTables || showHistory || showSaved
+                ? strings.palette.hintOpen
+                : strings.palette.hintRun}
+            </Hint>
+            {showTables && (
+              <Hint keys={[isMac ? "⌥↵" : "Alt ↵"]}>
+                {strings.palette.hintStructure}
+              </Hint>
+            )}
+            {showSaved && (
+              <Hint keys={["F2"]}>{strings.palette.hintRename}</Hint>
+            )}
+            <Hint keys={["esc"]}>{strings.palette.hintClose}</Hint>
+          </>
         )}
-        <span className="flex items-center gap-1">
-          <Kbd>esc</Kbd> {strings.palette.hintClose}
-        </span>
       </div>
     </Command>
+  )
+}
+
+function Hint({ keys, children }: { keys: string[]; children: string }) {
+  return (
+    <span className="flex items-center gap-1">
+      {keys.map((key) => (
+        <Kbd key={key}>{key}</Kbd>
+      ))}
+      {children}
+    </span>
   )
 }
