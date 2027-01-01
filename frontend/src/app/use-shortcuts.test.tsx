@@ -112,6 +112,15 @@ describe("useShortcuts", () => {
     expect(useUiStore.getState().paletteOpen).toBe(false)
   })
 
+  // Or the menu bar of macOS would get it, and run the command.
+  it("takes a held key that is a shortcut, and leaves the others", () => {
+    render(<Harness />)
+
+    expect(press({ key: "n", metaKey: true, repeat: true })).toBe(true)
+    expect(press({ key: "p", metaKey: true, repeat: true })).toBe(true)
+    expect(press({ key: "v", metaKey: true, repeat: true })).toBe(false)
+  })
+
   it("leaves a key alone that the target already handled", () => {
     render(<Harness />)
     const input = document.createElement("input")
