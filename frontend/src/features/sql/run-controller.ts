@@ -11,7 +11,7 @@ import {
   type TxStatus,
 } from "./session-store"
 import { useExportStore } from "./results/export-store"
-import type { Selection } from "./results/selection"
+import { picked, type Selection } from "./results/selection"
 import { statementRows } from "./results/statement-list"
 import { dropStaged, stagedCount, useStagedStore } from "./results/staged-store"
 import { useTabsStore } from "./tabs-store"
@@ -259,8 +259,13 @@ export function loseSession(
 
 // refreshTab runs the one query of the tab again after its rows were changed,
 // and keeps the sort and the page. It is not kept in the history. A plan on
-// screen gives way to the rows, as after any run.
-export async function refreshTab(tabId: string, database = ""): Promise<void> {
+// screen gives way to the rows, as after any run. The rows that were added are
+// selected, on the page of the first of them.
+export async function refreshTab(
+  tabId: string,
+  database = "",
+  added: string[] = [],
+): Promise<void> {
   const before = get(tabId)
   const old = before.result?.statements[0]?.set
   if (!before.sessionId || before.phase === "running" || !old) return
@@ -272,6 +277,18 @@ export async function refreshTab(tabId: string, database = ""): Promise<void> {
     const set = result.statements[0]?.set
     const sort = before.sort[old.id]
     const kept = set && sort && sort.column < set.columns.length
+    // Not knowing where they are is no reason to fail: the rows are shown.
+    const places =
+      set && added.length > 0
+        ? await query
+            .locate(
+              set.id,
+              added,
+              kept ? sort.column : -1,
+              kept ? sort.desc : false,
+            )
+            .catch(() => null)
+        : []
     patch(tabId, {
       phase: result.statements.some((s) => s.error?.code === "CANCELLED")
         ? "cancelled"
@@ -281,13 +298,24 @@ export async function refreshTab(tabId: string, database = ""): Promise<void> {
       pages: {},
       pageIndex: {},
       sort: kept ? { [set.id]: sort } : {},
-      selection: {},
+      selection: set && places?.length ? { [set.id]: picked(places) } : {},
+      reveal: set && places?.length ? { [set.id]: places[0] } : {},
       ...transaction(result),
       runId: null,
     })
     if (set) {
       const last = Math.max(Math.ceil(set.rowCount / before.pageSize) - 1, 0)
-      await showPage(tabId, set, Math.min(before.pageIndex[old.id] ?? 0, last))
+      const index = places?.length
+        ? Math.floor(places[0] / before.pageSize)
+        : (before.pageIndex[old.id] ?? 0)
+      await showPage(tabId, set, Math.min(index, last))
+    }
+    if (places && places.length < added.length) {
+      const text = strings.editing
+      toastInfo(
+        text.addedElsewhere(added.length - places.length),
+        text.addedElsewhereBody,
+      )
     }
   } catch (e) {
     const error = toAppError(e)

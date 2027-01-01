@@ -12,9 +12,11 @@ import {
   GetPage,
   GetSortedPage,
   Hold,
+  Locate,
   OpenSession,
   Preview,
   RowIDs,
+  RowValues,
   Run,
   Statements,
 } from "../../wailsjs/go/app/QueryAPI"
@@ -176,12 +178,45 @@ export function cellText(
   return call(() => CellText(sessionId, resultId, row, column))
 }
 
-// A change of one row. A null value is NULL, "" is an empty text.
+// The value of a cell, by the number of its column. Null is NULL, "" is an empty
+// text.
+export interface CellChange {
+  column: number
+  value: string | null
+}
+
+// A change of one row, or a new row. `row` says nothing for a new one, and the
+// columns that are not in its `set` get their default.
 export interface Change {
   resultId: string
   row: number
-  kind: "update" | "delete"
-  set?: { column: number; value: string | null }[]
+  kind: "update" | "delete" | "insert"
+  set?: CellChange[]
+}
+
+// rowValues reads a row from the table for a copy of it to start from, without
+// its primary key and the columns the database fills in. A row that changed since
+// it was read rejects with CONFLICT.
+export function rowValues(
+  sessionId: string,
+  resultId: string,
+  row: number,
+): Promise<CellChange[]> {
+  return call(() => RowValues(sessionId, resultId, row)) as Promise<
+    CellChange[]
+  >
+}
+
+// locate returns the places, in the order on screen, of the rows that apply
+// added (its `added`), in a result read after it. Those the query does not
+// return are left out. column and desc are those of copyResult.
+export function locate(
+  resultId: string,
+  added: string[],
+  column: number,
+  desc: boolean,
+): Promise<number[]> {
+  return call(() => Locate(resultId, added, column, desc))
 }
 
 // The generated type has no null, which means NULL here.

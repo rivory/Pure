@@ -22,6 +22,7 @@ export function CellEditor({
   initial,
   load,
   label,
+  placeholder,
   onStage,
   onClose,
   onTab,
@@ -30,6 +31,8 @@ export function CellEditor({
   initial?: string | null
   load?: () => Promise<string | null>
   label: string
+  // What an empty field says, when it does not start from NULL.
+  placeholder?: string
   // `start` is the text the field started from. It is not called when nothing
   // was typed.
   onStage: (value: string, start: string | null) => void
@@ -133,7 +136,7 @@ export function CellEditor({
           long ? undefined : { width: `calc(${value.length + 1}ch + 14px)` }
         }
         value={value}
-        placeholder={start === null ? text.nullPlaceholder : undefined}
+        placeholder={start === null ? text.nullPlaceholder : placeholder}
         onChange={(e) => {
           setValue(e.target.value)
           setTyped(true)

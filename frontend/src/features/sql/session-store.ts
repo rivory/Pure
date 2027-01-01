@@ -71,6 +71,9 @@ export interface TabRun {
   sort: Record<string, Sort>
   // The rows selected in a result set.
   selection: Record<string, Selection>
+  // The row of a result set to bring into sight when it is shown: the first of
+  // those just added.
+  reveal: Record<string, number>
 }
 
 export interface TabPlan {
@@ -138,6 +141,7 @@ export const emptyRun: TabRun = {
   pageIndex: {},
   sort: {},
   selection: {},
+  reveal: {},
 }
 
 interface SessionState {
