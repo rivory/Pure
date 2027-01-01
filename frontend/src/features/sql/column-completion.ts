@@ -3,7 +3,7 @@ import type {
   CompletionContext,
   CompletionResult,
 } from "@codemirror/autocomplete"
-import { syntaxTree } from "@codemirror/language"
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language"
 import type { Text } from "@codemirror/state"
 import type { Relation, Snapshot } from "@/api"
 import { quoteIdent } from "@/features/schema/tree-rows"
@@ -11,6 +11,9 @@ import { needsQuotes } from "./schema-namespace"
 
 // The columns of the tables a statement names, offered without a prefix:
 // lang-sql only offers them after "table.".
+
+// How far after the cursor its statement is looked for, in characters.
+const READ_AHEAD = 10_000
 
 type Node = ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]>
 
@@ -123,7 +126,10 @@ function atTable(doc: Text, scope: Node, pos: number): boolean {
 // The statement pos is in, or the one it goes on with after a space.
 export function start(context: CompletionContext): Node | null {
   const { state, pos } = context
-  const tree = syntaxTree(state)
+  // The editor reads the SQL for 20 ms at a time, so what follows pos may not be
+  // read yet: the FROM that says which columns there are.
+  const upto = Math.min(state.doc.length, pos + READ_AHEAD)
+  const tree = ensureSyntaxTree(state, upto, 100) ?? syntaxTree(state)
   const node = tree.resolveInner(pos, -1)
   if (node.parent) return node
   const before = tree.topNode.childBefore(pos)

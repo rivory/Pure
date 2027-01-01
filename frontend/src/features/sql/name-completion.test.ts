@@ -1,7 +1,7 @@
 import { CompletionContext } from "@codemirror/autocomplete"
 import { PostgreSQL, sql } from "@codemirror/lang-sql"
 import { EditorState } from "@codemirror/state"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { makeSnapshot } from "@/test/fixtures"
 import { completeColumns } from "./column-completion"
@@ -22,7 +22,12 @@ const snapshot = makeSnapshot([
 // What the editor would offer at the "|" of a script, asked with the keys.
 async function complete(
   script: string,
-  { shown = "public", explicit = true, from = snapshot } = {},
+  {
+    shown = "public",
+    explicit = true,
+    from = snapshot,
+    created = () => {},
+  } = {},
 ) {
   const pos = script.indexOf("|")
   const state = EditorState.create({
@@ -35,6 +40,7 @@ async function complete(
       ),
     ],
   })
+  created()
   const context = new CompletionContext(state, pos, explicit)
   const sources = state.languageDataAt<
     (c: CompletionContext) => ReturnType<typeof Object> | null
@@ -50,6 +56,20 @@ const labels = async (script: string, shown?: string) =>
   (await complete(script, { shown })).map((o) => o.label)
 
 describe("completion from the schema", () => {
+  // The editor stops reading the SQL after 20 ms, and goes on when it is idle.
+  it("does not miss names when the editor had no time to read the SQL", async () => {
+    let now = Date.now()
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += 25))
+    try {
+      const offered = await complete("select o.| from orders o", {
+        created: () => clock.mockRestore(),
+      })
+      expect(offered.map((o) => o.label)).toContain("customerEmail")
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it("offers the shown schema's tables by their short name, and the schemas", async () => {
     const offered = await labels("select * from |")
 
