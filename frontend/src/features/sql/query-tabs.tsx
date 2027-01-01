@@ -14,7 +14,6 @@ import { X } from "lucide-react"
 import { formatShortcut } from "@/app/commands/shortcut"
 import { Button } from "@/shared/ui/button"
 import { Kbd } from "@/shared/ui/kbd"
-import { cn } from "@/shared/lib/utils"
 import { assertNever } from "@/shared/lib/assert-never"
 import { strings } from "@/shared/strings"
 import type { model } from "@/api"
@@ -60,14 +59,12 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
               <div
                 key={tab.id}
                 role="presentation"
-                className="flex h-9 flex-none items-center border-r border-ps-line transition-colors hover:bg-ps-raise has-data-[state=active]:bg-ps-bg has-data-[state=active]:shadow-[inset_0_-2px_0_var(--ps-link)]"
+                className="flex h-9 flex-none items-center border-r border-ps-line transition-colors hover:bg-ps-raise has-[[role=tab]:focus-visible]:bg-ps-raise! has-data-[state=active]:bg-ps-bg has-data-[state=active]:shadow-[inset_0_-2px_0_var(--ps-link)]"
               >
                 <Tabs.Trigger
                   value={tab.id}
-                  className={cn(
-                    "h-9 pl-4 text-ps-text2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ps-link data-[state=active]:text-ps-text",
-                    tabs.length > 1 ? "pr-1" : "pr-4",
-                  )}
+                  // With the keyboard on it, the whole tab is raised (above).
+                  className="h-9 pl-4 pr-1 text-ps-text2 outline-none focus-visible:text-ps-text data-[state=active]:text-ps-text"
                 >
                   {tab.title}
                   {elsewhere && (
@@ -87,16 +84,16 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
                     </>
                   )}
                 </Tabs.Trigger>
-                {tabs.length > 1 && (
-                  <button
-                    type="button"
-                    aria-label={strings.sql.closeTab(tab.title)}
-                    className="mr-2 flex size-5 flex-none items-center justify-center rounded-sm text-ps-muted outline-none hover:text-ps-text focus-visible:ring-2 focus-visible:ring-ps-link"
-                    onClick={() => requestCloseTab(tab.id)}
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  aria-label={strings.sql.closeTab(tab.title)}
+                  className="mr-2 flex size-5 flex-none items-center justify-center rounded-sm text-ps-muted outline-none hover:text-ps-text focus-visible:ring-2 focus-visible:ring-ps-link"
+                  // The focus stays where it was, in the editor most often.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => requestCloseTab(tab.id)}
+                >
+                  <X className="size-3.5" />
+                </button>
               </div>
             )
           })}

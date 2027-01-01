@@ -78,7 +78,7 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 
 ### Running SQL
 
-- Shift+Enter runs the statement at the cursor, or the selection. Cmd/Ctrl+Shift+Enter runs the selection, or the whole script.
+- Cmd/Ctrl+Enter runs the statement at the cursor, or the selection. Cmd/Ctrl+Shift+Enter runs the selection, or the whole script.
 - A script stops at the first error. The error is underlined in the editor, and the result card offers "Go to line".
 - An `UPDATE` or `DELETE` without `WHERE`, a `TRUNCATE` or a `DROP` asks for confirmation first and lists the statements.
 - Press **Begin**, or run `BEGIN`, to open a transaction. While one is open, the tab shows **Commit** and **Rollback**, how many statements ran and for how long, and a list of everything run in it. Closing the tab asks first and rolls back. A commit is final.
@@ -122,9 +122,9 @@ Cmd is the modifier on macOS, Ctrl elsewhere.
 | Cmd/Ctrl+,           | Settings (theme, motion)                                    |
 | Cmd/Ctrl+B           | Show or hide the sidebar                                    |
 | Cmd/Ctrl+N           | New query tab                                               |
-| Cmd/Ctrl+W           | Close the tab (never the last one)                          |
+| Cmd/Ctrl+W           | Close the tab; the last one leaves an empty one              |
 | Cmd/Ctrl+Shift+T     | Reopen the last closed tab that had text                    |
-| Shift+Enter          | Run the statement at the cursor, or the selection           |
+| Cmd/Ctrl+Enter       | Run the statement at the cursor, or the selection           |
 | Cmd/Ctrl+Shift+Enter | Run the selection, or the whole script                      |
 | Cmd/Ctrl+.           | Cancel the run                                              |
 | Cmd/Ctrl+E           | Export the result to a file, or show the export going on    |

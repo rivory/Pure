@@ -105,6 +105,7 @@ export const strings = {
     empty: "Nothing matches. Type > for commands.",
     searchPlaceholder: "Search tables and queries, or type > for commands",
     tables: "Tables",
+    shortened: (group: string) => `${group}, type to find more`,
     column: (name: string) => `column ${name}`,
     hintStructure: "show structure",
     history: "History",
@@ -582,8 +583,8 @@ export const strings = {
     nullCell: "NULL",
     run: "Run",
     cancel: "Cancel",
-    runKeyMac: "⇧↵",
-    runKeyOther: "Shift ↵",
+    runKeyMac: "⌘↵",
+    runKeyOther: "Ctrl ↵",
     runAllKeyMac: "⇧⌘↵",
     runAllKeyOther: "Ctrl Shift ↵",
     runAllHint: (key: string) =>
