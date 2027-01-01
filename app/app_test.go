@@ -158,6 +158,7 @@ func calls(err error) map[string]error {
 	_, out["DuplicateConnection"] = conns.DuplicateConnection("x")
 	out["TrustSSHHost"] = conns.TrustSSHHost("h:22", "SHA256:x")
 	out["TestConnection"] = conns.TestConnection("x")
+	out["TestSettings"] = conns.TestSettings(model.Connection{}, model.Credentials{})
 	_, out["ListDatabaseNames"] = sch.ListDatabaseNames("x")
 	_, out["GetSnapshot"] = sch.GetSnapshot("x", "", false)
 	if err != nil { // a fake cannot build a session for the success case
@@ -251,7 +252,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		api  any
 		want []string
 	}{
-		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "DuplicateConnection", "KeychainAvailable", "ListConnections", "SetActiveConnection", "TestConnection", "TrustSSHHost", "UpdateConnection"}},
+		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "DuplicateConnection", "KeychainAvailable", "ListConnections", "SetActiveConnection", "TestConnection", "TestSettings", "TrustSSHHost", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetSnapshot", "ListDatabaseNames"}},
 		{&QueryAPI{}, []string{"Apply", "Cancel", "CellText", "CloseAllSessions", "CloseSession", "CopyResult", "Explain", "ExportPreview", "ExportResult", "Find", "GetPage", "GetSortedPage", "Hold", "OpenSession", "Preview", "RowIDs", "Run", "Statements"}},
 		{&TabsAPI{}, []string{"LoadTabs", "SaveTabs"}},
@@ -292,6 +293,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&ConnectionsAPI{}, "DescribeCertificate", "string -> []model.CertificateInfo,error"},
 		{&ConnectionsAPI{}, "DuplicateConnection", "string -> model.Connection,error"},
 		{&ConnectionsAPI{}, "TestConnection", "string -> error"},
+		{&ConnectionsAPI{}, "TestSettings", "model.Connection,model.Credentials -> error"},
 		{&ConnectionsAPI{}, "TrustSSHHost", "string,string -> error"},
 		{&ConnectionsAPI{}, "KeychainAvailable", " -> bool"},
 		{&ConnectionsAPI{}, "UpdateConnection", "model.Connection,model.Credentials -> error"},
