@@ -128,4 +128,13 @@ type ForeignKey struct {
 	ToSchema    string   `json:"toSchema"`
 	ToTable     string   `json:"toTable"`
 	ToColumns   []string `json:"toColumns"`
+	// OnDelete is the delete rule in lower case: "no action", "restrict",
+	// "cascade", "set null" or "set default".
+	OnDelete string `json:"onDelete"`
+	// Indexed: an index can find the rows that point to a given row, which
+	// joins and deletes need.
+	Indexed bool `json:"indexed"`
+	// Inherited: PostgreSQL made this key for a partition from the key of a
+	// partitioned table, which is an edge of its own.
+	Inherited bool `json:"inherited"`
 }

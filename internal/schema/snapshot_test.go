@@ -2,6 +2,7 @@ package schema
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -192,6 +193,84 @@ func TestSnapshotReadsTheStructure(t *testing.T) {
 		t.Error("pg_catalog is missing or not marked system")
 	}
 	_ = c
+}
+
+func TestSnapshotReadsTheForeignKeys(t *testing.T) {
+	s, c, _ := newSchemaDB(t, `
+		CREATE TABLE users (id int PRIMARY KEY);
+		CREATE TABLE places (country text, city text, PRIMARY KEY (country, city));
+		CREATE TABLE links (
+			none int CONSTRAINT k_none REFERENCES users,
+			plain int CONSTRAINT k_plain REFERENCES users ON DELETE CASCADE,
+			partial int CONSTRAINT k_partial REFERENCES users ON DELETE RESTRICT,
+			second int CONSTRAINT k_second REFERENCES users ON DELETE SET NULL,
+			hashed int CONSTRAINT k_hashed REFERENCES users ON DELETE SET DEFAULT,
+			included int CONSTRAINT k_included REFERENCES users,
+			brin int CONSTRAINT k_brin REFERENCES users,
+			country text, city text,
+			CONSTRAINT k_place FOREIGN KEY (country, city) REFERENCES places
+		);
+		CREATE INDEX ON links (plain, none);
+		CREATE INDEX ON links (partial) WHERE partial > 0;
+		CREATE INDEX ON links ((second + 1), second);
+		CREATE INDEX ON links USING hash (hashed);
+		CREATE INDEX ON links (city, country, none) INCLUDE (included);
+		CREATE INDEX ON links USING brin (brin);
+		CREATE TABLE half (country text, city text,
+			CONSTRAINT k_half FOREIGN KEY (country, city) REFERENCES places);
+		CREATE INDEX ON half (country) INCLUDE (city);
+
+		CREATE TABLE days (day int PRIMARY KEY) PARTITION BY RANGE (day);
+		CREATE TABLE days_1 PARTITION OF days FOR VALUES FROM (0) TO (10);
+		CREATE TABLE events (day int CONSTRAINT k_day REFERENCES days, who int CONSTRAINT k_who REFERENCES users)
+			PARTITION BY RANGE (day);
+		CREATE TABLE events_1 PARTITION OF events FOR VALUES FROM (0) TO (10);
+		CREATE INDEX ON events (who);
+	`)
+
+	snap, err := s.Snapshot(bg, c.Uuid.String(), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	type fact struct {
+		OnDelete string
+		Indexed  bool
+	}
+	got := map[string]fact{}
+	inherited := map[string]int{}
+	for _, k := range snap.ForeignKeys {
+		if k.Inherited {
+			inherited[k.FromTable+" to "+k.ToTable]++
+			continue
+		}
+		if _, twice := got[k.Name]; twice {
+			t.Errorf("%s is listed twice as its own key", k.Name)
+		}
+		got[k.Name] = fact{k.OnDelete, k.Indexed}
+	}
+	want := map[string]fact{
+		"k_none":     {"no action", false}, // second in its index
+		"k_plain":    {"cascade", true},
+		"k_partial":  {"restrict", false},
+		"k_second":   {"set null", false}, // after an expression
+		"k_hashed":   {"set default", true},
+		"k_included": {"no action", false},
+		"k_brin":     {"no action", false},
+		"k_place":    {"no action", true}, // in another order, with a column after
+		"k_half":     {"no action", false},
+		"k_day":      {"no action", false},
+		"k_who":      {"no action", true},
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("foreign keys = %+v\nwant %+v", got, want)
+	}
+	// The partitioned keys are repeated for the partitions on both sides.
+	for _, pair := range []string{"events_1 to users", "events_1 to days", "events to days_1"} {
+		if inherited[pair] == 0 {
+			t.Errorf("no inherited key from %s: %v", pair, inherited)
+		}
+	}
 }
 
 func TestSnapshotOf180TablesIsFast(t *testing.T) {

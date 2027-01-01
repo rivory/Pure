@@ -4,6 +4,7 @@ import { RestoredBanner } from "@/features/sql/restored-banner"
 import { StructureView } from "@/features/structure/structure-view"
 import { useConnections } from "@/features/connections/queries"
 import { connectionKey } from "@/features/connections/connection-key"
+import { DiscardDialog } from "@/features/sql/discard-dialog"
 import { closeNow, requestCloseTab } from "@/features/sql/close-tab"
 import { ExportProgressDialog } from "@/features/sql/results/export-progress"
 import { useSessionStore } from "@/features/sql/session-store"
@@ -94,6 +95,7 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
           <TabView tab={tab} selectedConnection={selectedConnection} />
         </Tabs.Content>
       ))}
+      <DiscardDialog />
       {/* Here and not in a pane: an export goes on while other tabs are used. */}
       <ExportProgressDialog />
       <TxCloseDialog

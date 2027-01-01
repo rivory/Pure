@@ -2,6 +2,7 @@ import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 
+import { useReturnFocus } from "@/shared/hooks/use-return-focus"
 import { cn } from "@/shared/lib/utils"
 import { ignoreToaster } from "@/shared/lib/toaster"
 
@@ -43,11 +44,7 @@ const DialogContent = React.forwardRef<
     },
     ref,
   ) => {
-    // On close the focus goes back to the element that had it when the dialog
-    // opened. Radix would put it on the trigger, which is wrong for a dialog
-    // something else opened (the command palette). Radix still does that when
-    // nothing had the focus: a click does not focus a button in every webview.
-    const opener = React.useRef<HTMLElement | null>(null)
+    const focus = useReturnFocus()
 
     return (
       <DialogPortal>
@@ -61,21 +58,13 @@ const DialogContent = React.forwardRef<
           {...props}
           onInteractOutside={ignoreToaster(onInteractOutside)}
           onOpenAutoFocus={(event) => {
-            opener.current =
-              document.activeElement instanceof HTMLElement
-                ? document.activeElement
-                : null
+            focus.remember()
             onOpenAutoFocus?.(event)
           }}
           onCloseAutoFocus={(event) => {
             onCloseAutoFocus?.(event)
             if (event.defaultPrevented) return
-            const back = opener.current
-            opener.current = null
-            if (back && back !== document.body && back.isConnected) {
-              event.preventDefault()
-              back.focus()
-            }
+            focus.giveBack(event)
           }}
         >
           {children}

@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
+  Apply,
   Cancel,
   CloseAllSessions,
   CloseSession,
+  Explain,
   GetPage,
   OpenSession,
   Run,
@@ -15,9 +17,11 @@ import * as schema from "./schema"
 import * as windowApi from "./window"
 
 vi.mock("../../wailsjs/go/app/QueryAPI", () => ({
+  Apply: vi.fn(),
   Cancel: vi.fn(),
   CloseAllSessions: vi.fn(),
   CloseSession: vi.fn(),
+  Explain: vi.fn(),
   GetPage: vi.fn(),
   OpenSession: vi.fn(),
   Run: vi.fn(),
@@ -107,6 +111,24 @@ describe("query", () => {
     })
   })
 
+  it("explain sends the statement, neither measured nor confirmed unless asked", async () => {
+    vi.mocked(Explain).mockResolvedValue({ nodes: [] } as never)
+
+    await query.explain("s1", "r1", "select 1")
+    expect(Explain).toHaveBeenLastCalledWith("s1", "r1", {
+      sql: "select 1",
+      analyze: false,
+      confirmed: false,
+    })
+
+    await query.explain("s1", "r2", "delete from t", true, true)
+    expect(Explain).toHaveBeenLastCalledWith("s1", "r2", {
+      sql: "delete from t",
+      analyze: true,
+      confirmed: true,
+    })
+  })
+
   it("newRunId gives a different UUID each time", () => {
     const a = query.newRunId()
     expect(a).toMatch(/^[0-9a-f-]{36}$/)
@@ -114,7 +136,12 @@ describe("query", () => {
   })
 
   it("getPage, closeSession and cancel forward their arguments", async () => {
-    vi.mocked(GetPage).mockResolvedValue({ rows: [], offset: 0, total: 0 })
+    vi.mocked(GetPage).mockResolvedValue({
+      rows: [],
+      offset: 0,
+      total: 0,
+      rowIds: [],
+    })
     vi.mocked(CloseSession).mockResolvedValue()
     vi.mocked(Cancel).mockResolvedValue()
 
@@ -125,6 +152,28 @@ describe("query", () => {
     expect(GetPage).toHaveBeenCalledWith("res", 500, 100)
     expect(CloseSession).toHaveBeenCalledWith("s1")
     expect(Cancel).toHaveBeenCalledWith("r1")
+  })
+
+  it("apply keeps NULL and an empty text apart", async () => {
+    vi.mocked(Apply).mockResolvedValue({ applied: true } as never)
+    const changes: query.Change[] = [
+      {
+        resultId: "res",
+        row: 3,
+        kind: "update",
+        set: [{ column: 1, value: null }],
+      },
+      {
+        resultId: "res",
+        row: 4,
+        kind: "update",
+        set: [{ column: 1, value: "" }],
+      },
+    ]
+
+    await query.apply("s1", "r1", changes)
+
+    expect(Apply).toHaveBeenCalledWith("s1", "r1", { changes }, false)
   })
 
   it("converts a rejection to an AppError", async () => {

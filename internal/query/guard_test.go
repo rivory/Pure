@@ -38,6 +38,10 @@ func TestGuardFindsWherelessWrites(t *testing.T) {
 		{"explain analyze delete from t", "DELETE"},
 		{"explain (analyze, buffers) update t set a = 1", "UPDATE"},
 		{"explain (costs off) delete from t", ""},
+		{"explain (\"analyze\") delete from t", "DELETE"},
+		{"explain (costs off, u&\"analyze\") delete from t", "DELETE"},
+		{"delete from \"t\"", "DELETE"},
+		{"with \"d\" as (delete from \"t\") select 1", "DELETE"},
 		{"", ""},
 		{"-- only a comment", ""},
 	}

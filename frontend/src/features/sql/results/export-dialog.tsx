@@ -26,6 +26,7 @@ import {
 } from "./export-store"
 import { selectedCount } from "./selection"
 import { bareName } from "./source-table"
+import { countRows, useStagedStore } from "./staged-store"
 import { useSourceTable } from "./use-source-table"
 
 const text = strings.export
@@ -111,6 +112,7 @@ function ExportForm({
   const table = useSourceTable(tabId, set)
   const { format, header, nullWord } = useExportStore((s) => s.options)
   const saving = useExportStore((s) => s.saving)
+  const staged = countRows(useStagedStore((s) => s.sets[set.id]?.rows))
   const [rows, setRows] = useState<Rows>(selection ? "selected" : "loaded")
 
   const sort = sorts[set.id]
@@ -226,6 +228,10 @@ function ExportForm({
             ? text.onlyLoadedTx
             : text.onlyLoaded}
         </p>
+      )}
+
+      {staged > 0 && (
+        <p className="text-sm text-ps-warn">{text.stagedLeftOut(staged)}</p>
       )}
 
       {format === "csv" && (

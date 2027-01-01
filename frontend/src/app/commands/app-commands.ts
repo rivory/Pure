@@ -7,9 +7,11 @@ import {
   Save,
   Settings,
   SunMoon,
+  Waypoints,
   X,
 } from "lucide-react"
 import { useUiStore } from "@/app/ui-store"
+import { activeTarget, useRelationsStore } from "@/features/relations/store"
 import { useThemeStore } from "@/features/settings/theme-store"
 import { requestCloseTab } from "@/features/sql/close-tab"
 import { saveTab } from "@/features/sql/save-query"
@@ -102,6 +104,18 @@ export const appCommands: readonly Command[] = [
     icon: Settings,
     shortcut: { key: "," },
     run: () => useUiStore.getState().setSettingsOpen(true),
+  },
+  {
+    id: "view.relations",
+    group: "view",
+    title: strings.commands.showRelations.title,
+    keywords: strings.commands.showRelations.keywords,
+    icon: Waypoints,
+    enabled: () => activeTarget() !== null,
+    run: () => {
+      const target = activeTarget()
+      if (target) useRelationsStore.getState().open(target)
+    },
   },
   {
     id: "view.sidebar",

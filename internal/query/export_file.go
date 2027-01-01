@@ -137,7 +137,7 @@ func (e *Engine) exportAgain(ctx context.Context, spec ExportSpec, path string, 
 // readAgain runs a statement in a read-only transaction of the session, which
 // must have none open, and rolls it back. The session is busy until it returns.
 func (s *Session) readAgain(ctx context.Context, sql string, read func(pgx.Rows) error) error {
-	runCtx, release, err := s.begin(ctx)
+	runCtx, release, err := s.start(ctx)
 	if err != nil {
 		return err
 	}

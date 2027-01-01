@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type MouseEvent } from "react"
+import { useRef, useState, type KeyboardEvent, type MouseEvent } from "react"
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react"
 import type { ResultSet } from "@/api"
 import {
@@ -7,17 +7,20 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/shared/ui/context-menu"
+import { Kbd } from "@/shared/ui/kbd"
 import { copy } from "@/shared/lib/copy"
+import { isMac } from "@/shared/lib/platform"
 import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
 import { Cell, ValueDialog, type Expanded } from "./cell"
+import { CellEditor, lineBreak } from "./cell-editor"
 import {
   resultKey,
   useColumnWidths,
   UUID_WIDTH,
   type Width,
 } from "./column-widths"
-import { copyText, isNumericType, typeLabel } from "./format-cell"
+import { copyText, describeCell, isNumericType, typeLabel } from "./format-cell"
 import { ResizeHandle } from "./resize-handle"
 import type { CopyFormat } from "./copy-result-menu"
 import {
@@ -31,8 +34,10 @@ import {
   type Selection,
   type Span,
 } from "./selection"
+import { sayWhyNot, whyNot, type Editing } from "./use-editing"
 
 const text = strings.sql
+const editText = strings.editing
 
 export type Mark = "match" | "current"
 
@@ -69,6 +74,7 @@ export function RowsTable({
   onSelect,
   onGoTo,
   onCopy,
+  editing,
 }: {
   set: ResultSet
   // The rows to show: the ones that came with the run, then the loaded pages.
@@ -87,6 +93,8 @@ export function RowsTable({
   // Turns to the page of a row.
   onGoTo: (row: number) => void
   onCopy: (format: CopyFormat, spans: Span[]) => void
+  // What can be changed in the rows, and what was. Without it nothing can.
+  editing?: Editing
 }) {
   // The value shown whole, when a cell was expanded.
   const [expanded, setExpanded] = useState<Expanded | null>(null)
@@ -96,15 +104,81 @@ export function RowsTable({
     row?: unknown[]
     // Its number among all the rows.
     at?: number
+    // What names it in a change.
+    id?: number
   } | null>(null)
+  // The cell being edited, by the number that names its row.
+  const [open, setOpen] = useState<{
+    setId: string
+    row: number
+    column: number
+  } | null>(null)
+  // The column clicked last, for F2.
+  const lastColumn = useRef<number | null>(null)
+  const region = useRef<HTMLDivElement>(null)
   const column = target && set.columns[target.column]
 
   const count = selectedCount(selection)
 
+  // Opens the editor on a cell of the page, or says why it cannot be.
+  const edit = (r: number, column: number) => {
+    const id = editing?.rowIds[r]
+    if (!editing || id === undefined || editing.staged[id]?.deleted) return
+    const reason = whyNot(editing.edit, column)
+    if (reason !== null) return sayWhyNot(reason)
+    const value = rows[r][column]
+    if (
+      !editing.staged[id]?.cells[column] &&
+      typeof value === "string" &&
+      lineBreak(value) === null
+    )
+      return sayWhyNot(editText.lineBreaks)
+    setOpen({ setId: set.id, row: id, column })
+  }
+
+  // The next cell of the row that can be edited, or the table when none is left.
+  const tab = (r: number, from: number, by: 1 | -1) => {
+    for (let c = from + by; c >= 0 && c < set.columns.length; c += by) {
+      if (editing && whyNot(editing.edit, c) === null) return edit(r, c)
+    }
+  }
+
+  const editor = (r: number, c: number, value: unknown) => {
+    const id = editing?.rowIds[r]
+    if (!editing || id === undefined) return null
+    if (open?.setId !== set.id || open.row !== id || open.column !== c)
+      return null
+    const staged = editing.staged[id]?.cells[c]
+    const initial = staged
+      ? staged.value
+      : value === null || value === undefined
+        ? null
+        : editing.exact(c, value)
+          ? String(value)
+          : undefined
+    return (
+      <CellEditor
+        initial={initial}
+        load={() => editing.read(id, c)}
+        label={editText.cellLabel(set.columns[c]?.name ?? "", firstRow + r + 1)}
+        onStage={(next, start) =>
+          editing.stage(id, c, next, staged ? staged.original : start)
+        }
+        onClose={(keyboard) => {
+          setOpen(null)
+          if (keyboard) region.current?.focus({ preventScroll: true })
+        }}
+        onTab={(by) => tab(r, c, by)}
+      />
+    )
+  }
+
   // Shift extends from the row gone to before, Cmd (Ctrl) picks one by one.
   const click = (e: MouseEvent, row: number) => {
     // A button in a cell keeps its own click.
-    if ((e.target as Element).closest("button")) return
+    if ((e.target as Element).closest("button, textarea")) return
+    const at = (e.target as Element).closest<HTMLElement>("td[data-column]")
+    if (at) lastColumn.current = Number(at.dataset.column)
     const pick = e.metaKey || e.ctrlKey
     if (e.shiftKey) {
       onSelect((pick ? addRange : extend)(selection, row))
@@ -130,6 +204,20 @@ export function RowsTable({
       onCopy("tsv", selection.spans)
     } else if (command) {
       return
+    } else if (key === "f2" && editing) {
+      const r = (selection?.lead ?? firstRow) - firstRow
+      const column =
+        lastColumn.current ?? editing.edit.columns.findIndex((c) => c.editable)
+      if (rows[r]) edit(r, Math.max(column, 0))
+    } else if (
+      // The Delete key of a Mac is Backspace.
+      (key === "backspace" || key === "delete") &&
+      editing &&
+      selection
+    ) {
+      if (e.repeat || e.shiftKey || e.altKey) return
+      if (editing.edit.canDelete) void editing.removeSpans(selection.spans)
+      else sayWhyNot(editing.edit.reason || editText.noDelete)
     } else if (key === "escape" && selection) {
       onSelect(null)
     } else if (key === "arrowdown" || key === "arrowup") {
@@ -170,6 +258,7 @@ export function RowsTable({
         <ContextMenuTrigger>
           <div
             className="min-w-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ps-link"
+            ref={region}
             tabIndex={0}
             role="region"
             aria-label={text.resultRows}
@@ -265,17 +354,47 @@ export function RowsTable({
                     <td className="h-7 border-b border-ps-line px-3 text-right text-ps-muted">
                       {firstRow + r + 1}
                     </td>
-                    {row.map((cell, c) => {
+                    {row.map((read, c) => {
                       const found = mark?.(firstRow + r, c)
+                      const id = editing?.rowIds[r]
+                      const change =
+                        id === undefined ? undefined : editing?.staged[id]
+                      const staged = change?.cells[c]
+                      const cell = staged ? staged.value : read
+                      const field = editor(r, c, read)
+                      const typeName = set.columns[c]?.typeName ?? ""
                       return (
                         <td
                           key={c}
                           data-column={c}
                           data-found={found}
+                          data-staged={
+                            change?.deleted
+                              ? "deleted"
+                              : staged
+                                ? "changed"
+                                : undefined
+                          }
+                          title={
+                            change?.deleted
+                              ? editText.rowDeleted
+                              : staged
+                                ? editText.wasBefore(
+                                    describeCell(read, typeName).text,
+                                  )
+                                : undefined
+                          }
+                          onDoubleClick={(e) => {
+                            // A button in a cell keeps its own clicks.
+                            if (
+                              !(e.target as Element).closest("button, textarea")
+                            )
+                              edit(r, c)
+                          }}
                           // Brought into sight when it is the one gone to.
                           ref={found === "current" ? reveal : undefined}
                           onContextMenu={() => {
-                            setTarget({ column: c, row, at: firstRow + r })
+                            setTarget({ column: c, row, at: firstRow + r, id })
                             // As in the Finder: outside the selection, the row
                             // clicked becomes it.
                             if (!isSelected(selection, firstRow + r))
@@ -288,17 +407,22 @@ export function RowsTable({
                             found && "bg-ps-warn/20",
                             found === "current" &&
                               "outline outline-2 -outline-offset-2 outline-ps-warn",
+                            (staged || change?.deleted) &&
+                              "bg-ps-raise text-ps-warn shadow-[inset_2px_0_0_var(--ps-warn)]",
+                            change?.deleted && "line-through",
                           )}
                         >
-                          <div {...box(c)}>
-                            <Cell
-                              value={cell}
-                              typeName={set.columns[c]?.typeName ?? ""}
-                              column={set.columns[c]?.name ?? ""}
-                              row={firstRow + r + 1}
-                              onExpand={setExpanded}
-                            />
-                          </div>
+                          {field ?? (
+                            <div {...box(c)}>
+                              <Cell
+                                value={cell}
+                                typeName={typeName}
+                                column={set.columns[c]?.name ?? ""}
+                                row={firstRow + r + 1}
+                                onExpand={setExpanded}
+                              />
+                            </div>
+                          )}
                         </td>
                       )
                     })}
@@ -368,6 +492,15 @@ export function RowsTable({
               ))}
             </>
           )}
+          {editing && !editing.edit.reason && target?.id !== undefined && (
+            <EditItems
+              editing={editing}
+              id={target.id}
+              column={target.column}
+              value={target.row?.[target.column]}
+              selected={count > 1 ? selection : undefined}
+            />
+          )}
           {column && (
             <ContextMenuItem
               onSelect={() => void copy(column.name, text.copiedName)}
@@ -378,5 +511,70 @@ export function RowsTable({
         </ContextMenuContent>
       </ContextMenu>
     </div>
+  )
+}
+
+// The items of the right-click menu that change the rows. They stage: nothing is
+// written before the review.
+function EditItems({
+  editing,
+  id,
+  column,
+  value,
+  selected,
+}: {
+  editing: Editing
+  id: number
+  column: number
+  // What the cell held when it was read.
+  value: unknown
+  // Several rows are selected: they are deleted together.
+  selected?: Selection
+}) {
+  const { edit, staged } = editing
+  const change = staged[id]
+  const cell = change?.cells[column]
+  const can = edit.columns[column]
+  const isNull = cell ? cell.value === null : value === null
+  return (
+    <>
+      <ContextMenuItem
+        disabled={
+          !can?.editable || can.notNull || isNull || change?.deleted === true
+        }
+        onSelect={() =>
+          editing.stage(
+            id,
+            column,
+            null,
+            cell
+              ? cell.original
+              : editing.exact(column, value)
+                ? String(value)
+                : undefined,
+          )
+        }
+      >
+        {editText.setNull}
+      </ContextMenuItem>
+      {(cell || change?.deleted) && (
+        <ContextMenuItem onSelect={() => editing.undo(id, column)}>
+          {change?.deleted ? editText.undoDelete : editText.undoCell}
+        </ContextMenuItem>
+      )}
+      <ContextMenuItem
+        disabled={!edit.canDelete || (!selected && change?.deleted === true)}
+        onSelect={() =>
+          selected
+            ? void editing.removeSpans(selected.spans)
+            : editing.removeRow(id)
+        }
+      >
+        {editText.deleteRows(selectedCount(selected) || 1)}
+        <Kbd aria-hidden className="ml-auto">
+          {isMac ? "⌫" : "Del"}
+        </Kbd>
+      </ContextMenuItem>
+    </>
   )
 }

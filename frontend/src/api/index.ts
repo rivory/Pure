@@ -2,6 +2,7 @@
 export * as connections from "./connections"
 export * as schema from "./schema"
 export * as query from "./query"
+export type { Change } from "./query"
 export * as tabs from "./tabs"
 export * as history from "./history"
 export * as saved from "./saved"
@@ -19,8 +20,13 @@ export type {
   Connection,
   QueryRequest,
   QueryResult,
+  Plan,
+  PlanNode,
+  StatementError,
   ResultPage,
   ResultSet,
+  Review,
+  ApplyResult,
   StatementResult,
   Snapshot,
   SchemaNode,

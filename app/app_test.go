@@ -97,6 +97,9 @@ func (f fakeQuery) Find(string, string, int, bool) (query.Found, error) {
 	return query.Found{}, nil
 }
 
+func (f fakeQuery) RowIDs(string, int, bool, []query.Span) ([]int, error) { return []int{}, f.err }
+func (f fakeQuery) Hold(string, bool) error                               { return f.err }
+
 func (f fakeQuery) GetPage(string, int, int) (query.Page, error) {
 	return query.Page{Total: 3}, f.err
 }
@@ -144,6 +147,8 @@ func calls(err error) map[string]error {
 		_, out["OpenSession"] = q.OpenSession("x", "")
 	}
 	_, out["GetPage"] = q.GetPage("x", 0, 10)
+	_, out["RowIDs"] = q.RowIDs("x", -1, false, nil)
+	out["Hold"] = q.Hold("x", true)
 	_, out["ExportPreview"] = q.ExportPreview(query.ExportSpec{Format: "csv"})
 
 	return out
@@ -231,7 +236,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 	}{
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "KeychainAvailable", "ListConnections", "SetActiveConnection", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetSnapshot", "ListDatabaseNames"}},
-		{&QueryAPI{}, []string{"Cancel", "CloseAllSessions", "CloseSession", "CopyResult", "ExportPreview", "ExportResult", "Find", "GetPage", "GetSortedPage", "OpenSession", "Run", "Statements"}},
+		{&QueryAPI{}, []string{"Apply", "Cancel", "CellText", "CloseAllSessions", "CloseSession", "CopyResult", "Explain", "ExportPreview", "ExportResult", "Find", "GetPage", "GetSortedPage", "Hold", "OpenSession", "Preview", "RowIDs", "Run", "Statements"}},
 		{&TabsAPI{}, []string{"LoadTabs", "SaveTabs"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
 		{&SettingsAPI{}, nil},
@@ -277,6 +282,12 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&QueryAPI{}, "CloseSession", "string -> error"},
 		{&QueryAPI{}, "CloseAllSessions", " -> error"},
 		{&QueryAPI{}, "Run", "string,string,query.Request -> *query.Result,error"},
+		{&QueryAPI{}, "Apply", "string,string,query.ChangeSet,bool -> *query.ApplyResult,error"},
+		{&QueryAPI{}, "Preview", "string,query.ChangeSet -> *query.Review,error"},
+		{&QueryAPI{}, "CellText", "string,string,int,int -> string,error"},
+		{&QueryAPI{}, "RowIDs", "string,int,bool,[]query.Span -> []int,error"},
+		{&QueryAPI{}, "Hold", "string,bool -> error"},
+		{&QueryAPI{}, "Explain", "string,string,query.ExplainRequest -> *query.Plan,error"},
 		{&QueryAPI{}, "GetPage", "string,int,int -> query.Page,error"},
 		{&QueryAPI{}, "CopyResult", "string,string,string,int,bool,[]query.Span -> query.Copied,error"},
 		{&QueryAPI{}, "ExportResult", "string,query.ExportSpec,string -> string,error"},
@@ -638,6 +649,12 @@ func TestRunNeedsAUUIDAndAnOpenSession(t *testing.T) {
 	}
 	if _, err := q.Run("s", "6f1c1c28-4a52-4f0b-9d2e-2d9f5a3b7c11", query.Request{}); codeOf(t, err) != apperr.CodeNotFound {
 		t.Errorf("an unknown session = %v, want NOT_FOUND", err)
+	}
+	if _, err := q.Explain("s", "not-a-uuid", query.ExplainRequest{}); codeOf(t, err) != apperr.CodeValidation {
+		t.Errorf("Explain with a run id that is not a UUID = %v, want VALIDATION", err)
+	}
+	if _, err := q.Explain("s", "6f1c1c28-4a52-4f0b-9d2e-2d9f5a3b7c11", query.ExplainRequest{}); codeOf(t, err) != apperr.CodeNotFound {
+		t.Errorf("Explain of an unknown session = %v, want NOT_FOUND", err)
 	}
 	if registry.Len() != 0 {
 		t.Error("a failed run stayed registered")

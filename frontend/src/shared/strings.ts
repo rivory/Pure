@@ -135,6 +135,10 @@ export const strings = {
       keywords: ["copy", "rename"],
     },
     newTab: { title: "New query tab", keywords: ["add", "editor", "open"] },
+    explainQuery: {
+      title: "Explain query",
+      keywords: ["plan", "analyze", "cost", "slow", "sql"],
+    },
     formatQuery: {
       title: "Format query",
       keywords: ["tidy", "indent", "beautify", "sql"],
@@ -167,6 +171,10 @@ export const strings = {
     settings: {
       title: "Settings",
       keywords: ["preferences", "motion", "animation", "appearance"],
+    },
+    showRelations: {
+      title: "Show relations",
+      keywords: ["foreign", "keys", "links", "map", "joins", "references"],
     },
     toggleSidebar: {
       title: "Toggle sidebar",
@@ -315,6 +323,71 @@ export const strings = {
       updatedTitle: "Connection updated",
       updatedDescription: "Connection updated and reconnected successfully.",
     },
+  },
+
+  relations: {
+    title: "Relations",
+    show: "Show relations",
+    close: "Close",
+    viewLabel: "View",
+    views: { table: "One table", list: "List" },
+    reading: "Reading the relations…",
+    failed: "Could not read the relations",
+    empty: (database: string) => `No foreign keys in ${database}`,
+    emptyHint:
+      "Tables here are not linked in the database, so there is nothing to show.",
+    // One table.
+    showing: (table: string) =>
+      `Showing ${table} and the tables it links with.`,
+    partition: (table: string) =>
+      `${table} is a partition. Keys made for the whole table are shown on`,
+    pointsTo: (n: number) => `Points to ${n.toLocaleString()}`,
+    pointedAt: (n: number) => `Pointed at by ${n.toLocaleString()}`,
+    pointsToNone: (table: string) => `${table} does not point to any table.`,
+    pointedAtNone: (table: string) => `No table points to ${table}.`,
+    via: (from: string, to: string) => `${from} to ${to}`,
+    linkDetails: (via: string) => `${via}, link details`,
+    itself: (table: string) => `${table} (itself)`,
+    more: (n: number) => `Show ${n.toLocaleString()} more`,
+    fewer: "Show fewer",
+    moreColumns: (n: number) => `${n.toLocaleString()} more columns`,
+    // List.
+    column: "Column",
+    target: "Points to",
+    onDelete: "On delete",
+    indexed: "Indexed",
+    yes: "yes",
+    no: "no",
+    // Details.
+    details: "Details",
+    totals: (tables: number, links: number, connection: string) =>
+      `${tables.toLocaleString()} ${tables === 1 ? "table" : "tables"}, ${links.toLocaleString()} ${links === 1 ? "link" : "links"}${connection ? ` on ${connection}` : ""}`,
+    back: (table: string) => `Back to ${table}`,
+    find: "Find a table",
+    findPlaceholder: (n: number) => `Search ${n.toLocaleString()} tables`,
+    findMore: (n: number) =>
+      n === 1
+        ? "1 more table matches. Keep typing to narrow it."
+        : `${n.toLocaleString()} more tables match. Keep typing to narrow it.`,
+    findNone: (query: string) =>
+      `No table has \u201c${query}\u201d in its name.`,
+    browse: "Browse rows",
+    linkTitle: (from: string, to: string) => `${from} to ${to}`,
+    linkEnds: (from: string, to: string) => `${from} points to ${to}`,
+    closeLink: "Close the link",
+    constraint: (name: string) => `Constraint ${name}`,
+    deleteRule: (rule: string, from: string, to: string) =>
+      rule === "cascade"
+        ? `Deleting a row of ${to} also deletes the rows of ${from} that point to it.`
+        : rule === "set null"
+          ? `Deleting a row of ${to} keeps the rows of ${from} that point to it, with the link emptied.`
+          : rule === "set default"
+            ? `Deleting a row of ${to} keeps the rows of ${from} that point to it, with the link set to its default.`
+            : `A row of ${to} cannot be deleted while rows of ${from} point to it.`,
+    noIndex: (end: string) =>
+      `No index on ${end}. Joins and deletes may be slow on a large table.`,
+    openSql: "Open in SQL editor",
+    sqlTitle: (from: string, to: string) => `${from} and ${to}`,
   },
 
   schema: {
@@ -589,6 +662,58 @@ export const strings = {
     truncatedMemoryBody:
       "The result used all the memory pureSQL keeps for results. Add a WHERE or a LIMIT, or select fewer columns.",
     connectionLabel: (name: string) => `on ${name}`,
+    plan: {
+      explain: "Explain",
+      explainHint:
+        "Shows the plan of the selection or of the statement at the cursor. It does not run.",
+      tab: "Plan",
+      estimated: "Estimated, the query was not run",
+      measured: "Measured. The query ran and any writes were rolled back.",
+      analyze: "Run with ANALYZE",
+      back: "Back to estimate",
+      copyJson: "Copy JSON",
+      copiedJson: "Copied the plan as JSON.",
+      copyFailed: "The plan could not be copied.",
+      steps: "Steps of the plan",
+      level: (n: number) => `Level ${n}: `,
+      sortKey: (key: string) => `(${key})`,
+      filter: (filter: string) => `Filter: ${filter}`,
+      cost: (cost: string, rows: string) => `cost ${cost}, ${rows} rows`,
+      readsAll: (table: string) =>
+        `Every row of ${table} is read, then filtered.`,
+      stepColumn: "Step",
+      stepSub: "inner steps are indented",
+      rowsColumn: "Rows",
+      rowsSub: "read, then kept",
+      timeColumn: "Time",
+      timeSub: "ms",
+      shareColumn: "Share",
+      shareSub: "of the total",
+      readThenKept: (read: string, kept: string) => `${read} then ${kept}`,
+      sortedBy: (method: string, key: string) => `${method} on ${key}`,
+      removed: (rows: string) => `removed ${rows} rows by the filter`,
+      loops: (n: string) => `ran ${n} times`,
+      never: "never ran",
+      slowest: "slowest step",
+      footer: (planning: string, execution: string) =>
+        `Planning ${planning} ms, execution ${execution} ms.`,
+      triggers: (ms: string) => `Triggers took ${ms} ms of it.`,
+      slowestMarked: "The slowest step is marked.",
+      none: "The server gave no plan: a rule turned this statement into nothing.",
+      failed: "Explain failed",
+      cancelled: "Cancelled",
+      cancelledBody: (txOpen: boolean) =>
+        `The server stopped the query. Nothing was changed.${
+          txOpen ? " Your transaction is still open." : ""
+        }`,
+      again: "Try again",
+      confirmTitle: "Run this write to measure it?",
+      confirmProductionTitle:
+        "Run this write on a production database to measure it?",
+      confirmBody:
+        "It will be rolled back. Sequences and outside effects are not.",
+      confirmRun: "Run and roll back",
+    },
     txClose: {
       title: "Close with a transaction open?",
       description: (tab: string) =>
@@ -596,6 +721,90 @@ export const strings = {
       keep: "Keep open",
       rollback: "Roll back and close",
     },
+  },
+
+  // Changing rows on screen, and the review before they are written.
+  editing: {
+    staged: (n: number) => `${n} ${n === 1 ? "change" : "changes"} staged`,
+    stagedHint: "Nothing is written until you apply it",
+    discard: "Discard",
+    review: "Review",
+    reviewKeyMac: "⌘S",
+    reviewKeyOther: "Ctrl S",
+    cellLabel: (column: string, row: number) => `${column} of row ${row}`,
+    stage: "Stage",
+    nullPlaceholder: "NULL",
+    wasBefore: (before: string) => `Was ${before}`,
+    rowDeleted: "Will be deleted",
+    setNull: "Set NULL",
+    deleteRows: (n: number) => (n === 1 ? "Delete row" : `Delete ${n} rows`),
+    noDelete: "You may not delete rows from this table.",
+    undoCell: "Undo change",
+    undoDelete: "Keep row",
+    readOnlyTitle: "This cannot be edited",
+    readFailed: "Could not open the cell",
+    lineBreaks:
+      "The text mixes different line breaks, which the editor would change. Use an UPDATE statement.",
+    stageFailed: "The change was not kept",
+    tooMany: (n: number) =>
+      `At most ${n.toLocaleString()} rows can be changed at once. Apply these first.`,
+    reviewFailed: "The changes cannot be reviewed",
+    reviewTitle: (n: number, tables: string) =>
+      `Review ${n} ${n === 1 ? "change" : "changes"} to ${tables}`,
+    reviewWhere: (connection: string) =>
+      connection
+        ? `It runs in one transaction on ${connection}`
+        : "It runs in one transaction",
+    columnHead: "column",
+    beforeHead: "before",
+    afterHead: "after",
+    wholeRow: "whole row",
+    deleted: "deleted",
+    counts: (table: string, updates: number, deletes: number) => {
+      const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`
+      const parts = [
+        ...(updates ? [`${rows(updates)} changed`] : []),
+        ...(deletes ? [`${rows(deletes)} deleted`] : []),
+      ]
+      return `${table}: ${parts.join(", ")}`
+    },
+    linkedDelete: "Also deletes the linked rows in",
+    linkedClear: "Clears the link in",
+    linkedRows: (n: number, more: boolean) =>
+      n === 0
+        ? "none now"
+        : `${n.toLocaleString("en-US")}${more ? "+" : ""} ${n === 1 ? "row" : "rows"}`,
+    linkedMore: (n: number) => `and ${n} more ${n === 1 ? "table" : "tables"}`,
+    linkedUnknown:
+      "Linked rows in other tables could not be checked. The delete may remove or change some.",
+    reviewHint:
+      "Each row is found by its key. If someone else changed it meanwhile, nothing is written and you are told.",
+    noUndo: "This cannot be undone.",
+    copySql: "Copy SQL",
+    copiedSql: "SQL copied",
+    keepEditing: "Keep editing",
+    cancelApply: "Cancel",
+    apply: (n: number) => `Apply ${n} ${n === 1 ? "change" : "changes"}`,
+    applying: "Applying",
+    applyKeyMac: "⌘↵",
+    applyKeyOther: "Ctrl ↵",
+    nothingWritten: "Nothing was written.",
+    applied: (updates: number, deletes: number, tables: string) => {
+      const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`
+      const parts = [
+        ...(updates ? [`${rows(updates)} updated`] : []),
+        ...(deletes ? [`${rows(deletes)} deleted`] : []),
+      ]
+      return `${parts.join(" and ")} in ${tables}`
+    },
+    discardTitle: (n: number) =>
+      `Discard ${n} staged ${n === 1 ? "change" : "changes"}?`,
+    discardBody: "They were not written to the database.",
+    discardKeep: "Keep editing",
+    discardConfirm: "Discard",
+    droppedTitle: (n: number) =>
+      `${n} staged ${n === 1 ? "change was" : "changes were"} dropped`,
+    droppedBody: "The connection was lost.",
   },
 
   export: {
@@ -615,6 +824,8 @@ export const strings = {
       "The query has more rows than were loaded. Only the loaded ones are exported.",
     onlyLoadedTx:
       "The query has more rows than were loaded. To export them all, commit or roll back the transaction first.",
+    stagedLeftOut: (n: number) =>
+      `${n} staged ${n === 1 ? "change is" : "changes are"} not in the file. Apply first to export the new values.`,
     header: "Include column names",
     nullAs: "Write NULL as",
     nullEmpty: "An empty field",
