@@ -7,6 +7,7 @@ import { ErrorBoundary } from "@/app/error-boundary"
 import { TopBar } from "@/app/top-bar"
 import { useUiStore } from "@/app/ui-store"
 import { useActiveConnection } from "@/features/connections/queries"
+import { ImportDialog } from "@/features/csv-import/import-dialog"
 import { RelationsLayer } from "@/features/relations/relations-layer"
 import { useRefreshAfterDdl } from "@/features/schema/refresh"
 import { SettingsDialog } from "@/features/settings/settings-dialog"
@@ -69,6 +70,7 @@ export function Shell() {
       <RelationsLayer />
       <CommandPalette />
       <SaveDialogs />
+      <ImportDialog />
       <PaletteConnectionDialogs />
       <PasswordPromptDialog />
       <SSHTrustDialog />

@@ -159,6 +159,10 @@ export const strings = {
       title: "Export these results",
       keywords: ["save", "file", "download", "csv", "json", "sql"],
     },
+    importCsv: {
+      title: "Import CSV",
+      keywords: ["file", "load", "copy", "table"],
+    },
     exportProgress: {
       title: "Show the export",
       keywords: ["progress", "file", "cancel"],
@@ -1040,5 +1044,94 @@ export const strings = {
     cut: (count: number) =>
       `${count.toLocaleString()} binary ${count === 1 ? "value was" : "values were"} too long to keep whole, and ${count === 1 ? "is" : "are"} cut in the file.`,
     cancelled: "Export cancelled. The partial file was deleted.",
+  },
+
+  csvImport: {
+    title: "Import CSV",
+    description: "Copies the rows of a CSV file into a table that exists.",
+    chooseFailed: "This file cannot be imported",
+    otherFile: "Choose another file…",
+    separator: "Separator",
+    separators: {
+      ",": "Comma ,",
+      ";": "Semicolon ;",
+      "\t": "Tab",
+      "|": "Bar |",
+    },
+    encoding: "Encoding",
+    encodings: {
+      "utf-8": "UTF-8",
+      "utf-16": "UTF-16",
+      "windows-1252": "Windows-1252",
+    },
+    nullAs: "Read as NULL",
+    nulls: {
+      unquoted: 'An empty value, not ""',
+      empty: 'An empty value or ""',
+      word: "The word NULL",
+    },
+    header: "The first line has the column names",
+    table: "Import into",
+    tablePlaceholder: "Type the name of a table",
+    tableNone: "No table has this in its name.",
+    tableMore: (count: number) => `${count} more. Type to find them.`,
+    where: (database: string, connection: string) =>
+      `in ${database}, on ${connection}`,
+    preview: "First rows of the file",
+    goesInto: (column: string) => `${column} goes into`,
+    skip: "Skip",
+    null: "NULL",
+    noRows: "The file has no rows.",
+    chooseTable: "Choose the table, and the columns are matched by name.",
+    readingTable: "Reading the table…",
+    laterProblem: (problem: string) =>
+      `${problem} Nothing can be imported yet.`,
+    noneMapped:
+      "No column of the file has the name of one in the table. Choose where each goes above its values.",
+    required: (names: string) =>
+      `The table needs a value for ${names}, which the file does not give.`,
+    requiredTrigger: (names: string) =>
+      `The table needs a value for ${names}, which the file does not give. The import fails unless a trigger adds it.`,
+    excluded: (name: string, reason: string) =>
+      `${name} is left out. ${reason}`,
+    sequences: (names: string) =>
+      `The numbers of ${names} come from the file, and the sequence behind does not follow. A later INSERT can then fail on a number that is taken.`,
+    triggers: (names: string) =>
+      `The table has triggers that run on each insert: ${names}.`,
+    absent: (names: string) => `Left to their default or NULL: ${names}.`,
+    list: (names: readonly string[]) => {
+      const shown = names.slice(0, 6)
+      const rest = names.length - shown.length
+      return rest > 0
+        ? `${shown.join(", ")} and ${rest} more`
+        : shown.join(", ")
+    },
+    cancel: "Cancel",
+    start: "Import",
+    starting: "Importing…",
+    importing: (file: string) => `Importing ${file}`,
+    into: (table: string) => `Into ${table}.`,
+    progress: "Import progress",
+    read: (rows: number, bytes: string, total: string, percent: number) =>
+      `${countRows(rows)}, ${bytes} of ${total} (${percent}%).`,
+    finishing: (rows: number) =>
+      `${countRows(rows)} sent. The server is checking and saving them.`,
+    allOrNothing:
+      "You can keep working. Nothing is in the table until the end.",
+    hide: "Hide",
+    stop: "Cancel import",
+    stopping: "Cancelling…",
+    cancelled: "Import cancelled. Nothing was written.",
+    done: "Import finished",
+    doneBody: (rows: number, table: string) =>
+      `${countRows(rows)} added to ${table}.`,
+    doneToast: (rows: number, file: string, table: string) =>
+      `Imported ${countRows(rows)} from ${file} into ${table}.`,
+    leftOut: (rows: number) =>
+      `${countRows(rows)} of the file ${rows === 1 ? "was" : "were"} not added: a trigger of the table refused ${rows === 1 ? "it" : "them"}.`,
+    show: "Show the table",
+    failed: "The import failed",
+    nothing: "Nothing was written.",
+    back: "Back to the form",
   },
 } as const
