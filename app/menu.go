@@ -87,6 +87,8 @@ func buildMenu(do menuActions) *menu.Menu {
 	add(connection, "Connections…", "connections.switch", nil)
 	connection.AddSeparator()
 	add(connection, "Relations Map", "view.relations", nil)
+	connection.AddSeparator()
+	add(connection, "Dump Database…", "database.dump", nil)
 
 	view := m.AddSubmenu("View")
 	add(view, "Search…", "palette.search", cmd("p"))

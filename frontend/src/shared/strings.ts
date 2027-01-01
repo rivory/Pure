@@ -172,6 +172,10 @@ export const strings = {
       title: "Switch connection",
       keywords: ["database", "server", "change", "pick"],
     },
+    dumpDatabase: {
+      title: "Dump database",
+      keywords: ["backup", "export", "save", "file", "pg_dump", "sql"],
+    },
     newConnection: {
       title: "New connection",
       keywords: ["add", "database", "server", "postgres"],
@@ -1040,5 +1044,111 @@ export const strings = {
     cut: (count: number) =>
       `${count.toLocaleString()} binary ${count === 1 ? "value was" : "values were"} too long to keep whole, and ${count === 1 ? "is" : "are"} cut in the file.`,
     cancelled: "Export cancelled. The partial file was deleted.",
+  },
+  dump: {
+    title: (database: string) => `Dump ${database}`,
+    description: "Writes a database to a file, with pg_dump.",
+    source: (connection: string, version: string) =>
+      version ? `${connection}, PostgreSQL ${version}` : connection,
+    checking: "Looking for pg_dump…",
+    checkFailed: "The server could not be asked for its version",
+    what: "What to dump",
+    scopes: {
+      database: "Whole database",
+      schemas: "Some schemas",
+      tables: "Some tables",
+    },
+    filter: { schemas: "Filter schemas", tables: "Filter tables" },
+    selected: (n: number) => `${n.toLocaleString()} selected`,
+    selectAll: "Select all",
+    clear: "Clear",
+    reading: "Reading the structure…",
+    noMatch: "Nothing matches.",
+    more: (n: number) => `${n.toLocaleString()} more. Use the filter.`,
+    partitions: (n: number) =>
+      `${n.toLocaleString()} ${n === 1 ? "partition" : "partitions"}`,
+    tableCount: (n: number) =>
+      `${n.toLocaleString()} ${n === 1 ? "table" : "tables"}`,
+    leftOut: {
+      schemas: "Extensions, and what is in other schemas, are not in the file.",
+      tables:
+        "Only these tables are in the file. The types, functions and linked tables they need are not.",
+    },
+    content: "Contents",
+    contents: {
+      all: "Structure and data",
+      schema: "Structure only",
+      data: "Data only",
+    },
+    format: "Format",
+    formats: { plain: "SQL", custom: "Archive" },
+    formatHints: {
+      plain: "text you can read, restored with psql.",
+      custom:
+        "compressed, restored with pg_restore, which can also take a part of it.",
+    },
+    uses: (version: string) => `pg_dump ${version}`,
+    choose: "Choose…",
+    chooseFailed: "That program cannot be used",
+    chosenTooOld: (version: string, needed: number) =>
+      `That is pg_dump ${version}. This database needs ${needed} or newer.`,
+    cancel: "Cancel",
+    save: "Save to file…",
+    failedToStart: "The dump could not be started",
+
+    missingTitle: (needed: number) => `pg_dump ${needed} or newer is needed`,
+    missing:
+      "Dumps are made by pg_dump, which comes with PostgreSQL. It is not on this computer.",
+    tooOld: (server: string, newest: string) =>
+      `The server runs PostgreSQL ${server}. The newest pg_dump on this computer is ${newest}, and it refuses a server newer than itself.`,
+    systemRoots: (newest: string) =>
+      `This connection trusts the certificates of the system, which pg_dump can do since version 16.${newest ? ` The newest one on this computer is ${newest}.` : ""} You can also add the root certificate to the connection.`,
+    install: "Install it with this command, then check again:",
+    installNone:
+      "Install the PostgreSQL command line tools from postgresql.org, then check again.",
+    installElsewhere: "If you have it somewhere else, choose it.",
+    checkAgain: "Check again",
+    copyCommand: "Copy command",
+    copiedCommand: "Copied the command.",
+
+    runningTitle: (database: string) => `Dumping ${database}`,
+    writing: (file: string, folder: string) =>
+      folder ? `Writing ${file} to ${folder}.` : `Writing ${file}.`,
+    progress: "Dump progress",
+    readingStructure: "Reading the structure",
+    table: (name: string) => `Table ${name}`,
+    written: (tables: number, size: string) =>
+      tables > 0
+        ? `${tables.toLocaleString()} ${tables === 1 ? "table" : "tables"} so far, ${size}`
+        : size,
+    keepWorking: "You can keep working while it writes.",
+    hide: "Hide",
+    stop: "Cancel dump",
+    stopping: "Cancelling…",
+    stopFailed: "The dump could not be cancelled",
+
+    doneTitle: (database: string) => `Dumped ${database}`,
+    done: (file: string) => `Dumped to ${file}.`,
+    doneHidden: "Dump database shows how to restore it.",
+    file: "File",
+    size: "Size",
+    warnings: "pg_dump warned",
+    restore: "To restore it",
+    restoreHow: {
+      all: "Create an empty database, put its name in place of new_database, and run:",
+      data: "Put the name of a database that has these tables in place of new_database, and run:",
+      tables:
+        "Put the name of a database that has what these tables need in place of new_database, and run:",
+    },
+    restoreSchemas:
+      "An error that the schema public already exists can be ignored.",
+    another: "New dump",
+    close: "Close",
+
+    failedTitle: "The dump failed",
+    cancelledTitle: "The dump was cancelled",
+    nothingWritten:
+      "No file was written. If you chose one that exists, it did not change.",
+    back: "Back to the options",
   },
 } as const

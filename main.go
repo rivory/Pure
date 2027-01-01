@@ -61,6 +61,7 @@ func main() {
 			a.Tabs,
 			a.Window,
 			a.Settings,
+			a.Dump,
 		},
 		Mac: &mac.Options{
 			TitleBar: mac.TitleBarHidden(),

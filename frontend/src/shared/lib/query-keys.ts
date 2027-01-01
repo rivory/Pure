@@ -19,6 +19,9 @@ export const queryKeys = {
     ["history", connectionKey, needle] as const,
   // The first lines of an export, by what is asked.
   exportPreview: (spec: object) => ["export-preview", spec] as const,
+  // The pg_dump for a database.
+  dumpTools: (connectionKey: string, database: string) =>
+    ["dump-tools", connectionKey, database] as const,
   saved: (connectionKey: string | null, needle: string) =>
     ["saved", connectionKey, needle] as const,
 }
