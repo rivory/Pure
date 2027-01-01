@@ -54,7 +54,7 @@ export function Cell({
           type="button"
           variant="ghost"
           size="icon"
-          className="size-5 flex-none text-ps-muted"
+          className="size-5 flex-none text-ps-muted opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
           aria-label={text.copyId(id)}
           onClick={() => void copy(id, text.copiedId)}
         >

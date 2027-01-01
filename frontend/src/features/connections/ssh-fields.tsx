@@ -13,7 +13,7 @@ import type {
   ConnectionFormInput,
   ConnectionFormValues,
 } from "./connection-form-schema"
-import { Field } from "./form-field"
+import { Field, type FormLayout } from "./form-field"
 import { keepsSecret, sshAuthSchema } from "./ssh-schema"
 
 const text = strings.connections.ssh
@@ -22,10 +22,12 @@ const text = strings.connections.ssh
 export function SSHFields({
   form,
   saved,
+  layout,
 }: {
   form: UseFormReturn<ConnectionFormInput, unknown, ConnectionFormValues>
   // The SSH settings of the connection being edited.
   saved?: model.SSH
+  layout: FormLayout
 }) {
   const { register, control, setValue, watch, formState } = form
   const errors = formState.errors.ssh
@@ -38,7 +40,7 @@ export function SSHFields({
       <label className="flex items-start gap-2 text-sm">
         <input
           type="checkbox"
-          className="mt-0.5 size-4 accent-ps-accent"
+          className="mt-0.5 size-4 flex-none accent-ps-accent"
           {...register("ssh.enabled")}
         />
         <span>
@@ -52,7 +54,7 @@ export function SSHFields({
             id="ssh-host"
             label={text.host}
             error={errors?.host?.message}
-            layout="dialog"
+            layout={layout}
           >
             <Input
               id="ssh-host"
@@ -66,7 +68,7 @@ export function SSHFields({
             id="ssh-port"
             label={text.port}
             error={errors?.port?.message}
-            layout="dialog"
+            layout={layout}
           >
             <Input
               id="ssh-port"
@@ -79,7 +81,7 @@ export function SSHFields({
             id="ssh-user"
             label={text.user}
             error={errors?.user?.message}
-            layout="dialog"
+            layout={layout}
           >
             <Input
               id="ssh-user"
@@ -89,7 +91,7 @@ export function SSHFields({
               {...register("ssh.user")}
             />
           </Field>
-          <Field id="ssh-auth" label={text.auth} layout="dialog">
+          <Field id="ssh-auth" label={text.auth} layout={layout}>
             <Controller
               control={control}
               name="ssh.auth"
@@ -124,7 +126,7 @@ export function SSHFields({
               id="ssh-key"
               label={text.keyPath}
               error={errors?.keyPath?.message}
-              layout="dialog"
+              layout={layout}
             >
               <Input
                 id="ssh-key"
@@ -140,7 +142,7 @@ export function SSHFields({
             <Field
               id="ssh-secret"
               label={auth === "key" ? text.passphrase : text.password}
-              layout="dialog"
+              layout={layout}
             >
               <Input
                 id="ssh-secret"

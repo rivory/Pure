@@ -149,7 +149,7 @@ export function PasswordPromptDialog() {
       }}
     >
       <DialogContent
-        className="sm:max-w-[425px]"
+        className="sm:max-w-[440px]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           const input = passwordInput.current ?? sshInput.current

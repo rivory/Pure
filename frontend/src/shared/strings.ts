@@ -24,6 +24,8 @@ export const strings = {
     requestFailedTitle: "Uh oh! Something went wrong.",
     requestProblem: "There was a problem with your request.",
     tryAgain: "Try again",
+    copyFailed: "Could not copy",
+    copyFailedBody: "The clipboard refused it. Try again.",
   },
 
   app: {

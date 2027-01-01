@@ -182,7 +182,7 @@ function ResultBody({
           {bar}
           <div
             role="alert"
-            className="fr-in m-4 flex flex-col gap-2 rounded-xl border border-ps-err p-4"
+            className="fr-in m-4 flex flex-col gap-2 rounded-lg border border-ps-err p-4"
           >
             <span className="font-medium text-ps-err">{text.queryFailed}</span>
             <span className="text-ps-text2">{run.error?.message}</span>
@@ -481,7 +481,7 @@ function Done({
             <>
               <div
                 role="alert"
-                className="fr-in m-4 flex flex-col gap-1 rounded-xl border border-ps-err px-4 py-3"
+                className="fr-in m-4 flex flex-col gap-1 rounded-lg border border-ps-err px-4 py-3"
               >
                 <span className="font-medium text-ps-err">
                   {text.stoppedAt(failed.index + 1)}
@@ -524,7 +524,7 @@ function Cancelled({
   return (
     <div
       role="status"
-      className="fr-in m-4 flex flex-col gap-2 rounded-xl border border-ps-line p-4"
+      className="fr-in m-4 flex flex-col gap-2 rounded-lg border border-ps-line p-4"
     >
       <span className="font-medium">
         {text.cancelledAfter(Math.round((failed?.durationMs ?? 0) / 1000))}

@@ -383,13 +383,17 @@ export function ConnectionForm({
         control={control}
         name="sslMode"
         render={({ field }) => (
-          <SSLModeSelect value={field.value} onChange={field.onChange} />
+          <SSLModeSelect
+            value={field.value}
+            onChange={field.onChange}
+            layout={layout}
+          />
         )}
       />
       {remote && (sslMode === "disable" || sslMode === "require") && (
         <p
           role="status"
-          className="col-span-3 rounded-md border border-ps-line bg-ps-raise px-3 py-2 text-sm text-ps-warn"
+          className="rounded-md border border-ps-line bg-ps-raise px-3 py-2 text-sm text-ps-warn"
         >
           {text.remoteWarning}
         </p>
@@ -424,12 +428,12 @@ export function ConnectionForm({
           )}
         />
       )}
-      <SSHFields form={form} saved={connection?.ssh} />
+      <SSHFields form={form} saved={connection?.ssh} layout={layout} />
       {keychain && (
         <label className="flex items-start gap-2 text-sm">
           <input
             type="checkbox"
-            className="mt-0.5 size-4 accent-ps-accent"
+            className="mt-0.5 size-4 flex-none accent-ps-accent"
             {...register("savePassword")}
           />
           <span>
@@ -468,7 +472,7 @@ export function ConnectionForm({
       <label className="flex items-start gap-2 text-sm">
         <input
           type="checkbox"
-          className="mt-0.5 size-4 accent-ps-accent"
+          className="mt-0.5 size-4 flex-none accent-ps-accent"
           {...register("production")}
         />
         <span>
@@ -479,7 +483,7 @@ export function ConnectionForm({
       <label className="flex items-start gap-2 text-sm">
         <input
           type="checkbox"
-          className="mt-0.5 size-4 accent-ps-accent"
+          className="mt-0.5 size-4 flex-none accent-ps-accent"
           {...register("readOnly")}
         />
         <span>
@@ -494,9 +498,9 @@ export function ConnectionForm({
     // The first run: two columns of fields, the Advanced group above the row of
     // buttons, and the toggle for it in that row.
     return (
-      <form onSubmit={submit} noValidate className="grid gap-3">
+      <form onSubmit={submit} noValidate className="grid gap-4">
         {urlField}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-4">
           {fields}
           {safety}
         </div>
@@ -506,7 +510,7 @@ export function ConnectionForm({
               id="advanced"
               role="group"
               aria-label={text.advanced}
-              className="mb-3 rounded-xl border border-ps-line p-3"
+              className="mb-3 rounded-lg border border-ps-line p-4"
             >
               {advanced}
             </div>

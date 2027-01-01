@@ -257,7 +257,7 @@ export function RowsTable({
       <ContextMenu>
         <ContextMenuTrigger>
           <div
-            className="min-w-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ps-link"
+            className="min-w-0 flex-1 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ps-muted"
             ref={region}
             tabIndex={0}
             role="region"
@@ -343,7 +343,7 @@ export function RowsTable({
                   <tr
                     key={r}
                     aria-selected={isSelected(selection, firstRow + r)}
-                    className="aria-selected:bg-ps-link/15"
+                    className="group/row aria-selected:bg-ps-link/15"
                     onClick={(e) => click(e, firstRow + r)}
                     // Shift and Cmd pick rows, not text.
                     onMouseDown={(e) => {
@@ -351,7 +351,13 @@ export function RowsTable({
                         e.preventDefault()
                     }}
                   >
-                    <td className="h-7 border-b border-ps-line px-3 text-right text-ps-muted">
+                    <td
+                      className={cn(
+                        "h-7 border-b border-ps-line px-3 text-right text-ps-muted",
+                        editing?.staged[editing.rowIds[r]]?.deleted &&
+                          "bg-ps-raise text-ps-warn shadow-[inset_2px_0_0_var(--ps-warn)]",
+                      )}
+                    >
                       {firstRow + r + 1}
                     </td>
                     {row.map((read, c) => {
@@ -408,8 +414,12 @@ export function RowsTable({
                             found === "current" &&
                               "outline outline-2 -outline-offset-2 outline-ps-warn",
                             (staged || change?.deleted) &&
-                              "bg-ps-raise text-ps-warn shadow-[inset_2px_0_0_var(--ps-warn)]",
-                            change?.deleted && "line-through",
+                              "bg-ps-raise text-ps-warn",
+                            // A deleted row has its mark once, at its number.
+                            change?.deleted
+                              ? "line-through"
+                              : staged &&
+                                  "shadow-[inset_2px_0_0_var(--ps-warn)]",
                           )}
                         >
                           {field ?? (

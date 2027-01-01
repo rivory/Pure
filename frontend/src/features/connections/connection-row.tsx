@@ -1,4 +1,4 @@
-import { Activity, Copy, Pencil, PlugZap, Trash2 } from "lucide-react"
+import { Activity, Copy, Pencil, Trash2 } from "lucide-react"
 import { toAppError, type model } from "@/api"
 import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
@@ -8,7 +8,7 @@ import { useDuplicateConnection, useTestConnection } from "./queries"
 const text = strings.connections.manage
 
 const iconButton =
-  "aspect-square rounded-lg p-2 text-ps-text2 transition-colors hover:bg-ps-raise hover:text-ps-text disabled:opacity-50"
+  "aspect-square rounded-md p-2 text-ps-text2 transition-colors hover:bg-ps-raise hover:text-ps-text disabled:opacity-50"
 
 // A connection in the list: a click selects it, and the buttons test,
 // duplicate, edit and delete it. The result of a test stays in the row.
@@ -29,18 +29,15 @@ export function ConnectionRow({
   return (
     <div
       className={cn(
-        "group w-full transition-colors hover:bg-ps-raise",
+        "w-full transition-colors hover:bg-ps-raise",
         !last && "border-b border-border",
       )}
     >
       <div className="flex items-center text-left">
         <button
-          className="flex min-w-0 flex-grow cursor-pointer items-center p-4 focus-visible:-outline-offset-2"
+          className="flex min-w-0 flex-grow cursor-pointer items-center px-4 py-3 focus-visible:-outline-offset-2"
           onClick={onSelect}
         >
-          <div className="mr-4 flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground transition-colors group-hover:bg-ps-ok group-hover:text-ps-bg">
-            <PlugZap className="size-4" />
-          </div>
           <div className="min-w-0 flex-1 text-left">
             <div className="truncate font-medium">{connection.name}</div>
             <div className="truncate text-sm text-ps-text2">
@@ -74,7 +71,7 @@ export function ConnectionRow({
             connection={connection}
           />
           <button
-            className="aspect-square rounded-lg p-2 text-ps-text2 transition-colors hover:bg-ps-danger hover:text-ps-onerr"
+            className="aspect-square rounded-md p-2 text-ps-text2 transition-colors hover:bg-ps-danger hover:text-ps-onerr"
             onClick={onDelete}
             aria-label={strings.connections.deleteConnection(connection.name)}
           >
