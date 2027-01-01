@@ -24,6 +24,7 @@ const maxChanges = 1000
 const (
 	ChangeUpdate = "update"
 	ChangeDelete = "delete"
+	ChangeInsert = "insert"
 )
 
 // ChangeSet is a list of changes to apply together.
@@ -31,13 +32,16 @@ type ChangeSet struct {
 	Changes []Change `json:"changes"`
 }
 
-// Change is an update or a delete of one row.
+// Change is an update or a delete of one row, or a new row for the table of the
+// result set.
 type Change struct {
 	ResultID string `json:"resultId"`
-	// Row is the number of the row in the result set (see Page.RowIDs).
+	// Row is the number of the row in the result set (see Page.RowIDs). A new row
+	// has none yet, so it is not looked at.
 	Row  int    `json:"row"`
 	Kind string `json:"kind"`
-	// Set holds the new values of an update.
+	// Set holds the new values of an update, and those of a new row: a column that
+	// is not in it gets its default.
 	Set []CellChange `json:"set,omitempty"`
 }
 
@@ -67,10 +71,12 @@ type ReviewTable struct {
 	Table   string `json:"table"`
 	Updates int    `json:"updates"`
 	Deletes int    `json:"deletes"`
+	Inserts int    `json:"inserts"`
 }
 
 // ReviewChange is one change with the values before and after. For a delete the
-// cells are those on screen, and have no After.
+// cells are those on screen, and have no After. A new row has no Key, and its
+// cells are the values given, with no Before.
 type ReviewChange struct {
 	// Index is the place of the change in the change set.
 	Index int          `json:"index"`
@@ -87,7 +93,8 @@ type ReviewCell struct {
 	After  *string `json:"after"`
 }
 
-// planned is a change with the row, the table and the values it is about.
+// planned is a change with the row, the table and the values it is about. A new
+// row has neither row nor hashes.
 type planned struct {
 	Change
 	index   int
@@ -97,12 +104,31 @@ type planned struct {
 	hashes  []uint64
 }
 
+// planOne finds what a change is about, without checking the change itself.
+func (s *Session) planOne(c Change) (planned, error) {
+	e, info, err := s.engine.results.editing(c.ResultID, s.id)
+	if err != nil {
+		return planned{}, err
+	}
+	p := planned{Change: c, info: info, columns: e.columns}
+	if c.Kind == ChangeInsert {
+		return p, nil
+	}
+	n := len(e.columns)
+	if c.Row < 0 || c.Row >= len(e.rows) || len(e.hashes) != len(e.rows)*n {
+		return planned{}, invalid("That row is not in the result.")
+	}
+	p.row, p.hashes = e.rows[c.Row], e.hashes[c.Row*n:(c.Row+1)*n]
+	return p, nil
+}
+
 func invalid(format string, args ...any) error {
 	return apperr.New(apperr.CodeValidation, fmt.Sprintf(format, args...))
 }
 
 // plan checks a change set against the result sets it is about, and orders it by
-// result and row. infoOf gives what is known of the table of a result set now.
+// result and row. The new rows come last, in the order they were added, so that
+// they can take a unique value that another change frees. infoOf gives what is known of the table of a result set now.
 func (s *Session) plan(set ChangeSet, infoOf func(resultID string, known *editInfo) (*editInfo, error)) ([]planned, error) {
 	if len(set.Changes) == 0 {
 		return nil, invalid("There is nothing to apply.")
@@ -115,45 +141,54 @@ func (s *Session) plan(set ChangeSet, infoOf func(resultID string, known *editIn
 	seen := map[string]bool{}
 	out := make([]planned, 0, len(set.Changes))
 	for i, c := range set.Changes {
-		e, info, err := s.engine.results.editing(c.ResultID, s.id)
+		p, err := s.planOne(c)
 		if err != nil {
 			return nil, err
 		}
+		p.index = i
 		if infoOf != nil {
-			if info, err = infoOf(c.ResultID, info); err != nil {
+			if p.info, err = infoOf(c.ResultID, p.info); err != nil {
 				return nil, err
 			}
 		}
 		if _, ok := results[c.ResultID]; !ok {
 			results[c.ResultID] = len(results)
 		}
-		n := len(e.columns)
-		if c.Row < 0 || c.Row >= len(e.rows) || len(e.hashes) != len(e.rows)*n {
-			return nil, invalid("That row is not in the result.")
-		}
-		p := planned{
-			Change: c, index: i, info: info, columns: e.columns,
-			row: e.rows[c.Row], hashes: e.hashes[c.Row*n : (c.Row+1)*n],
-		}
 		if err := p.check(); err != nil {
 			return nil, err
 		}
+		if c.Kind == ChangeInsert {
+			out = append(out, p)
+			continue
+		}
 
 		// A query can give the same row twice (unnest in its columns).
-		id := info.name
-		for _, k := range info.key {
+		id := p.info.name
+		for _, k := range p.info.key {
 			id += "\x00" + strconv.Quote(p.keyText(k))
 		}
 		if seen[id] {
-			return nil, invalid("Two changes are for the same row of %s.", info.name)
+			return nil, invalid("Two changes are for the same row of %s.", p.info.name)
 		}
 		seen[id] = true
 		out = append(out, p)
 	}
 	slices.SortStableFunc(out, func(a, b planned) int {
-		return cmp.Or(cmp.Compare(results[a.ResultID], results[b.ResultID]), cmp.Compare(a.Row, b.Row))
+		by := cmp.Or(cmp.Compare(results[a.ResultID], results[b.ResultID]), cmp.Compare(a.isNew(), b.isNew()))
+		if by != 0 || a.Kind == ChangeInsert {
+			return by
+		}
+		return cmp.Compare(a.Row, b.Row)
 	})
 	return out, nil
+}
+
+// isNew is 1 for a new row, to sort by.
+func (p *planned) isNew() int {
+	if p.Kind == ChangeInsert {
+		return 1
+	}
+	return 0
 }
 
 // check refuses what cannot be written, before anything is sent.
@@ -167,25 +202,32 @@ func (p *planned) check() error {
 			return invalid("A deleted row has no new values.")
 		}
 		return nil
+	case ChangeInsert:
+		if !p.info.edit.CanInsert {
+			return invalid("Rows cannot be added to %s here.", p.info.name)
+		}
 	case ChangeUpdate:
+		if len(p.Set) == 0 {
+			return invalid("There is nothing to change in this row.")
+		}
 	default:
 		return invalid("Unknown kind of change: %q.", p.Kind)
 	}
 
-	if len(p.Set) == 0 {
-		return invalid("There is nothing to change in this row.")
-	}
 	attnums := map[int]bool{}
 	for _, c := range p.Set {
 		if c.Column < 0 || c.Column >= len(p.columns) {
 			return invalid("That column is not in the result.")
 		}
 		can, col := p.info.edit.Columns[c.Column], p.info.columns[c.Column]
-		if !can.Editable {
+		if p.Kind == ChangeInsert && !can.Insertable {
+			return invalid("%s cannot be filled in. %s", p.columns[c.Column].Name, can.InsertReason)
+		}
+		if p.Kind == ChangeUpdate && !can.Editable {
 			return invalid("%s cannot be changed. %s", p.columns[c.Column].Name, can.Reason)
 		}
 		if attnums[can.Attnum] {
-			return invalid("%s is changed twice in the same row.", col.plain)
+			return invalid("%s has two values in the same row.", col.plain)
 		}
 		attnums[can.Attnum] = true
 		if c.Value == nil {
@@ -236,9 +278,12 @@ func review(plans []planned) *Review {
 			tables[p.info.name] = at
 			out.Tables = append(out.Tables, ReviewTable{Table: p.info.name})
 		}
-		if p.Kind == ChangeDelete {
+		switch p.Kind {
+		case ChangeDelete:
 			out.Tables[at].Deletes++
-		} else {
+		case ChangeInsert:
+			out.Tables[at].Inserts++
+		default:
 			out.Tables[at].Updates++
 		}
 		out.Changes = append(out.Changes, p.review())
@@ -253,6 +298,12 @@ func review(plans []planned) *Review {
 
 func (p *planned) review() ReviewChange {
 	out := ReviewChange{Index: p.index, Kind: p.Kind, Table: p.info.name, Key: []ReviewCell{}, Cells: []ReviewCell{}}
+	if p.Kind == ChangeInsert {
+		for _, c := range p.Set {
+			out.Cells = append(out.Cells, ReviewCell{Column: p.info.columns[c.Column].plain, After: c.Value})
+		}
+		return out
+	}
 	before := func(column int) ReviewCell {
 		cell := ReviewCell{Column: p.info.columns[column].plain}
 		if v := p.row[column]; v != nil {
@@ -286,6 +337,14 @@ func (p *planned) review() ReviewChange {
 
 // sql writes the change as a statement to read, with its values in it.
 func (p *planned) sql() string {
+	if p.Kind == ChangeInsert {
+		return p.insert(func(c CellChange) string {
+			if c.Value == nil {
+				return "NULL"
+			}
+			return p.literal(c.Column, *c.Value)
+		}) + ";"
+	}
 	where := make([]string, 0, len(p.info.key)+len(p.Set))
 	for _, k := range p.info.key {
 		where = append(where, p.info.columns[k].name+" = "+p.literal(k, p.row[k]))
@@ -310,6 +369,19 @@ func (p *planned) sql() string {
 		}
 	}
 	return "UPDATE " + p.info.name + "\nSET " + strings.Join(sets, ", ") + "\nWHERE " + strings.Join(where, " AND ") + ";"
+}
+
+// insert writes the INSERT of a new row, with each value as value gives it. The
+// columns left out are not named, so the database fills them in.
+func (p *planned) insert(value func(CellChange) string) string {
+	if len(p.Set) == 0 {
+		return "INSERT INTO " + p.info.name + " DEFAULT VALUES"
+	}
+	names, values := make([]string, len(p.Set)), make([]string, len(p.Set))
+	for i, c := range p.Set {
+		names[i], values[i] = p.info.columns[c.Column].name, value(c)
+	}
+	return "INSERT INTO " + p.info.name + " (" + strings.Join(names, ", ") + ")\nVALUES (" + strings.Join(values, ", ") + ")"
 }
 
 func (p *planned) literal(column int, v any) string {

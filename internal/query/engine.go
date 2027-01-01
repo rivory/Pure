@@ -82,6 +82,13 @@ func (e *Engine) RowIDs(resultID string, column int, desc bool, spans []Span) ([
 	return e.results.rowIDs(resultID, column, desc, spans)
 }
 
+// Locate returns the places of the rows that a change set added (see
+// ApplyResult.Added) in a result set, in the order of GetSortedPage, or of
+// GetPage when column is -1. A row that the query does not return has none.
+func (e *Engine) Locate(resultID string, added []string, column int, desc bool) ([]int, error) {
+	return e.results.locate(resultID, added, column, desc)
+}
+
 // Hold keeps a result set in memory while the user edits it, whatever else is
 // run, until it is let go or its session ends.
 func (e *Engine) Hold(resultID string, held bool) error {

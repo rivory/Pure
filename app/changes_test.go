@@ -27,7 +27,7 @@ func TestAppliedChangesAreOneHistoryEntry(t *testing.T) {
 	api := &HistoryAPI{base: base, store: func() (historyStore, error) { return kept, nil }}
 	const sql = "UPDATE t\nSET password = 'hunter2'\nWHERE id = 1;"
 
-	api.recordChanges("c", "d", sql, time.Now(), &query.ApplyResult{Applied: true, Updated: 2, Deleted: 1}, nil)
+	api.recordChanges("c", "d", sql, time.Now(), &query.ApplyResult{Applied: true, Updated: 2, Deleted: 1, Inserted: 4}, nil)
 	api.recordChanges("c", "d", sql, time.Now(), &query.ApplyResult{Failed: &query.ApplyFailed{Message: "no"}}, nil)
 	api.recordChanges("c", "d", sql, time.Now(), nil, apperr.New(apperr.CodeConnRefused, "lost"))
 	for _, code := range []string{apperr.CodeConfirmProduction, apperr.CodeValidation, apperr.CodeBusy, apperr.CodeNotFound} {
@@ -37,7 +37,7 @@ func TestAppliedChangesAreOneHistoryEntry(t *testing.T) {
 	if len(kept.entries) != 3 {
 		t.Fatalf("%d entries, want 3", len(kept.entries))
 	}
-	if e := kept.entries[0]; e.Rows != 3 || e.Error != "" || e.SQL != "UPDATE t\nSET password = '***'\nWHERE id = 1;" {
+	if e := kept.entries[0]; e.Rows != 7 || e.Error != "" || e.SQL != "UPDATE t\nSET password = '***'\nWHERE id = 1;" {
 		t.Errorf("applied = %+v", e)
 	}
 	if kept.entries[1].Error != "no" || kept.entries[2].Error != "lost" {
@@ -54,6 +54,9 @@ func TestChangesNeedAnOpenSession(t *testing.T) {
 	}
 	if _, err := q.CellText("s", "r", 0, 0); codeOf(t, err) != apperr.CodeNotFound {
 		t.Errorf("CellText = %v", err)
+	}
+	if _, err := q.RowValues("s", "r", 0); codeOf(t, err) != apperr.CodeNotFound {
+		t.Errorf("RowValues = %v", err)
 	}
 	if _, err := q.Apply("s", "not-a-uuid", query.ChangeSet{}, false); codeOf(t, err) != apperr.CodeValidation {
 		t.Errorf("Apply with a bad run id = %v", err)

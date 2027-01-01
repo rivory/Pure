@@ -114,6 +114,8 @@ func (f fakeQuery) Find(string, string, int, bool) (query.Found, error) {
 func (f fakeQuery) RowIDs(string, int, bool, []query.Span) ([]int, error) { return []int{}, f.err }
 func (f fakeQuery) Hold(string, bool) error                               { return f.err }
 
+func (f fakeQuery) Locate(string, []string, int, bool) ([]int, error) { return []int{}, f.err }
+
 func (f fakeQuery) GetPage(string, int, int) (query.Page, error) {
 	return query.Page{Total: 3}, f.err
 }
@@ -166,6 +168,7 @@ func calls(err error) map[string]error {
 	}
 	_, out["GetPage"] = q.GetPage("x", 0, 10)
 	_, out["RowIDs"] = q.RowIDs("x", -1, false, nil)
+	_, out["Locate"] = q.Locate("x", nil, -1, false)
 	out["Hold"] = q.Hold("x", true)
 	_, out["ExportPreview"] = q.ExportPreview(query.ExportSpec{Format: "csv"})
 
@@ -254,7 +257,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 	}{
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "DuplicateConnection", "KeychainAvailable", "ListConnections", "SetActiveConnection", "TestConnection", "TestSettings", "TrustSSHHost", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetSnapshot", "ListDatabaseNames"}},
-		{&QueryAPI{}, []string{"Apply", "Cancel", "CellText", "CloseAllSessions", "CloseSession", "CopyResult", "Explain", "ExportPreview", "ExportResult", "Find", "GetPage", "GetSortedPage", "Hold", "OpenSession", "Preview", "RowIDs", "Run", "Statements"}},
+		{&QueryAPI{}, []string{"Apply", "Cancel", "CellText", "CloseAllSessions", "CloseSession", "CopyResult", "Explain", "ExportPreview", "ExportResult", "Find", "GetPage", "GetSortedPage", "Hold", "Locate", "OpenSession", "Preview", "RowIDs", "RowValues", "Run", "Statements"}},
 		{&TabsAPI{}, []string{"LoadTabs", "SaveTabs"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
 		{&SettingsAPI{}, nil},
@@ -307,6 +310,8 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&QueryAPI{}, "Apply", "string,string,query.ChangeSet,bool -> *query.ApplyResult,error"},
 		{&QueryAPI{}, "Preview", "string,query.ChangeSet -> *query.Review,error"},
 		{&QueryAPI{}, "CellText", "string,string,int,int -> string,error"},
+		{&QueryAPI{}, "RowValues", "string,string,int -> []query.CellChange,error"},
+		{&QueryAPI{}, "Locate", "string,[]string,int,bool -> []int,error"},
 		{&QueryAPI{}, "RowIDs", "string,int,bool,[]query.Span -> []int,error"},
 		{&QueryAPI{}, "Hold", "string,bool -> error"},
 		{&QueryAPI{}, "Explain", "string,string,query.ExplainRequest -> *query.Plan,error"},

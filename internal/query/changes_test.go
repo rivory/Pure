@@ -477,7 +477,7 @@ func TestApplyRefusesBeforeItStarts(t *testing.T) {
 		"nothing":            {ChangeSet{}, apperr.CodeValidation},
 		"too many":           {many, apperr.CodeValidation},
 		"no values":          {ChangeSet{Changes: []Change{{ResultID: set.ID, Kind: ChangeUpdate}}}, apperr.CodeValidation},
-		"unknown kind":       {ChangeSet{Changes: []Change{{ResultID: set.ID, Kind: "insert"}}}, apperr.CodeValidation},
+		"unknown kind":       {ChangeSet{Changes: []Change{{ResultID: set.ID, Kind: "upsert"}}}, apperr.CodeValidation},
 		"the key":            {ChangeSet{Changes: []Change{update(set, 0, 0, "5")}}, apperr.CodeValidation},
 		"no such column":     {ChangeSet{Changes: []Change{update(set, 0, 2, "5")}}, apperr.CodeValidation},
 		"no such row":        {ChangeSet{Changes: []Change{update(set, 2, 1, "5")}}, apperr.CodeValidation},
