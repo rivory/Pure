@@ -113,6 +113,6 @@ Things we want to remember but are not building yet.
 
 - **`>` for commands (done):** as in VS Code, `>` in the palette shows commands and plain text searches content, today the query history.
 
-### Creating and importing tables
+### Creating tables, and importing into a new one
 
-- **Status:** left out of the SQL mode design on purpose. To work out when we come back to it: creating a table from the structure tab, importing from CSV, and how both go through the same approval and undo as other changes.
+- **Status:** left out of the SQL mode design on purpose. To work out when we come back to it: creating a table from the structure tab or from a CSV file (importing into a table that exists is built), and how both go through the same approval and undo as other changes.

@@ -106,6 +106,19 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - Only a plain `SELECT` from one table with its primary key can be edited, outside an open transaction. Double-click a cell of another result to read why it cannot.
 - Results are capped at 50,000 rows and 64 MB in total. Server notices appear under **Messages**. Cancel stops a run; if the connection drops, **Reconnect** opens a new session.
 
+### Importing a CSV file
+
+**Import CSV** (the File menu on macOS, or Cmd/Ctrl+Shift+P) copies a file into a table that exists.
+
+- The separator (comma, semicolon, tab or bar), the encoding (UTF-8, UTF-16 with its byte order mark, Windows-1252) and the line of names are guessed, and can be changed. The first rows are shown as they will be read.
+- An empty value is NULL and `""` is an empty text, as in the files pureSQL exports. You can also read every empty value, or the word `NULL`, as NULL.
+- Columns are matched by name, whatever the case, spaces and underscores; each can go elsewhere or be skipped. A column that is not in the file gets its default. Generated columns and `GENERATED ALWAYS AS IDENTITY` columns cannot be imported.
+- All of it is written in one transaction, or nothing is. An error gives the line of the file, and the column and the value when PostgreSQL names them; a missing foreign key is reported without a line. Cancelling leaves no row.
+- The file is never loaded in memory, and the statement timeout of the connection does not apply. You can hide the window and keep working.
+- Numbers that come from the file do not move a sequence on, so a later `INSERT` can hit one that is taken: the form warns about it, and about triggers.
+- Not possible: a read-only connection, a view, and a table whose row-level security applies to your user. A production connection asks first.
+- Not built: creating a table from a file, and skipping rows that are there already.
+
 ### Keyboard shortcuts
 
 Cmd is the modifier on macOS, Ctrl elsewhere.
@@ -212,6 +225,7 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Functions, sequences and enum types in the tree
 - [x] Editing with review: staged cell edits and row deletes, applied in one transaction
 - [x] Export of a result to a file, with every row of a result that was cut short
+- [x] Import of a CSV file into a table that exists
 - [x] A plan viewer for EXPLAIN and EXPLAIN ANALYZE
 - [x] Relations from the foreign keys: a drawn map, one table with what it links to, a list, and the `JOIN` of a link or of the path between two tables
 - [x] Connect through an SSH tunnel; test and duplicate a connection from the list
@@ -220,7 +234,7 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 
 ### Not planned
 
-Databases other than PostgreSQL, creating and importing tables, branching workflows, and AI inside the SQL editor (the last two are parked in [`docs/ideas.md`](docs/ideas.md)).
+Databases other than PostgreSQL, creating a table from a file, branching workflows, and AI inside the SQL editor (the last two are parked in [`docs/ideas.md`](docs/ideas.md)).
 
 ## CI
 
