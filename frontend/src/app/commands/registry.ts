@@ -103,6 +103,25 @@ export function listSections(
     .filter((section) => section.commands.length > 0)
 }
 
+// The command with this id. When it is not enabled, the enabled one that has its
+// key now, if any: while a file is written, Cmd+E shows its progress.
+export function findById(
+  commands: Readonly<Record<string, Command>>,
+  id: string,
+): Command | undefined {
+  const command = commands[id] as Command | undefined
+  if (!command || isEnabled(command)) return command
+  const { shortcut } = command
+  return (
+    shortcut &&
+    findByShortcut(commands, {
+      key: shortcut.key,
+      shiftKey: !!shortcut.shift,
+      altKey: !!shortcut.alt,
+    })
+  )
+}
+
 // The enabled command a key press is the shortcut of, if any. The caller has
 // checked that Cmd or Ctrl is down.
 export function findByShortcut(

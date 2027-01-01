@@ -19,13 +19,17 @@ const text = strings.settings
 const themes: readonly Theme[] = ["dark", "light"]
 const motions: readonly Motion[] = ["system", "full", "calm", "off"]
 const sections = ["general", "shortcuts"] as const
+type Section = (typeof sections)[number]
 
 // The settings of the app. It has no trigger: the caller says when it is open.
 export function SettingsDialog({
   open,
   onOpenChange,
+  section,
 }: {
   open: boolean
+  // The section it opens on, the first one by default.
+  section?: Section
   onOpenChange: (open: boolean) => void
 }) {
   const first = useRef<HTMLButtonElement>(null)
@@ -41,15 +45,21 @@ export function SettingsDialog({
           first.current?.focus()
         }}
       >
-        <Sections first={first} />
+        <Sections first={first} start={section} />
       </WindowContent>
     </Dialog>
   )
 }
 
-// Mounted when the window opens, so that it starts on the first section.
-function Sections({ first }: { first: RefObject<HTMLButtonElement | null> }) {
-  const [section, setSection] = useState<(typeof sections)[number]>("general")
+// Mounted when the window opens, so that it starts on the section asked for.
+function Sections({
+  first,
+  start = "general",
+}: {
+  first: RefObject<HTMLButtonElement | null>
+  start?: Section
+}) {
+  const [section, setSection] = useState<Section>(start)
 
   return (
     <div className="flex min-h-0 flex-1 border-t border-ps-line">
@@ -57,10 +67,10 @@ function Sections({ first }: { first: RefObject<HTMLButtonElement | null> }) {
         aria-label={text.sectionsLabel}
         className="flex w-46 flex-none flex-col gap-1 border-r border-ps-line p-3"
       >
-        {sections.map((name, i) => (
+        {sections.map((name) => (
           <WindowNavItem
             key={name}
-            ref={i === 0 ? first : undefined}
+            ref={name === start ? first : undefined}
             current={name === section}
             onClick={() => setSection(name)}
           >

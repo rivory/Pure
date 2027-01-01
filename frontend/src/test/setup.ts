@@ -37,3 +37,9 @@ afterEach(() => {
 // scrolls something into view.
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
+
+// Wails puts its runtime on the window. Here no event ever comes: a test that
+// needs one mocks @/api.
+Object.assign(window, {
+  runtime: { EventsOnMultiple: () => () => undefined },
+})
