@@ -1,8 +1,16 @@
-import { Delete, Save, Search } from "../../wailsjs/go/app/SavedAPI"
+import {
+  Delete,
+  Rename,
+  Restore,
+  Save,
+  Search,
+} from "../../wailsjs/go/app/SavedAPI"
 import type { store } from "../../wailsjs/go/models"
 import { call } from "./call"
 
 export type SavedQuery = Omit<store.SavedQuery, "convertValues">
+// A saved query as it was when it was deleted, to give back to restore.
+export type DeletedQuery = store.DeletedQuery
 
 // save adds a saved query (id 0), or replaces the SQL of the one with the id.
 // VALIDATION says the name is taken, NOT_FOUND that it was deleted.
@@ -18,6 +26,18 @@ export function search(
   return call(() => Search(connectionUUID, needle))
 }
 
-export function remove(id: number): Promise<void> {
+// VALIDATION says the name is empty or taken, NOT_FOUND that it was deleted.
+export function rename(id: number, name: string): Promise<void> {
+  return call(() => Rename(id, name))
+}
+
+// remove deletes a saved query. The id of what it returns is 0 when it was gone.
+export function remove(id: number): Promise<DeletedQuery> {
   return call(() => Delete(id))
+}
+
+// restore undoes remove. The id can be another one. VALIDATION says the name
+// was taken meanwhile, NOT_FOUND that the connection was deleted.
+export function restore(deleted: DeletedQuery): Promise<store.SavedQuery> {
+  return call(() => Restore(deleted))
 }

@@ -16,7 +16,7 @@ export type {
   CsvTable,
   CsvTarget,
 } from "./csv-import"
-export type { SavedQuery } from "./saved"
+export type { DeletedQuery, SavedQuery } from "./saved"
 export type { ExportProgress, ExportSpec } from "./query"
 export * as appWindow from "./window"
 export * as clipboard from "./clipboard"
