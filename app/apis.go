@@ -42,6 +42,7 @@ type connectionService interface {
 type schemaService interface {
 	DatabaseNames(ctx context.Context, connUUID string) ([]string, error)
 	Snapshot(ctx context.Context, connUUID, database string, refresh bool) (*schema.Snapshot, error)
+	Definitions(ctx context.Context, connUUID, database string, oid uint32) (*schema.Definitions, error)
 }
 
 // tabStore is what TabsAPI needs of internal/store.
@@ -353,8 +354,8 @@ func (a *SchemaAPI) ListDatabaseNames(connUUID string) ([]string, error) {
 }
 
 // GetSnapshot returns the structure of a database of a saved connection (its
-// own database when database is empty): schemas, tables, views, columns, keys,
-// indexes and foreign keys. It is read once and kept; refresh reads it again.
+// own database when database is empty): schemas, tables, views, columns, keys
+// and foreign keys. It is read once and kept; refresh reads it again.
 func (a *SchemaAPI) GetSnapshot(connUUID, database string, refresh bool) (*schema.Snapshot, error) {
 	snap, err := a.svc().Snapshot(a.base(), connUUID, database, refresh)
 	if err != nil {
@@ -362,6 +363,18 @@ func (a *SchemaAPI) GetSnapshot(connUUID, database string, refresh bool) (*schem
 	}
 
 	return snap, nil
+}
+
+// GetDefinitions returns what one table or view of a database is made of, as
+// SQL: its constraints, its indexes and the SELECT of a view. oid is the one the
+// snapshot gives.
+func (a *SchemaAPI) GetDefinitions(connUUID, database string, oid uint32) (*schema.Definitions, error) {
+	defs, err := a.svc().Definitions(a.base(), connUUID, database, oid)
+	if err != nil {
+		return nil, fail("GetDefinitions", err)
+	}
+
+	return defs, nil
 }
 
 // TabsAPI keeps the query tabs from one run of the application to the next.

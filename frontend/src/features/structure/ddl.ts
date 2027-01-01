@@ -1,9 +1,13 @@
-import type { Relation } from "@/api"
+import type { Definitions, Relation } from "@/api"
 import { quoteIdent } from "@/features/schema/tree-rows"
 import { needsQuotes } from "@/features/sql/schema-namespace"
 
 export const sqlIdent = (name: string) =>
   needsQuotes(name) ? quoteIdent(name) : name
+
+// A table or view with what the server writes for it in SQL.
+export type Described = Omit<Relation, "constraints" | "convertValues"> &
+  Omit<Definitions, "convertValues">
 
 type Column = Relation["columns"][number]
 
@@ -21,7 +25,7 @@ function columnOptions(c: Column): string[] {
 
 // The CREATE VIEW or CREATE MATERIALIZED VIEW of a view, from the SELECT the
 // server keeps for it, and the indexes of a materialized view.
-export function createView(schema: string, rel: Relation): string {
+export function createView(schema: string, rel: Described): string {
   const name = `${sqlIdent(schema)}.${sqlIdent(rel.name)}`
   const kind = rel.kind === "matview" ? "MATERIALIZED VIEW" : "VIEW"
   const indexes = rel.indexes ?? []
@@ -36,7 +40,7 @@ export function createView(schema: string, rel: Relation): string {
 
 // The CREATE TABLE of a table, rebuilt from what the catalog says: its columns,
 // constraints and indexes. It is close to what pg_dump writes, not identical.
-export function createTable(schema: string, rel: Relation): string {
+export function createTable(schema: string, rel: Described): string {
   const name = `${sqlIdent(schema)}.${sqlIdent(rel.name)}`
   const constraints = rel.constraints ?? []
   const lines = [

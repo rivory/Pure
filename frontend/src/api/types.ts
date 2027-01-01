@@ -17,5 +17,6 @@ export type ApplyResult = query.ApplyResult
 export type Snapshot = schema.Snapshot
 export type SchemaNode = schema.Schema
 export type Relation = schema.Relation
+export type Definitions = schema.Definitions
 
 export type SavedTab = model.Tab

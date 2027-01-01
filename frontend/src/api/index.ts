@@ -30,6 +30,7 @@ export type {
   ApplyResult,
   StatementResult,
   Snapshot,
+  Definitions,
   SchemaNode,
   Relation,
   SavedTab,

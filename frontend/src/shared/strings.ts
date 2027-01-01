@@ -602,6 +602,7 @@ export const strings = {
     showFor: (name: string) => `Show the structure of ${name}`,
     reading: "Reading the structure…",
     gone: (name: string) => `${name} no longer exists.`,
+    definitionsFailed: "The constraints and indexes could not be read.",
     kinds: {
       table: "table",
       partitioned: "partitioned table",

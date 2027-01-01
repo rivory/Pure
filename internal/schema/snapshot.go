@@ -4,7 +4,8 @@ import "time"
 
 // Snapshot is the structure of one database at one moment: its schemas with
 // their tables, views and columns, and the foreign keys between them. It is
-// read in one go (see read) and kept until the user refreshes it.
+// read in one go (see read) and kept until the user refreshes it. What only the
+// structure of one table shows is in Definitions.
 type Snapshot struct {
 	Database string    `json:"database"`
 	ReadAt   time.Time `json:"readAt"`
@@ -66,14 +67,9 @@ type Relation struct {
 	Rows *int64 `json:"rows"`
 	// CanSelect is false when the role may not read the relation. It is still
 	// listed, so the tree matches what \dt would show.
-	CanSelect bool `json:"canSelect"`
-	// Definition is the SELECT of a view or materialized view, as
-	// pg_get_viewdef prints it, without the closing semicolon. Empty for the
-	// other kinds.
-	Definition  string       `json:"definition,omitempty"`
+	CanSelect   bool         `json:"canSelect"`
 	Columns     []Column     `json:"columns"`
 	Constraints []Constraint `json:"constraints"`
-	Indexes     []Index      `json:"indexes"`
 }
 
 // Column is a column with its type as the server prints it.
@@ -101,22 +97,13 @@ const (
 // Constraint is a primary key, unique, foreign key, check or exclusion
 // constraint of a table.
 type Constraint struct {
-	Name       string   `json:"name"`
-	Kind       string   `json:"kind"`
-	Columns    []string `json:"columns"`
-	Definition string   `json:"definition"`
+	Name    string   `json:"name"`
+	Kind    string   `json:"kind"`
+	Columns []string `json:"columns"`
 	// For a foreign key: the table and columns it points to.
 	RefSchema  string   `json:"refSchema,omitempty"`
 	RefTable   string   `json:"refTable,omitempty"`
 	RefColumns []string `json:"refColumns,omitempty"`
-}
-
-// Index is an index of a table or materialized view.
-type Index struct {
-	Name       string `json:"name"`
-	Unique     bool   `json:"unique"`
-	Primary    bool   `json:"primary"`
-	Definition string `json:"definition"`
 }
 
 // ForeignKey is an edge of the foreign key graph.

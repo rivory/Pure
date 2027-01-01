@@ -9,7 +9,11 @@ import {
   OpenSession,
   Run,
 } from "../../wailsjs/go/app/QueryAPI"
-import { GetSnapshot, ListDatabaseNames } from "../../wailsjs/go/app/SchemaAPI"
+import {
+  GetDefinitions,
+  GetSnapshot,
+  ListDatabaseNames,
+} from "../../wailsjs/go/app/SchemaAPI"
 import { TitleBarPressedDouble } from "../../wailsjs/go/app/WindowAPI"
 import { AppError } from "./errors"
 import * as query from "./query"
@@ -27,6 +31,7 @@ vi.mock("../../wailsjs/go/app/QueryAPI", () => ({
   Run: vi.fn(),
 }))
 vi.mock("../../wailsjs/go/app/SchemaAPI", () => ({
+  GetDefinitions: vi.fn(),
   GetSnapshot: vi.fn(),
   ListDatabaseNames: vi.fn(),
 }))
@@ -55,6 +60,12 @@ describe("schema", () => {
     expect(ListDatabaseNames).toHaveBeenCalledWith("uuid-1")
     expect(GetSnapshot).toHaveBeenNthCalledWith(1, "uuid-1", "app", false)
     expect(GetSnapshot).toHaveBeenNthCalledWith(2, "uuid-1", "", true)
+
+    vi.mocked(GetDefinitions).mockResolvedValue({ indexes: [] } as never)
+    await expect(schema.getDefinitions("uuid-1", "app", 7)).resolves.toEqual({
+      indexes: [],
+    })
+    expect(GetDefinitions).toHaveBeenCalledWith("uuid-1", "app", 7)
   })
 
   it("closeAllSessions calls the bound method", async () => {

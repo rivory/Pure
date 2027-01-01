@@ -3,7 +3,6 @@ package schema
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,7 +13,11 @@ import (
 // and information_schema leaves out whatever the role does not own.
 //
 // All of it goes in one batch inside one read-only repeatable read transaction,
-// so it is one round trip and the six answers agree with each other.
+// so it is one round trip and the five answers agree with each other.
+//
+// What the server must write out as SQL (pg_get_constraintdef, pg_get_indexdef,
+// pg_get_viewdef) is not in it: on 10,000 tables that was most of the time, and
+// only the structure of one table shows it. See definitions.go.
 
 // notInternal leaves out the schemas that are never shown: TOAST and the
 // temporary schemas of other sessions.
@@ -30,8 +33,7 @@ const (
 	relationsSQL = `
 		SELECT c.oid::int8, n.nspname::text, c.relname::text, c.relkind::text,
 		       COALESCE(pn.nspname::text, ''), COALESCE(pc.relname::text, ''),
-		       c.reltuples::float8, has_table_privilege(c.oid, 'SELECT'),
-		       CASE WHEN c.relkind IN ('v', 'm') THEN COALESCE(pg_get_viewdef(c.oid, true), '') ELSE '' END
+		       c.reltuples::float8, has_table_privilege(c.oid, 'SELECT')
 		FROM pg_class c
 		JOIN pg_namespace n ON n.oid = c.relnamespace
 		LEFT JOIN pg_inherits i ON i.inhrelid = c.oid AND c.relispartition
@@ -43,7 +45,7 @@ const (
 	columnsSQL = `
 		SELECT a.attrelid::int8, a.attname::text, format_type(a.atttypid, a.atttypmod),
 		       a.attnotnull, COALESCE(pg_get_expr(d.adbin, d.adrelid), ''), a.attidentity::text,
-		       a.attgenerated <> ''
+		       a.attgenerated <> '', a.attnum
 		FROM pg_attribute a
 		JOIN pg_class c ON c.oid = a.attrelid
 		JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -52,30 +54,18 @@ const (
 		  AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND ` + notInternal + `
 		ORDER BY a.attrelid, a.attnum`
 
+	// constraintsSQL gives the columns of a key by their numbers. Looking up
+	// their names here would take two subqueries for each constraint, which was
+	// half of the time of this query on 28,000 of them: read does it.
 	constraintsSQL = `
 		SELECT con.conrelid::int8, con.conname::text, con.contype::text,
-		       ARRAY(SELECT a.attname::text FROM unnest(con.conkey) WITH ORDINALITY k(n, o)
-		             JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.n ORDER BY k.o),
-		       con.confrelid::int8,
-		       ARRAY(SELECT a.attname::text FROM unnest(con.confkey) WITH ORDINALITY k(n, o)
-		             JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.n ORDER BY k.o),
-		       pg_get_constraintdef(con.oid),
+		       con.conkey, con.confrelid::int8, con.confkey,
 		       con.confdeltype::text, con.contype = 'f' AND ` + keyIndexed + `, con.conparentid <> 0
 		FROM pg_constraint con
 		JOIN pg_class c ON c.oid = con.conrelid
 		JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE con.contype IN ('p', 'u', 'f', 'c', 'x') AND ` + notInternal + `
 		ORDER BY con.conrelid, con.contype, con.conname`
-
-	indexesSQL = `
-		SELECT i.indrelid::int8, ic.relname::text, i.indisunique, i.indisprimary,
-		       pg_get_indexdef(i.indexrelid)
-		FROM pg_index i
-		JOIN pg_class ic ON ic.oid = i.indexrelid
-		JOIN pg_class c ON c.oid = i.indrelid
-		JOIN pg_namespace n ON n.oid = c.relnamespace
-		WHERE c.relkind IN ('r', 'p', 'm') AND ` + notInternal + `
-		ORDER BY i.indrelid, ic.relname`
 
 	// objectsSQL lists functions, procedures, aggregates, sequences and enum
 	// types outside the system schemas. Members of extensions are left out,
@@ -163,7 +153,7 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // read only
 
 	var batch pgx.Batch
-	for _, q := range []string{schemasSQL, relationsSQL, columnsSQL, constraintsSQL, indexesSQL, objectsSQL} {
+	for _, q := range []string{schemasSQL, relationsSQL, columnsSQL, constraintsSQL, objectsSQL} {
 		batch.Queue(q)
 	}
 	results := tx.SendBatch(ctx, &batch)
@@ -196,7 +186,6 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 		ParentSchema, Parent string
 		Tuples               float64
 		CanSelect            bool
-		Definition           string
 	}
 	rows, err = results.Query()
 	if err != nil {
@@ -220,10 +209,8 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 			ParentSchema: r.ParentSchema,
 			Parent:       r.Parent,
 			CanSelect:    r.CanSelect,
-			Definition:   strings.TrimSuffix(strings.TrimSpace(r.Definition), ";"),
 			Columns:      []Column{},
 			Constraints:  []Constraint{},
-			Indexes:      []Index{},
 		}
 		if r.Tuples >= 0 {
 			n := int64(r.Tuples)
@@ -251,12 +238,30 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 		NotNull           bool
 		Default, Identity string
 		Generated         bool
+		Num               int16
 	}
 	columnRows, err := pgx.CollectRows(rows, pgx.RowToStructByPos[columnRow])
 	if err != nil {
 		return nil, err
 	}
+	// The names of the columns by table and number, for the keys that follow.
+	type columnKey struct {
+		oid int64
+		num int16
+	}
+	columnNames := make(map[columnKey]string, len(columnRows))
+	named := func(oid int64, nums []int16) []string {
+		names := make([]string, 0, len(nums))
+		for _, n := range nums {
+			// A check can name a system column, which is not listed.
+			if name, ok := columnNames[columnKey{oid, n}]; ok {
+				names = append(names, name)
+			}
+		}
+		return names
+	}
 	for _, r := range columnRows {
+		columnNames[columnKey{r.OID, r.Num}] = r.Name
 		if rel := relation(r.OID); rel != nil {
 			rel.Columns = append(rel.Columns, Column{
 				Name: r.Name, Type: r.Type, NotNull: r.NotNull,
@@ -274,10 +279,9 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 	type constraintRow struct {
 		OID        int64
 		Name, Kind string
-		Columns    []string
+		Columns    []int16
 		RefOID     int64
-		RefColumns []string
-		Definition string
+		RefColumns []int16
 		OnDelete   string
 		Indexed    bool
 		Inherited  bool
@@ -291,20 +295,20 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 		if rel == nil {
 			continue
 		}
-		c := Constraint{Name: r.Name, Kind: constraintKinds[r.Kind], Columns: r.Columns, Definition: r.Definition}
+		c := Constraint{Name: r.Name, Kind: constraintKinds[r.Kind], Columns: named(r.OID, r.Columns)}
 		if c.Kind == ConstraintForeign {
 			if ref := relation(r.RefOID); ref != nil {
 				c.RefSchema = snap.Schemas[byOID[r.RefOID].schema].Name
 				c.RefTable = ref.Name
-				c.RefColumns = r.RefColumns
+				c.RefColumns = named(r.RefOID, r.RefColumns)
 				snap.ForeignKeys = append(snap.ForeignKeys, ForeignKey{
 					Name:        r.Name,
 					FromSchema:  snap.Schemas[byOID[r.OID].schema].Name,
 					FromTable:   rel.Name,
-					FromColumns: r.Columns,
+					FromColumns: c.Columns,
 					ToSchema:    c.RefSchema,
 					ToTable:     c.RefTable,
-					ToColumns:   r.RefColumns,
+					ToColumns:   c.RefColumns,
 					OnDelete:    deleteRules[r.OnDelete],
 					Indexed:     r.Indexed,
 					Inherited:   r.Inherited,
@@ -312,27 +316,6 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 			}
 		}
 		rel.Constraints = append(rel.Constraints, c)
-	}
-
-	// Indexes.
-	rows, err = results.Query()
-	if err != nil {
-		return nil, err
-	}
-	type indexRow struct {
-		OID             int64
-		Name            string
-		Unique, Primary bool
-		Definition      string
-	}
-	indexRows, err := pgx.CollectRows(rows, pgx.RowToStructByPos[indexRow])
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range indexRows {
-		if rel := relation(r.OID); rel != nil {
-			rel.Indexes = append(rel.Indexes, Index{Name: r.Name, Unique: r.Unique, Primary: r.Primary, Definition: r.Definition})
-		}
 	}
 
 	// Functions, sequences and enum types.
