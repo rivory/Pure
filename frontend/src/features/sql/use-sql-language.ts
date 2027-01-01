@@ -3,7 +3,7 @@ import { PostgreSQL, sql } from "@codemirror/lang-sql"
 import { useSnapshotFor } from "@/features/schema/queries"
 import { useShownSchema } from "@/features/schema/use-shown-schema"
 import { completeColumns } from "./column-completion"
-import { schemaNamespace } from "./schema-namespace"
+import { completeNames } from "./name-completion"
 
 // The editor's language for a tab: PostgreSQL, completing from the schema of the
 // tab's connection and database. The tables of the schema the sidebar shows are
@@ -16,22 +16,12 @@ export function useSqlLanguage(connectionKey: string | null, database: string) {
 
   return useMemo(
     () => [
-      sql({
-        dialect: PostgreSQL,
-        upperCaseKeywords: true,
-        ...(snapshot
-          ? {
-              schema: schemaNamespace(snapshot, shown),
-              defaultSchema: shown || undefined,
-            }
-          : {}),
-      }),
+      sql({ dialect: PostgreSQL, upperCaseKeywords: true }),
       ...(snapshot
         ? [
-            PostgreSQL.language.data.of({
-              autocomplete: completeColumns(snapshot, shown),
-            }),
-          ]
+            completeNames(snapshot, shown),
+            completeColumns(snapshot, shown),
+          ].map((autocomplete) => PostgreSQL.language.data.of({ autocomplete }))
         : []),
     ],
     [snapshot, shown],

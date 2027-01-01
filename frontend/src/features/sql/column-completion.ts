@@ -21,23 +21,26 @@ const OTHERS = new Set(
   limit offset union intersect except window`.split(/\s+/),
 )
 
-interface Source {
+export interface Source {
   // What the statement calls it: the alias, or the name.
   ref: string
-  relation: Relation
+  aliased: boolean
+  // Undefined for what is not in the snapshot, such as the name of a WITH.
+  relation: Relation | undefined
 }
 
 const isName = (node: Node | null) =>
   !!node && /^(Quoted|Composite)?Identifier$/.test(node.name)
 
-// The parts of a name, as PostgreSQL reads them: lower case without quotes.
+// A name as PostgreSQL reads it: lower case without quotes.
+export const readName = (text: string) =>
+  text.startsWith('"')
+    ? text.slice(1, -1).replaceAll('""', '"')
+    : text.toLowerCase()
+
+// The parts of a name.
 function parts(doc: Text, node: Node): string[] {
-  const one = (n: Node) => {
-    const text = doc.sliceString(n.from, n.to)
-    return n.name === "QuotedIdentifier"
-      ? text.slice(1, -1).replaceAll('""', '"')
-      : text.toLowerCase()
-  }
+  const one = (n: Node) => readName(doc.sliceString(n.from, n.to))
   if (node.name !== "CompositeIdentifier") return [one(node)]
   const names: string[] = []
   for (let n = node.firstChild; n; n = n.nextSibling) {
@@ -51,7 +54,13 @@ const keyword = (doc: Text, node: Node) =>
     ? doc.sliceString(node.from, node.to).toLowerCase()
     : null
 
-function find(snapshot: Snapshot, shown: string, path: string[]) {
+// The table or view a name stands for. Without a schema it is looked for in the
+// schema the sidebar shows, then in public.
+export function findRelation(
+  snapshot: Snapshot,
+  shown: string,
+  path: string[],
+): Relation | undefined {
   const name = path.at(-1)
   const schemas = path.length > 1 ? [path.at(-2)] : [shown, "public"]
   for (const schema of schemas) {
@@ -61,6 +70,9 @@ function find(snapshot: Snapshot, shown: string, path: string[]) {
     if (relation) return relation
   }
 }
+
+const isScope = (node: Node) =>
+  node.name === "Statement" || node.name === "Parens"
 
 // The tables named directly in a statement, or in one pair of parentheses.
 function sourcesIn(
@@ -81,11 +93,16 @@ function sourcesIn(
     else if (listing && isName(n)) {
       const path = parts(doc, n)
       if (table) {
-        const relation = find(snapshot, shown, path)
-        if (relation) sources.push({ ref: relation.name, relation })
+        sources.push({
+          ref: path.at(-1) ?? "",
+          aliased: false,
+          relation: findRelation(snapshot, shown, path),
+        })
         table = false
       } else if (sources.length > 0 && path.length === 1) {
-        sources[sources.length - 1].ref = path[0]
+        const last = sources[sources.length - 1]
+        last.ref = path[0]
+        last.aliased = true
       }
     }
   }
@@ -104,7 +121,7 @@ function atTable(doc: Text, scope: Node, pos: number): boolean {
 }
 
 // The statement pos is in, or the one it goes on with after a space.
-function start(context: CompletionContext): Node | null {
+export function start(context: CompletionContext): Node | null {
   const { state, pos } = context
   const tree = syntaxTree(state)
   const node = tree.resolveInner(pos, -1)
@@ -112,6 +129,21 @@ function start(context: CompletionContext): Node | null {
   const before = tree.topNode.childBefore(pos)
   if (before?.name !== "Statement") return null
   return state.sliceDoc(before.from, before.to).endsWith(";") ? null : before
+}
+
+// The tables the statement around a node names, those of the innermost
+// parentheses first: a subquery also sees the tables of the statement around it.
+export function sourcesAt(
+  doc: Text,
+  node: Node,
+  snapshot: Snapshot,
+  shown: string,
+): Source[] {
+  const sources: Source[] = []
+  for (let n: Node | null = node; n; n = n.parent) {
+    if (isScope(n)) sources.push(...sourcesIn(doc, n, snapshot, shown))
+  }
+  return sources
 }
 
 const ident = (name: string) => (needsQuotes(name) ? quoteIdent(name) : name)
@@ -128,15 +160,12 @@ export function completeColumns(snapshot: Snapshot, shown: string) {
     const node = start(context)
     if (!node || /Comment|String|QuotedIdentifier/.test(node.name)) return null
 
-    // A subquery also sees the tables of the statement around it.
-    const sources: Source[] = []
-    let inner = true
-    for (let n: Node | null = node; n; n = n.parent) {
-      if (n.name !== "Statement" && n.name !== "Parens") continue
-      if (inner && atTable(doc, n, from)) return null
-      inner = false
-      sources.push(...sourcesIn(doc, n, snapshot, shown))
-    }
+    let scope: Node | null = node
+    while (scope && !isScope(scope)) scope = scope.parent
+    if (scope && atTable(doc, scope, from)) return null
+    const sources = sourcesAt(doc, node, snapshot, shown).flatMap(
+      ({ ref, relation }) => (relation ? [{ ref, relation }] : []),
+    )
 
     const times = new Map<string, number>()
     for (const { relation } of sources) {
