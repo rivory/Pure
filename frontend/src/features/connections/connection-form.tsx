@@ -498,9 +498,9 @@ export function ConnectionForm({
     // The first run: two columns of fields, the Advanced group above the row of
     // buttons, and the toggle for it in that row.
     return (
-      <form onSubmit={submit} noValidate className="grid gap-4">
+      <form onSubmit={submit} noValidate className="grid gap-3">
         {urlField}
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
           {fields}
           {safety}
         </div>

@@ -129,7 +129,7 @@ export function FirstRun() {
           className={
             free
               ? "m-auto flex flex-col items-center gap-4 px-6 py-8"
-              : "m-auto flex flex-row items-center gap-12 px-6 py-8"
+              : "m-auto flex flex-row items-center gap-12 px-6 py-5"
           }
         >
           <Figure
