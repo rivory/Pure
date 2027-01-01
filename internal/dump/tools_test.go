@@ -8,9 +8,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"pureSQL/internal/apperr"
 )
+
+func TestMain(m *testing.M) {
+	versionTimeout = 2 * time.Minute
+	os.Exit(m.Run())
+}
 
 // script writes a program of the test. It needs a shell.
 func script(t *testing.T, path, text string) string {

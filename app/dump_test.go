@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -139,18 +139,24 @@ func TestStartDumpStartsNothing(t *testing.T) {
 	}
 }
 
+// fakeVersion makes the program of the tests a pg_dump that says its version: a
+// new file would be checked by macOS first, which can take longer than the limit.
+const fakeVersion = "PURESQL_TEST_FAKE_VERSION"
+
+func TestMain(m *testing.M) {
+	if says := os.Getenv(fakeVersion); says != "" {
+		fmt.Println(says)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
 func TestChoosePgDump(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the program of this test is a shell script")
+	good, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
 	}
-	write := func(says string) string {
-		path := filepath.Join(t.TempDir(), "pg_dump")
-		if err := os.WriteFile(path, []byte("#!/bin/sh\necho '"+says+"'"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	good := write("pg_dump (PostgreSQL) 17.2")
+	t.Setenv(fakeVersion, "pg_dump (PostgreSQL) 17.2")
 	settings := fakeSettings{}
 	files := &fakeDumpFiles{path: good}
 	svc := &fakeDumps{}
@@ -167,7 +173,8 @@ func TestChoosePgDump(t *testing.T) {
 	if got, err := a.ChoosePgDump(); got != nil || err != nil || files.asked != filepath.Dir(good) {
 		t.Errorf("a dismissed dialog = %v, %v, opened in %q", got, err, files.asked)
 	}
-	files.path = write("psql (PostgreSQL) 17.2")
+	files.path = good
+	t.Setenv(fakeVersion, "psql (PostgreSQL) 17.2")
 	if got, err := a.ChoosePgDump(); got != nil || codeOf(t, err) != apperr.CodeValidation || !strings.Contains(err.Error(), "not a pg_dump") {
 		t.Errorf("another program = %v, %v", got, err)
 	}

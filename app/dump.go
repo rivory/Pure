@@ -70,8 +70,8 @@ var dumpFormats = map[string]exportFormat{
 }
 
 // dumpTimeout bounds what comes before the file dialog: reaching the server and
-// looking for pg_dump.
-const dumpTimeout = connectionsTimeout
+// looking for pg_dump, whose first run can be slow (see dump.Inspect).
+const dumpTimeout = time.Minute
 
 // DumpAPI writes a database to a file with the pg_dump of the computer.
 // QueryAPI.Cancel stops a dump, like an export.

@@ -44,8 +44,10 @@ type Tools struct {
 	Install string `json:"install"`
 }
 
-// versionTimeout is for a program that is not pg_dump and does not end.
-const versionTimeout = 10 * time.Second
+// versionTimeout is for a program that is not pg_dump and does not end. It is
+// long because macOS checks a program the first time it runs, which takes seconds
+// on a busy computer. A variable for the tests, which run many new ones.
+var versionTimeout = 20 * time.Second
 
 // An app opened from the Finder or a menu has a short PATH, so the usual places
 // are searched too.
@@ -126,6 +128,9 @@ func Inspect(ctx context.Context, path string) (Tool, error) {
 	cmd.WaitDelay = time.Second
 	hideWindow(cmd)
 	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		return Tool{}, apperr.New(apperr.CodeValidation, fmt.Sprintf("%s did not say its version in time. Try again.", path))
+	}
 	m := versionLine.FindStringSubmatch(string(out))
 	if err == nil && m == nil {
 		err = errNotPgDump
