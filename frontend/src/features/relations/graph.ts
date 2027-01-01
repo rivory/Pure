@@ -11,6 +11,8 @@ export interface GraphTable {
   // The name to show: with the schema when several schemas have tables.
   label: string
   columns: Relation["columns"]
+  // The columns of the primary key.
+  key: string[]
   canSelect: boolean
   // For a partition: the id of the table it is part of, which has the keys.
   parent?: string
@@ -81,6 +83,7 @@ export function buildGraph(snapshot: Snapshot): Graph {
         name: rel.name,
         label: schemas.length > 1 ? `${s.name}.${rel.name}` : rel.name,
         columns: rel.columns,
+        key: rel.constraints?.find((c) => c.kind === "primary")?.columns ?? [],
         canSelect: rel.canSelect,
         ...(rel.parent
           ? { parent: tableId(rel.parentSchema || s.name, rel.parent) }
@@ -165,26 +168,66 @@ export const endText = (table: GraphTable, columns: string[]) =>
     ? `${table.label}.${columns[0]}`
     : `${table.label} (${columns.join(", ")})`
 
-// The SELECT that joins the two tables of a link. The tables are written with
-// their schema, so that the search_path cannot pick others. Two tables of the
-// same name (a table that points to itself) are told apart by an alias.
-export function joinSql(link: Link): string {
-  const { from, to } = link
-  const table = (t: GraphTable) => `${sqlIdent(t.schema)}.${sqlIdent(t.name)}`
-  const alias = from.name === to.name
-  const child = alias ? "child" : sqlIdent(from.name)
-  const parent = alias ? "parent" : sqlIdent(to.name)
-  const on = link.toColumns
+const tableSql = (t: GraphTable) => `${sqlIdent(t.schema)}.${sqlIdent(t.name)}`
+
+// The condition that joins the two tables of a link, by the names they have in
+// the query.
+const onSql = (link: Link, child: string, parent: string) =>
+  link.toColumns
     .map(
       (column, i) =>
         `${parent}.${sqlIdent(column)} = ${child}.${sqlIdent(link.fromColumns[i])}`,
     )
     .join("\n  AND ")
 
+// The SELECT that joins the two tables of a link. The tables are written with
+// their schema, so that the search_path cannot pick others. Two tables of the
+// same name (a table that points to itself) are told apart by an alias.
+export function joinSql(link: Link): string {
+  const { from, to } = link
+  const alias = from.name === to.name
+  const child = alias ? "child" : sqlIdent(from.name)
+  const parent = alias ? "parent" : sqlIdent(to.name)
+
   return [
     "SELECT *",
-    `FROM ${table(from)}${alias ? " AS child" : ""}`,
-    `JOIN ${table(to)}${alias ? " AS parent" : ""}`,
-    `  ON ${on};`,
+    `FROM ${tableSql(from)}${alias ? " AS child" : ""}`,
+    `JOIN ${tableSql(to)}${alias ? " AS parent" : ""}`,
+    `  ON ${onSql(link, child, parent)};`,
   ].join("\n")
+}
+
+// The SELECT that joins a chain of tables, each to the one before it. A table
+// with the name of another one (in another schema) gets an alias.
+export function pathSql(
+  tables: readonly GraphTable[],
+  links: readonly Link[],
+): string {
+  const used = new Set(tables.map((t) => t.name))
+  const seen = new Set<string>()
+  const names = tables.map((t) => {
+    if (!seen.has(t.name)) {
+      seen.add(t.name)
+      return { sql: tableSql(t), name: sqlIdent(t.name) }
+    }
+    // Short enough for the 63 bytes of a name, whatever the letters.
+    const base = [...t.name].slice(0, 14).join("")
+    let n = 2
+    while (used.has(`${base}_${n}`)) n++
+    used.add(`${base}_${n}`)
+    const alias = sqlIdent(`${base}_${n}`)
+    return { sql: `${tableSql(t)} AS ${alias}`, name: alias }
+  })
+
+  const lines = ["SELECT *", `FROM ${names[0].sql}`]
+  links.forEach((link, i) => {
+    const before = names[i].name
+    const next = names[i + 1].name
+    const down = link.from.id === tables[i].id
+    lines.push(
+      `JOIN ${names[i + 1].sql}`,
+      `  ON ${down ? onSql(link, before, next) : onSql(link, next, before)}`,
+    )
+  })
+  return `${lines.join("\n")};`
 }

@@ -74,7 +74,7 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 
 ### Relations
 
-**Show relations**, in a structure tab, in the right-click menu of a table or in the commands (Cmd/Ctrl+Shift+P), shows how tables link through their foreign keys. **One table** puts a table between those it points to and those that point to it: click one to move there, or search for it by name. **List** has every foreign key with its delete rule and whether an index covers it. The details of a link warn about a missing index and open the `JOIN` of its two tables in the editor, without running it.
+**Show on map**, in a structure tab, in the right-click menu of a table or in the commands (Cmd/Ctrl+Shift+P), shows how tables link through their foreign keys. **Map** draws up to 40 linked tables: point at a table to light up its links, click a table or a link for its details, or move with the arrow keys. **Find a path** gives the shortest way between two tables and the `JOIN` of the whole path; in a larger database the map draws only that path. **One table** puts a table between those it points to and those that point to it: click one to move there, or search for it by name. **List** has every foreign key with its delete rule and whether an index covers it. The details of a link warn about a missing index and open the `JOIN` of its two tables in the editor, without running it.
 
 ### Running SQL
 
@@ -211,9 +211,8 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Editing with review: staged cell edits and row deletes, applied in one transaction
 - [x] Export of a result to a file, with every row of a result that was cut short
 - [x] A plan viewer for EXPLAIN and EXPLAIN ANALYZE
-- [x] Relations from the foreign keys: one table with what it links to, a list, and the `JOIN` of a link
+- [x] Relations from the foreign keys: a drawn map, one table with what it links to, a list, and the `JOIN` of a link or of the path between two tables
 - [x] Connect through an SSH tunnel; test and duplicate a connection from the list
-- [ ] **Relations (R):** the drawn relations map with a path finder
 - [ ] **Polish (P):** Windows and Linux builds run by hand (CI only builds them), a screen-reader pass, performance on large databases
 - [ ] **AI phase (A0 to A5):** model spike, AI guard (read-only transactions, escape-attempt tests), Ask AI engine and screens, linear workflows, a library and external providers
 

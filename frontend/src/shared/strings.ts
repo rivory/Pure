@@ -173,8 +173,16 @@ export const strings = {
       keywords: ["preferences", "motion", "animation", "appearance"],
     },
     showRelations: {
-      title: "Show relations",
-      keywords: ["foreign", "keys", "links", "map", "joins", "references"],
+      title: "Show on map",
+      keywords: [
+        "relations",
+        "foreign",
+        "keys",
+        "links",
+        "joins",
+        "path",
+        "references",
+      ],
     },
     toggleSidebar: {
       title: "Toggle sidebar",
@@ -396,10 +404,10 @@ export const strings = {
 
   relations: {
     title: "Relations",
-    show: "Show relations",
+    show: "Show on map",
     close: "Close",
     viewLabel: "View",
-    views: { table: "One table", list: "List" },
+    views: { map: "Map", table: "One table", list: "List" },
     reading: "Reading the relations…",
     failed: "Could not read the relations",
     empty: (database: string) => `No foreign keys in ${database}`,
@@ -420,6 +428,42 @@ export const strings = {
     more: (n: number) => `Show ${n.toLocaleString()} more`,
     fewer: "Show fewer",
     moreColumns: (n: number) => `${n.toLocaleString()} more columns`,
+    // Map.
+    map: "Map of the linked tables",
+    mapKeys: "The arrow keys move between tables. Enter keeps one.",
+    card: (table: string, out: number, into: number) =>
+      `${table}, points to ${out.toLocaleString()}, pointed at by ${into.toLocaleString()}`,
+    rowKey: "key",
+    rowLink: "link",
+    mapHint:
+      "Point at a table to light up its links. Click a table or a link to keep it.",
+    mapLegend:
+      "The fork is on the table that has the key, the dot on its target.",
+    mapUnlinked: (n: number) =>
+      n === 1
+        ? "1 table without links is not drawn."
+        : `${n.toLocaleString()} tables without links are not drawn.`,
+    tooMany: (n: number) =>
+      `${n.toLocaleString()} linked tables are too many to draw`,
+    tooManyHint:
+      "Pick two tables to draw the path between them, or see one table or the list.",
+    longPath: (n: number) =>
+      `This path passes ${n.toLocaleString()} tables, too many to draw. Its SQL is on the right.`,
+    closeTable: "Close the table",
+    // Path finder.
+    findPath: "Find a path",
+    pathGroup: "Find a path between two tables",
+    pathFrom: "From",
+    pathTo: "To",
+    pathPlaceholder: "Name of a table",
+    closePath: "Close the path",
+    pathSame: "Pick two different tables.",
+    pathNone: (from: string, to: string) =>
+      `No path. No chain of foreign keys links ${from} and ${to}, so there is no JOIN to write.`,
+    paths: "Paths",
+    pathSteps: (n: number, through: string) =>
+      `${n.toLocaleString()} ${n === 1 ? "step" : "steps"}${through ? ` through ${through}` : ", linked directly"}`,
+    pathKeys: (columns: string) => `by ${columns}`,
     // List.
     column: "Column",
     target: "Points to",

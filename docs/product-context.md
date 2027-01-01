@@ -84,7 +84,7 @@ Questions and workflows appear in the sidebar, with a library page, search (⌘P
 - Tabs for tables and queries, and a database tree in the sidebar (schemas, tables, saved queries).
 - Results grid with a row inspector for one row.
 - Editing: change a cell, then "Stage". Changes are staged first, then reviewed and applied. Nothing is written silently.
-- Structure tab for a table: columns, types, indexes, constraints and links, with "Show relations" ("Show on map" once the map is drawn).
+- Structure tab for a table: columns, types, indexes, constraints and links, with "Show on map".
 - Saved queries, Format (undoable with ⌘Z), Copy SQL, Duplicate connection, export of results in several formats.
 - Connections and settings dialogs, including a connection test.
 - Relations open from the structure tab, the menu of a table in the tree and the palette, not from the results toolbar.
