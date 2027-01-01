@@ -5,6 +5,9 @@ import { Kbd } from "@/shared/ui/kbd"
 
 const text = strings.editing
 
+// How many characters fit on one line of the field.
+const LINE = 60
+
 // A text field only holds \n. These say how to give back the breaks a value had,
 // or null for a mix that the field would change.
 export function lineBreak(value: string): "\n" | "\r\n" | null {
@@ -109,7 +112,10 @@ export function CellEditor({
     }
   }
 
-  const lines = value.split("\n").length + Math.floor(value.length / 60)
+  // A date, a name: one line, as wide as its text. Only a long text, or one with
+  // line breaks, gets a box that wraps and scrolls.
+  const long = value.length > LINE || value.includes("\n")
+  const lines = value.split("\n").length + Math.floor(value.length / LINE)
   return (
     <div className="flex items-start gap-1 py-0.5">
       <textarea
@@ -120,7 +126,12 @@ export function CellEditor({
         autoCapitalize="off"
         autoCorrect="off"
         spellCheck={false}
-        rows={Math.min(lines, 8)}
+        rows={long ? Math.min(Math.max(lines, 2), 8) : 1}
+        wrap={long ? "soft" : "off"}
+        // Room for the caret, the padding and the border.
+        style={
+          long ? undefined : { width: `calc(${value.length + 1}ch + 14px)` }
+        }
         value={value}
         placeholder={start === null ? text.nullPlaceholder : undefined}
         onChange={(e) => {
@@ -132,7 +143,7 @@ export function CellEditor({
           // Another window came to the front: the field is still open.
           if (document.hasFocus()) commit(false)
         }}
-        className={`min-w-40 resize-none rounded-sm border border-ps-link bg-ps-bg px-1.5 py-0.5 text-left font-mono text-xs text-ps-text outline-none placeholder:text-ps-muted ${lines > 1 ? "w-[480px]" : "w-56"}`}
+        className={`min-w-40 flex-none resize-none rounded-sm border border-ps-link bg-ps-bg px-1.5 py-0.5 text-left font-mono text-xs text-ps-text outline-none placeholder:text-ps-muted ${long ? "w-[480px]" : "overflow-hidden"}`}
       />
       {/* The field keeps the focus while they are pressed. */}
       <Button
