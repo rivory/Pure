@@ -5,15 +5,13 @@ import (
 	"context"
 	"errors"
 	"io"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"pureSQL/internal/apperr"
+	"pureSQL/internal/atomicfile"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -246,7 +244,7 @@ func writeRows(spec ExportSpec, path string, columns []Column, total int64, next
 				last = time.Now()
 			}
 		}
-		return fileError(w.err)
+		return atomicfile.Error(w.err)
 	})
 	if err != nil {
 		return err
@@ -256,82 +254,15 @@ func writeRows(spec ExportSpec, path string, columns []Column, total int64, next
 	return nil
 }
 
-// replaceFile gives write a new file next to path, and moves it to path once it
-// is complete. If anything fails it is deleted, and a file already at path stays
-// as it was.
-func replaceFile(path string, write func(io.Writer) error) (err error) {
-	// Through a link, so that what it points to is replaced and not the link.
-	if target, err := filepath.EvalSymlinks(path); err == nil {
-		path = target
-	}
-	existing, statErr := os.Stat(path)
-	if statErr == nil && !existing.Mode().IsRegular() {
-		return apperr.New(apperr.CodeValidation, "That is not a file that can be replaced.")
-	}
-
-	mode := fs.FileMode(0o666)
-	if statErr == nil {
-		mode = existing.Mode().Perm()
-	}
-	partial := partialName(path)
-	f, err := os.OpenFile(partial, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
-	if err != nil {
-		return fileError(err)
-	}
-	defer func() {
-		if err != nil {
-			_ = f.Close()
-			_ = os.Remove(partial)
+// replaceFile is atomicfile.Replace with a buffer.
+func replaceFile(path string, write func(io.Writer) error) error {
+	return atomicfile.Replace(path, 0, func(f *os.File) error {
+		buffer := bufio.NewWriterSize(f, 1<<16)
+		if err := write(buffer); err != nil {
+			return err
 		}
-	}()
-	if statErr == nil {
-		// What the umask took away. Not every disk has permissions.
-		_ = f.Chmod(mode)
-	}
-
-	buffer := bufio.NewWriterSize(f, 1<<16)
-	if err := write(buffer); err != nil {
-		return err
-	}
-	if err := buffer.Flush(); err != nil {
-		return fileError(err)
-	}
-	if err := f.Sync(); err != nil {
-		return fileError(err)
-	}
-	if err := f.Close(); err != nil {
-		return fileError(err)
-	}
-	return fileError(os.Rename(partial, path))
-}
-
-// partialName is a hidden name in the same folder, so that the move at the end
-// stays on one disk.
-func partialName(path string) string {
-	name := filepath.Base(path)
-	// A file name has 255 bytes at most, and the rest of this one takes 46.
-	if len(name) > 200 {
-		name = strings.ToValidUTF8(name[:200], "")
-	}
-	return filepath.Join(filepath.Dir(path), "."+name+"."+uuid.NewString()+".partial")
-}
-
-// fileError says why the file failed, without the name of the partial file,
-// which means nothing to the user.
-func fileError(err error) error {
-	if err == nil {
-		return nil
-	}
-	reason := err
-	var path *fs.PathError
-	var link *os.LinkError
-	switch {
-	case errors.As(err, &path):
-		reason = path.Err
-	case errors.As(err, &link):
-		reason = link.Err
-	}
-	return apperr.New(apperr.CodeInternal, "The file could not be written: "+reason.Error()+".")
+		return atomicfile.Error(buffer.Flush())
+	})
 }
 
 // ExportPreview is the start of what Export would write: the first rows, and no
