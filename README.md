@@ -84,7 +84,7 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - Press **Begin**, or run `BEGIN`, to open a transaction. While one is open, the tab shows **Commit** and **Rollback**, how many statements ran and for how long, and a list of everything run in it. Closing the tab asks first and rolls back. A commit is final.
 - Completion offers tables, columns, aliases and schemas. **Format** (or the "Format query" command) tidies the SQL with `sql-formatter`, and leaves the text alone if the result would differ beyond spacing and letter case.
 - Tabs and their text are kept across restarts. Results are not.
-- Every run is kept in the connection's history, the last 1,000. Passwords written as `PASSWORD '...'` or `password=...` are masked, and so are the values edited or added in columns named like a secret (`password`, `token`, `api_key`...).
+- Every run is kept in the connection's history, the last 1,000. The password of a role (`PASSWORD '...'`) and of a connection string (`password=...`) are masked.
 - **Cmd/Ctrl+S** saves a query under a name for its connection, and writes back to it afterwards.
 
 ### Reading a plan

@@ -60,9 +60,6 @@ type Review struct {
 	// SQL is what the changes amount to, to read and to copy. It is not what is
 	// run: that sends the values apart, and compares the old ones exactly.
 	SQL string `json:"sql"`
-	// Recorded is SQL for the history: without the values of columns that are
-	// named like a secret. It stays in Go.
-	Recorded string `json:"-"`
 	// Linked are the other tables that the deletes change, through foreign keys.
 	// LinkedUnknown says that they could not be read, so there may be some.
 	Linked        []LinkedTable `json:"linked,omitempty"`
@@ -105,8 +102,6 @@ type planned struct {
 	columns []Column
 	row     []any
 	hashes  []uint64
-	// hideSecrets writes *** for a value that looks secret, in sql.
-	hideSecrets bool
 }
 
 // planOne finds what a change is about, without checking the change itself.
@@ -133,8 +128,7 @@ func invalid(format string, args ...any) error {
 
 // plan checks a change set against the result sets it is about, and orders it by
 // result and row. The new rows come last, in the order they were added, so that
-// they can take a unique value that another change frees. infoOf gives what is
-// known of the table of a result set now.
+// they can take a unique value that another change frees. infoOf gives what is known of the table of a result set now.
 func (s *Session) plan(set ChangeSet, infoOf func(resultID string, known *editInfo) (*editInfo, error)) ([]planned, error) {
 	if len(set.Changes) == 0 {
 		return nil, invalid("There is nothing to apply.")
@@ -275,7 +269,7 @@ func (s *Session) Preview(set ChangeSet) (*Review, error) {
 func review(plans []planned) *Review {
 	out := &Review{Tables: []ReviewTable{}, Changes: make([]ReviewChange, 0, len(plans))}
 	tables := map[string]int{}
-	statements, recorded := make([]string, 0, len(plans)), make([]string, 0, len(plans))
+	statements := make([]string, 0, len(plans))
 	for i := range plans {
 		p := &plans[i]
 		at, ok := tables[p.info.name]
@@ -294,20 +288,12 @@ func review(plans []planned) *Review {
 		}
 		out.Changes = append(out.Changes, p.review())
 		statements = append(statements, p.sql())
-		hidden := *p
-		hidden.hideSecrets = true
-		recorded = append(recorded, hidden.sql())
 	}
-	out.SQL, out.Recorded = oneScript(statements), oneScript(recorded)
-	return out
-}
-
-func oneScript(statements []string) string {
-	sql := strings.Join(statements, "\n\n")
+	out.SQL = strings.Join(statements, "\n\n")
 	if len(statements) > 1 {
-		sql = "BEGIN;\n\n" + sql + "\n\nCOMMIT;"
+		out.SQL = "BEGIN;\n\n" + out.SQL + "\n\nCOMMIT;"
 	}
-	return sql
+	return out
 }
 
 func (p *planned) review() ReviewChange {
@@ -399,9 +385,6 @@ func (p *planned) insert(value func(CellChange) string) string {
 }
 
 func (p *planned) literal(column int, v any) string {
-	if p.hideSecrets && secretName.MatchString(p.info.columns[column].plain) {
-		return "'***'"
-	}
 	typeName := p.columns[column].TypeName
 	if text, ok := v.(string); ok {
 		if typeName != "bytea" {

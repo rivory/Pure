@@ -25,7 +25,7 @@ func (f *fakeHistory) SearchHistory(context.Context, string, string, int) ([]sto
 func TestAppliedChangesAreOneHistoryEntry(t *testing.T) {
 	kept := &fakeHistory{}
 	api := &HistoryAPI{base: base, store: func() (historyStore, error) { return kept, nil }}
-	const sql = "UPDATE t\nSET password = 'hunter2'\nWHERE id = 1;"
+	const sql = "UPDATE t\nSET note = 'hi'\nWHERE id = 1;"
 
 	api.recordChanges("c", "d", sql, time.Now(), &query.ApplyResult{Applied: true, Updated: 2, Deleted: 1, Inserted: 4}, nil)
 	api.recordChanges("c", "d", sql, time.Now(), &query.ApplyResult{Failed: &query.ApplyFailed{Message: "no"}}, nil)
@@ -37,7 +37,7 @@ func TestAppliedChangesAreOneHistoryEntry(t *testing.T) {
 	if len(kept.entries) != 3 {
 		t.Fatalf("%d entries, want 3", len(kept.entries))
 	}
-	if e := kept.entries[0]; e.Rows != 7 || e.Error != "" || e.SQL != "UPDATE t\nSET password = '***'\nWHERE id = 1;" {
+	if e := kept.entries[0]; e.Rows != 7 || e.Error != "" || e.SQL != sql {
 		t.Errorf("applied = %+v", e)
 	}
 	if kept.entries[1].Error != "no" || kept.entries[2].Error != "lost" {
