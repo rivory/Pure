@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlignLeft, ListTree } from "lucide-react"
+import { AlignLeft, CircleStop, ListTree, Play } from "lucide-react"
 import CodeMirror, { type EditorView } from "@uiw/react-codemirror"
 import { startCompletion } from "@codemirror/autocomplete"
 import { linter } from "@codemirror/lint"
@@ -332,10 +332,41 @@ export function QueryPane({
     toastSuccess(text.formatted)
   }, [])
 
+  const cancel = useCallback(() => void cancelTab(tabId), [tabId])
+
   // Only the open tab is mounted, so the command is always about it.
   useRegisterCommands(
     useMemo(
       () => [
+        // The window listener below has their keys.
+        {
+          id: "sql.run",
+          group: "tabs" as const,
+          title: strings.commands.runQuery.title,
+          keywords: strings.commands.runQuery.keywords,
+          icon: Play,
+          shortcutHint: { key: "enter" },
+          run: () => void start("current"),
+        },
+        {
+          id: "sql.runAll",
+          group: "tabs" as const,
+          title: strings.commands.runAll.title,
+          keywords: strings.commands.runAll.keywords,
+          icon: Play,
+          shortcutHint: { key: "enter", shift: true },
+          run: () => void start("all"),
+        },
+        {
+          id: "sql.cancel",
+          group: "tabs" as const,
+          title: strings.commands.cancelQuery.title,
+          keywords: strings.commands.cancelQuery.keywords,
+          icon: CircleStop,
+          shortcutHint: { key: "." },
+          enabled: () => latest.current.running,
+          run: cancel,
+        },
         {
           id: "sql.format",
           group: "tabs" as const,
@@ -353,19 +384,22 @@ export function QueryPane({
           run: () => void explain(null),
         },
       ],
-      [format, explain],
+      [start, cancel, format, explain],
     ),
   )
-
-  const cancel = useCallback(() => void cancelTab(tabId), [tabId])
 
   // The same keys when the focus is not in the editor.
   // The editor handles its own and marks the event, so nothing runs twice. Only
   // the open tab is mounted, so only its pane answers.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat) return
+      if (e.defaultPrevented) return
       if (!e.metaKey && !e.ctrlKey) return
+      // Held down: taken all the same, or the menu bar of macOS would run it.
+      if (e.repeat) {
+        if (e.key === "Enter" || e.key === ".") e.preventDefault()
+        return
+      }
       if (
         document.querySelector(
           "[role=dialog][data-state=open], [role=alertdialog][data-state=open]",

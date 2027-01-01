@@ -35,6 +35,7 @@ export function Shell() {
   const sidebarOpen = useUiStore((s) => s.sidebarOpen)
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
   const settingsOpen = useUiStore((s) => s.settingsOpen)
+  const settingsSection = useUiStore((s) => s.settingsSection)
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen)
 
   return (
@@ -71,7 +72,11 @@ export function Shell() {
       <PaletteConnectionDialogs />
       <PasswordPromptDialog />
       <SSHTrustDialog />
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <SettingsDialog
+        section={settingsSection}
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+      />
       <Toaster />
     </div>
   )

@@ -138,6 +138,15 @@ export const strings = {
       keywords: ["copy", "rename"],
     },
     newTab: { title: "New query tab", keywords: ["add", "editor", "open"] },
+    runQuery: {
+      title: "Run statement at the cursor",
+      keywords: ["execute", "query", "sql"],
+    },
+    runAll: {
+      title: "Run the selection, or everything",
+      keywords: ["execute", "query", "all", "sql"],
+    },
+    cancelQuery: { title: "Cancel the run", keywords: ["stop", "query"] },
     explainQuery: {
       title: "Explain query",
       keywords: ["plan", "analyze", "cost", "slow", "sql"],

@@ -3,12 +3,14 @@ package main
 import (
 	"embed"
 	"log/slog"
+	"runtime"
 
 	"pureSQL/app"
 	"pureSQL/internal/apperr"
 	"pureSQL/internal/config"
 
 	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
@@ -30,6 +32,12 @@ func main() {
 		a = app.NewUnavailable(err)
 	}
 
+	// Elsewhere a menu bar would take room in the window, which has the palette.
+	var menuBar *menu.Menu
+	if runtime.GOOS == "darwin" {
+		menuBar = a.Menu()
+	}
+
 	// Create application with options
 	err = wails.Run(&options.App{
 		Title:     "pureSQL",
@@ -41,6 +49,7 @@ func main() {
 			Assets: assets,
 		},
 		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
+		Menu:             menuBar,
 		OnStartup:        a.Startup,
 		OnShutdown:       a.Shutdown,
 		Bind: []interface{}{

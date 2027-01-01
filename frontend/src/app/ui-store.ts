@@ -11,6 +11,8 @@ export type View = "loading" | "first-run" | "app"
 // Which of the connection dialogs is open from outside, if any.
 export type ConnectionsDialog = "list" | "add" | null
 
+export type SettingsSection = "general" | "shortcuts"
+
 // State of the shell that no feature owns: the mode, the command palette, the
 // connection dialogs the palette can open, the settings and the sidebar. Each is read by
 // more than one component.
@@ -35,7 +37,9 @@ interface UiState {
   setConnectionsDialog: (dialog: ConnectionsDialog) => void
 
   settingsOpen: boolean
-  setSettingsOpen: (open: boolean) => void
+  setSettingsOpen: (open: boolean, section?: SettingsSection) => void
+  // The section Settings opens on.
+  settingsSection: SettingsSection
 
   sidebarOpen: boolean
   setSidebarOpen: (open: boolean) => void
@@ -67,7 +71,9 @@ export const useUiStore = create<UiState>((set) => ({
   setConnectionsDialog: (connectionsDialog) => set({ connectionsDialog }),
 
   settingsOpen: false,
-  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  settingsSection: "general",
+  setSettingsOpen: (settingsOpen, settingsSection = "general") =>
+    set(settingsOpen ? { settingsOpen, settingsSection } : { settingsOpen }),
 
   sidebarOpen: true,
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),

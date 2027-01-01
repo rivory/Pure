@@ -4,6 +4,7 @@ import { forgetSessions } from "@/features/sql/run-controller"
 import { Shell } from "@/app/shell"
 import { useTabPersistence } from "@/features/sql/persist-tabs"
 import { useInitialView } from "@/app/use-initial-view"
+import { useAppMenu } from "@/app/use-app-menu"
 import { useShortcuts } from "@/app/use-shortcuts"
 import { useUiStore } from "@/app/ui-store"
 import {
@@ -32,6 +33,7 @@ export default function App() {
   const view = useUiStore((s) => s.view)
   useInitialView()
   useShortcuts()
+  useAppMenu()
 
   // A reload (in development) forgets the tabs' sessions but leaves their
   // connections open on the server: close them once, as the window loads.

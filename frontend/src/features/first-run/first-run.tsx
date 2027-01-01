@@ -35,6 +35,7 @@ export function FirstRun() {
   useRegisterCommands(firstRunCommands)
   const { step, submit, retry, back, open } = useFirstRun()
   const settingsOpen = useUiStore((s) => s.settingsOpen)
+  const settingsSection = useUiStore((s) => s.settingsSection)
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen)
 
   const [page, setPage] = useState<Page>("welcome")
@@ -203,7 +204,11 @@ export function FirstRun() {
         </div>
       </main>
       <SSHTrustDialog />
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <SettingsDialog
+        section={settingsSection}
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+      />
     </div>
   )
 }

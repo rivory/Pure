@@ -131,6 +131,8 @@ Cmd is the modifier on macOS, Ctrl elsewhere.
 | Cmd/Ctrl+E           | Export the result to a file, or show the export going on    |
 | Alt+Esc              | Start completion in the editor                              |
 
+On macOS the menu bar has the same commands. A command that is not possible at that moment, such as an export without a result, does nothing.
+
 ## Development
 
 ### Running and debugging
