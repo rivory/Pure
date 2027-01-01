@@ -28,7 +28,7 @@ export function SettingsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-[425px]"
+        className="sm:max-w-[440px]"
         // The focus starts on the current theme, not on the first radio button:
         // a Space there would change the theme.
         onOpenAutoFocus={(event) => {

@@ -20,7 +20,6 @@ import {
   DialogTrigger,
 } from "@/shared/ui/dialog"
 import { Button } from "@/shared/ui/button"
-import { ScrollArea } from "@/shared/ui/scroll-area"
 
 // The list of connections. It keeps its own open state unless `open` is given
 // (the palette opens it from the UI store).
@@ -39,10 +38,6 @@ export function ConnectionListDialog({
   const connections = data ?? noConnections
   const select = useConnectionStore((s) => s.select)
 
-  // Calculate the height of the container
-  const maxVisibleItems = 5
-  const maxHeight = `${Math.min(maxVisibleItems, maxVisibleItems) * 3.5}rem`
-
   const connectionAddTrigger = (
     <Button>{strings.connections.newConnection}</Button>
   )
@@ -59,25 +54,23 @@ export function ConnectionListDialog({
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>{strings.connections.title}</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="sr-only">
             {strings.connections.list.description}
           </DialogDescription>
         </DialogHeader>
-        <div className="rounded-md border" style={{ height: maxHeight }}>
-          <ScrollArea className="h-full">
-            <div className="pr-4">
-              {connections.map((item, index) => (
-                <ConnectionRow
-                  key={connectionKey(item)}
-                  connection={item}
-                  last={index === connections.length - 1}
-                  onSelect={() => onItemClick(item)}
-                  onDelete={() => setDeleting(item)}
-                />
-              ))}
-            </div>
-          </ScrollArea>
-        </div>
+        {connections.length > 0 && (
+          <div className="max-h-80 overflow-y-auto rounded-lg border">
+            {connections.map((item, index) => (
+              <ConnectionRow
+                key={connectionKey(item)}
+                connection={item}
+                last={index === connections.length - 1}
+                onSelect={() => onItemClick(item)}
+                onDelete={() => setDeleting(item)}
+              />
+            ))}
+          </div>
+        )}
         <DialogFooter>
           <ConnectionAddDialog dialogTrigger={connectionAddTrigger} />
         </DialogFooter>

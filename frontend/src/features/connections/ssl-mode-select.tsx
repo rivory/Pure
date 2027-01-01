@@ -1,6 +1,5 @@
 import { z } from "zod"
 
-import { Label } from "@/shared/ui/label"
 import { strings } from "@/shared/strings"
 import {
   Select,
@@ -9,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/ui/select"
+import { Field, type FormLayout } from "./form-field"
 
 // The values the backend accepts. The empty one means "automatic": prefer for a
 // local host, require otherwise.
@@ -44,22 +44,21 @@ const options: { value: SSLMode; label: string }[] = [
 export function SSLModeSelect({
   value,
   onChange,
+  layout,
 }: {
   value: SSLMode
   onChange: (value: SSLMode) => void
+  layout: FormLayout
 }) {
   return (
-    <div className="grid grid-cols-4 items-center gap-4">
-      <Label htmlFor="sslMode" className="text-right">
-        {strings.connections.fields.ssl}
-      </Label>
+    <Field id="sslMode" label={strings.connections.fields.ssl} layout={layout}>
       <Select
         value={value === "" ? AUTO : value}
         onValueChange={(v) =>
           onChange(sslModeSchema.parse(v === AUTO ? "" : v))
         }
       >
-        <SelectTrigger id="sslMode" className="col-span-3">
+        <SelectTrigger id="sslMode">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -70,6 +69,6 @@ export function SSLModeSelect({
           ))}
         </SelectContent>
       </Select>
-    </div>
+    </Field>
   )
 }

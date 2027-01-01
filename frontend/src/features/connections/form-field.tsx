@@ -29,7 +29,7 @@ export function Field({
   )
   if (layout === "stacked") {
     return (
-      <div className={cn("grid content-start gap-1", className)}>
+      <div className={cn("grid content-start gap-1.5", className)}>
         <Label htmlFor={id}>{label}</Label>
         {children}
         {message}
@@ -38,7 +38,7 @@ export function Field({
   }
   return (
     <div className={cn("grid grid-cols-4 items-start gap-4", className)}>
-      <Label htmlFor={id} className="pt-2.5 text-right">
+      <Label htmlFor={id} className="pt-2 text-right">
         {label}
       </Label>
       <div className="col-span-3 grid gap-1">

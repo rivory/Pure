@@ -33,7 +33,7 @@ export function ConnectionDeleteDialog({
       }}
     >
       <DialogContent
-        className="sm:max-w-[425px]"
+        className="sm:max-w-[440px]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           cancel.current?.focus()

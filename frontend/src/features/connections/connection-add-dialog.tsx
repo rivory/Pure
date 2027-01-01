@@ -41,7 +41,7 @@ export function ConnectionAddDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {dialogTrigger && <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>}
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
         <DialogHeader>
           <DialogTitle>{strings.connections.add.title}</DialogTitle>
           <DialogDescription>

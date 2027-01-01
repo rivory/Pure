@@ -79,7 +79,7 @@ export function SaveDialogs() {
           if (!open) useSaveStore.setState({ naming: null })
         }}
       >
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
             <DialogTitle>{text.title}</DialogTitle>
             <DialogDescription>{text.body}</DialogDescription>
@@ -93,7 +93,7 @@ export function SaveDialogs() {
           if (!open) useSaveStore.setState({ deleting: null })
         }}
       >
-        <DialogContent role="alertdialog" className="sm:max-w-[425px]">
+        <DialogContent role="alertdialog" className="sm:max-w-[440px]">
           <DialogHeader>
             <DialogTitle>{text.deleteTitle(deleting?.name ?? "")}</DialogTitle>
             <DialogDescription>{text.deleteBody}</DialogDescription>

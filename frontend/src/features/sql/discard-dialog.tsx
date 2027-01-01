@@ -29,7 +29,7 @@ export function DiscardDialog() {
     >
       <DialogContent
         role="alertdialog"
-        className="sm:max-w-[425px]"
+        className="sm:max-w-[480px]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           keep.current?.focus()
