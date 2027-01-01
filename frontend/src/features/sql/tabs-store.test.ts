@@ -84,15 +84,23 @@ describe("tabs store", () => {
       expect(getState().activeTabId).toBe("1")
     })
 
-    it("never closes the last tab", () => {
+    it("replaces the last tab by an empty one, which can be undone", () => {
       getState().closeTab("2")
       getState().closeTab("3")
-      expect(ids()).toEqual(["1"])
+      getState().updateQueryTab("1", { queryText: "select 1" })
 
       getState().closeTab("1")
 
-      expect(ids()).toEqual(["1"])
-      expect(getState().activeTabId).toBe("1")
+      expect(getState().tabs).toMatchObject([
+        { id: "2", kind: "query", title: "Query 1", queryText: "" },
+      ])
+      expect(getState().activeTabId).toBe("2")
+      expect(getState().focusTabId).toBe("2")
+
+      getState().addTab()
+      expect(getState().tabs[1].title).toBe("Query 2")
+      getState().reopenTab()
+      expect(getState().tabs[2]).toMatchObject({ queryText: "select 1" })
     })
   })
 
@@ -126,13 +134,13 @@ describe("tabs store", () => {
       expect(getState().focusTabId).toBe("2")
     })
 
-    it("numbers the next tab after the ones with a custom title", () => {
+    it("numbers the next query tab, whatever the others are called", () => {
       getState().openTab({ database: "", title: "orders" })
 
       getState().addTab()
 
       expect(getState().tabs.map((t) => t.id)).toEqual(["1", "2", "3"])
-      expect(getState().tabs[2].title).toBe("Query 3")
+      expect(getState().tabs[2].title).toBe("Query 2")
     })
   })
 

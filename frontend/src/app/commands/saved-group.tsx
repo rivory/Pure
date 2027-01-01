@@ -28,15 +28,23 @@ export function useSaved(needle: string, wanted: boolean) {
 
 export function SavedGroup({
   entries,
+  more,
   onOpen,
   onDelete,
 }: {
   entries: SavedQuery[]
+  more: boolean
   onOpen: (entry: SavedQuery) => void
   onDelete: (entry: SavedQuery) => void
 }) {
   return (
-    <CommandGroup heading={strings.palette.saved}>
+    <CommandGroup
+      heading={
+        more
+          ? strings.palette.shortened(strings.palette.saved)
+          : strings.palette.saved
+      }
+    >
       {entries.map((entry) => (
         <CommandItem
           key={entry.id}

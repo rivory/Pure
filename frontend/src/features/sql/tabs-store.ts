@@ -57,7 +57,8 @@ interface TabsState {
   setSaved: (id: string, savedId: number, title: string) => void
   // A saved query was deleted: no tab saves over its id any more.
   forgetSaved: (savedId: number) => void
-  // The last tab stays open. Closing the active one activates the last that remains.
+  // Closing the active tab activates the last that remains. The last of all is
+  // replaced by an empty one.
   closeTab: (id: string) => void
   // Tabs closed with text in them, the last closed last. They are not kept
   // after the application ends.
@@ -120,6 +121,12 @@ const remember = (closed: QueryTab[], tabs: Tab[]) =>
     ),
   ].slice(-MAX_CLOSED)
 
+// The next "Query N". It can differ from the id.
+function nextTitle(tabs: Tab[]): string {
+  const used = tabs.map((t) => Number(/^Query (\d+)$/.exec(t.title)?.[1] ?? 0))
+  return strings.sql.queryTabTitle(String(Math.max(...used, 0) + 1))
+}
+
 export const useTabsStore = create<TabsState>((set) => ({
   tabs: [newQueryTab("1")],
   activeTabId: "1",
@@ -131,7 +138,7 @@ export const useTabsStore = create<TabsState>((set) => ({
       const id = nextId(tabs)
 
       return {
-        tabs: [...tabs, newQueryTab(id)],
+        tabs: [...tabs, newQueryTab(id, { title: nextTitle(tabs) })],
         activeTabId: id,
         focusTabId: id,
       }
@@ -176,9 +183,13 @@ export const useTabsStore = create<TabsState>((set) => ({
   closeTab: (id) =>
     set((state) => {
       const { tabs, activeTabId } = state
-      if (tabs.length === 1) return { closingTabId: null }
-
-      const remaining = tabs.filter((tab) => tab.id !== id)
+      const left = tabs.filter((tab) => tab.id !== id)
+      // A new id, so that nothing of the closed tab is shown in it.
+      const remaining =
+        left.length > 0
+          ? left
+          : [newQueryTab(nextId(tabs), { title: nextTitle([]) })]
+      const next = remaining[remaining.length - 1]
 
       return {
         tabs: remaining,
@@ -188,8 +199,12 @@ export const useTabsStore = create<TabsState>((set) => ({
           tabs.filter((tab) => tab.id === id),
         ),
         ...(id === activeTabId
-          ? { activeTabId: remaining[remaining.length - 1].id }
+          ? {
+              activeTabId: next.id,
+              focusTabId: next.kind === "query" ? next.id : null,
+            }
           : {}),
+        ...(left.length === 0 ? { restored: null } : {}),
       }
     }),
 

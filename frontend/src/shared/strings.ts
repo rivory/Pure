@@ -34,7 +34,6 @@ export const strings = {
     askAiLater: "Ask AI comes in a later version",
     searchButton: "Search tables, queries and actions",
     sidebarLabel: "Database",
-    breadcrumbQueries: "Queries",
     crashDescription: "This part of the app hit an unexpected error.",
   },
 
@@ -106,6 +105,7 @@ export const strings = {
     empty: "Nothing matches. Type > for commands.",
     searchPlaceholder: "Search tables and queries, or type > for commands",
     tables: "Tables",
+    shortened: (group: string) => `${group}, type to find more`,
     column: (name: string) => `column ${name}`,
     hintStructure: "show structure",
     history: "History",
@@ -577,13 +577,14 @@ export const strings = {
 
   sql: {
     queryTabTitle: (id: string) => `Query ${id}`,
-    selectQuery: "Select a query",
+    newTab: "New tab",
+    openTransaction: "open transaction",
     closeTab: (title: string) => `Close ${title}`,
     nullCell: "NULL",
     run: "Run",
     cancel: "Cancel",
-    runKeyMac: "⇧↵",
-    runKeyOther: "Shift ↵",
+    runKeyMac: "⌘↵",
+    runKeyOther: "Ctrl ↵",
     runAllKeyMac: "⇧⌘↵",
     runAllKeyOther: "Ctrl Shift ↵",
     runAllHint: (key: string) =>
