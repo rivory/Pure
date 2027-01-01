@@ -13,7 +13,9 @@ import (
 type savedStore interface {
 	SaveQuery(ctx context.Context, q store.SavedQuery) (store.SavedQuery, error)
 	SearchSaved(ctx context.Context, connectionID, needle string, limit int) ([]store.SavedQuery, error)
-	DeleteSaved(ctx context.Context, id int64) error
+	RenameSaved(ctx context.Context, id int64, name string) error
+	DeleteSaved(ctx context.Context, id int64) (store.DeletedQuery, error)
+	RestoreSaved(ctx context.Context, d store.DeletedQuery) (store.SavedQuery, error)
 }
 
 // SavedAPI keeps queries under a name.
@@ -64,17 +66,66 @@ func (a *SavedAPI) Search(connUUID, needle string) ([]store.SavedQuery, error) {
 	return out, nil
 }
 
-// Delete removes a saved query.
-func (a *SavedAPI) Delete(id int64) error {
+// Rename gives a saved query another name.
+func (a *SavedAPI) Rename(id int64, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return fail("Rename", apperr.New(apperr.CodeValidation, "A saved query needs a name."))
+	}
 	st, err := a.store()
 	if err != nil {
-		return fail("Delete", err)
+		return fail("Rename", err)
 	}
 	ctx, cancel := withTimeout(a.base(), historyTimeout)
 	defer cancel()
 
-	if err := st.DeleteSaved(ctx, id); err != nil {
-		return fail("Delete", err)
+	err = st.RenameSaved(ctx, id, name)
+	switch {
+	case errors.Is(err, store.ErrNameTaken):
+		err = apperr.New(apperr.CodeValidation, "A saved query is already called that.")
+	case errors.Is(err, store.ErrNoSavedQuery):
+		err = apperr.New(apperr.CodeNotFound, "That saved query is not there any more.")
+	}
+	if err != nil {
+		return fail("Rename", err)
 	}
 	return nil
+}
+
+// Delete removes a saved query. What it returns can be given to Restore.
+func (a *SavedAPI) Delete(id int64) (store.DeletedQuery, error) {
+	st, err := a.store()
+	if err != nil {
+		return store.DeletedQuery{}, fail("Delete", err)
+	}
+	ctx, cancel := withTimeout(a.base(), historyTimeout)
+	defer cancel()
+
+	deleted, err := st.DeleteSaved(ctx, id)
+	if err != nil {
+		return store.DeletedQuery{}, fail("Delete", err)
+	}
+	return deleted, nil
+}
+
+// Restore undoes a Delete. The query keeps its ID unless another has it by now.
+func (a *SavedAPI) Restore(d store.DeletedQuery) (store.SavedQuery, error) {
+	st, err := a.store()
+	if err != nil {
+		return d.Query, fail("Restore", err)
+	}
+	ctx, cancel := withTimeout(a.base(), historyTimeout)
+	defer cancel()
+
+	q, err := st.RestoreSaved(ctx, d)
+	switch {
+	case errors.Is(err, store.ErrNameTaken):
+		err = apperr.New(apperr.CodeValidation, "Another saved query has that name now. Rename it, then try again.")
+	case errors.Is(err, store.ErrNoConnection):
+		err = apperr.New(apperr.CodeNotFound, "Its connection was deleted.")
+	}
+	if err != nil {
+		return d.Query, fail("Restore", err)
+	}
+	return q, nil
 }

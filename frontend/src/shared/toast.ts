@@ -34,6 +34,27 @@ export function toastSuccess(
   return toast.success(title, { description, id })
 }
 
+// Longer than the others: there is a button to reach.
+const UNDO_MS = 10_000
+
+// toastUndo says what was done, with a button that takes it back.
+export function toastUndo(title: string, onUndo: () => void) {
+  return toast.success(title, {
+    duration: UNDO_MS,
+    action: { label: strings.common.undo, onClick: onUndo },
+  })
+}
+
+// toastRetry shows a red toast that stays until it is closed, for a failure that
+// would lose something if it could not be tried again.
+export function toastRetry(e: unknown, title: string, onRetry: () => void) {
+  return toast.error(title, {
+    description: toAppError(e).message,
+    duration: Infinity,
+    action: { label: strings.common.tryAgain, onClick: onRetry },
+  })
+}
+
 export function toastInfo(title: string, description?: string, id?: ToastId) {
   return toast.info(title, { description, id })
 }

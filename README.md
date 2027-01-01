@@ -85,7 +85,7 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - Completion offers tables, columns, aliases and schemas. **Format** (or the "Format query" command) tidies the SQL with `sql-formatter`, and leaves the text alone if the result would differ beyond spacing and letter case.
 - Tabs and their text are kept across restarts. Results are not.
 - Every run is kept in the connection's history, the last 1,000. The password of a role (`PASSWORD '...'`) and of a connection string (`password=...`) are masked.
-- **Cmd/Ctrl+S** saves a query under a name for its connection, and writes back to it afterwards.
+- **Cmd/Ctrl+S** saves a query under a name for its connection, and writes back to it afterwards. Find it with **Cmd/Ctrl+P**; there, F2 or the pencil renames it and the bin deletes it. A rename and a delete can be undone from the message that follows.
 
 ### Reading a plan
 
@@ -117,7 +117,7 @@ Cmd is the modifier on macOS, Ctrl elsewhere.
 | Cmd/Ctrl+Shift+P     | Commands                                                    |
 | Delete               | In the results: stage the deletion of the selected rows     |
 | Cmd/Ctrl+S           | Save the query; in the results, review the staged changes   |
-| F2                   | Edit the selected cell of the results                       |
+| F2                   | Edit the selected cell; in the search, rename a saved query |
 | Cmd/Ctrl+Shift+S     | Save it under another name                                  |
 | Shift+Alt+F          | Format SQL (in the editor)                                  |
 | Cmd/Ctrl+,           | Settings (theme, motion)                                    |
