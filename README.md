@@ -106,6 +106,17 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - Only a plain `SELECT` from one table with its primary key can be edited, outside an open transaction. Double-click a cell of another result to read why it cannot.
 - Results are capped at 50,000 rows and 64 MB in total. Server notices appear under **Messages**. Cancel stops a run; if the connection drops, **Reconnect** opens a new session.
 
+### Dumping a database
+
+**Connection > Dump Database…** in the macOS menu bar, or **Dump database** in the commands (Cmd/Ctrl+Shift+P), writes the database of the tab on screen to a file: the whole of it, some schemas or some tables, with the structure, the data or both, as SQL or as a compressed archive for `pg_restore`. The end of the dump shows the command that restores the file; add `--host` and `--username` to it for a server that is not the local one.
+
+- **It runs your own `pg_dump`**, which has to be at least as new as the server. pureSQL looks in the `PATH`, Homebrew, Postgres.app and the usual places of Linux and Windows, and takes the one of the server's version first. Without one it says which version is needed and how to install it; **Choose…** picks another.
+- The dump goes through the SSH tunnel and checks the certificate like any other use of the connection. With verify-full and no root certificate, `pg_dump` 16 or newer is needed; with verify-ca, a root certificate is.
+- The password is never in the arguments of `pg_dump`: it is in a file that only you can read, deleted when the dump ends. While a dump goes through an SSH tunnel, a port of this computer leads to the database, which still asks for the password.
+- A dump only reads, so read-only and production connections can be dumped. Only you can read the file. A dump that fails or is cancelled leaves no file, and a file it was to replace stays as it was.
+- A dump of some tables does not hold what they depend on: types, functions, linked tables. Partitions come with their table.
+- Restoring from the app is not supported yet.
+
 ### Keyboard shortcuts
 
 Cmd is the modifier on macOS, Ctrl elsewhere.
@@ -212,6 +223,7 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Functions, sequences and enum types in the tree
 - [x] Editing with review: staged cell edits and row deletes, applied in one transaction
 - [x] Export of a result to a file, with every row of a result that was cut short
+- [x] Dump of a database, its schemas or its tables to a file, with the user's own `pg_dump`
 - [x] A plan viewer for EXPLAIN and EXPLAIN ANALYZE
 - [x] Relations from the foreign keys: a drawn map, one table with what it links to, a list, and the `JOIN` of a link or of the path between two tables
 - [x] Connect through an SSH tunnel; test and duplicate a connection from the list
