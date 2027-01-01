@@ -22,6 +22,7 @@ import {
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Kbd } from "@/shared/ui/kbd"
+import { editorTheme } from "./editor-theme"
 import { errorMark, goToMark, useErrorMark } from "./error-mark"
 import { formatSql } from "./format-sql"
 import { GuardDialog } from "./guard-dialog"
@@ -446,7 +447,7 @@ export function QueryPane({
             setView(created)
           }}
           onChange={setQueryText}
-          theme={theme === "dark" ? "dark" : "light"}
+          theme={editorTheme[theme === "dark" ? "dark" : "light"]}
           basicSetup={{ autocompletion: true, lintKeymap: true }}
         />
       </div>

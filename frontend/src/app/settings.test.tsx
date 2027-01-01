@@ -90,7 +90,7 @@ describe("Query tabs from the keyboard", () => {
   it("reaches the close button of a tab with Tab and closes it", async () => {
     const user = userEvent.setup()
     renderWithProviders(<App />)
-    await user.click(screen.getByRole("button", { name: "New query tab" }))
+    await user.click(screen.getByRole("button", { name: "New tab" }))
 
     screen.getByRole("tab", { name: "Query 2" }).focus()
     const close = screen.getByRole("button", { name: "Close Query 2" })

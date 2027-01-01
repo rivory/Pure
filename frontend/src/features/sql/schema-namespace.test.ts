@@ -4,6 +4,7 @@ import { EditorState } from "@codemirror/state"
 import { describe, expect, it } from "vitest"
 
 import { makeSnapshot } from "@/test/fixtures"
+import { completeColumns } from "./column-completion"
 import { schemaNamespace } from "./schema-namespace"
 
 const snapshot = makeSnapshot([
@@ -29,6 +30,9 @@ async function complete(script: string, shown = "public") {
         dialect: PostgreSQL,
         schema: schemaNamespace(snapshot, shown),
         defaultSchema: shown,
+      }),
+      PostgreSQL.language.data.of({
+        autocomplete: completeColumns(snapshot, shown),
       }),
     ],
   })
@@ -79,5 +83,51 @@ describe("completion from the schema", () => {
       '"customerEmail"',
     )
     expect(columns.find((o) => o.label === "id")?.apply).toBeUndefined()
+  })
+})
+
+describe("the columns of the tables in the statement", () => {
+  it.each([
+    ["select * from orders order by |"],
+    ["select * from orders order by cu|"],
+    ["SELECT * FROM orders WHERE cu|"],
+    ["select cu| from orders"],
+    ["select count(cu|) from orders"],
+    ["select * from public.orders group by cu|;"],
+    ["select * from orders where id = 1 and cu|"],
+    ["update orders set cu|"],
+    ["insert into orders (cu|"],
+    ["select 1;\nselect * from orders order by cu|;\nselect 2"],
+  ])("are offered in %s", async (script) => {
+    expect(await labels(script)).toContain("customerEmail")
+  })
+
+  it.each([
+    ["select * from or|"],
+    ["select * from orders, o|"],
+    ["select * from orders join o|"],
+    ["select * from orders; select cu|"],
+    ["select * from shop.items order by cu|"],
+  ])("are not offered in %s", async (script) => {
+    expect(await labels(script)).not.toContain("customerEmail")
+  })
+
+  it("come from every table, and from around a subquery", async () => {
+    const joined = await labels(
+      "select * from orders o join shop.items i on i.sku = o.id order by |",
+    )
+    expect(joined).toEqual(expect.arrayContaining(["sku", "customerEmail"]))
+    expect(
+      await labels(
+        "select * from orders where exists (select 1 from shop.items where s|)",
+      ),
+    ).toEqual(expect.arrayContaining(["sku", "customerEmail"]))
+  })
+
+  it("name their table when two have the same column", async () => {
+    const both = (
+      await complete("select * from orders a join orders b on true where |")
+    ).filter((o) => o.label === "id" && o.apply)
+    expect(both.map((o) => o.apply)).toEqual(["a.id", "b.id"])
   })
 })

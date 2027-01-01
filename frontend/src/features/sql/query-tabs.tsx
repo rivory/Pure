@@ -10,8 +10,11 @@ import { ExportProgressDialog } from "@/features/sql/results/export-progress"
 import { useSessionStore } from "@/features/sql/session-store"
 import { TxCloseDialog } from "@/features/sql/tx-close-dialog"
 import { useTabsStore, type Tab } from "@/features/sql/tabs-store"
-import { Plus, X } from "lucide-react"
+import { X } from "lucide-react"
+import { formatShortcut } from "@/app/commands/shortcut"
 import { Button } from "@/shared/ui/button"
+import { Kbd } from "@/shared/ui/kbd"
+import { cn } from "@/shared/lib/utils"
 import { assertNever } from "@/shared/lib/assert-never"
 import { strings } from "@/shared/strings"
 import type { model } from "@/api"
@@ -30,10 +33,13 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
   const runs = useSessionStore((s) => s.runs)
   const { data: connections } = useConnections()
   const closing = tabs.find((t) => t.id === closingTabId)
-  const connectionName = (tabId: string) => {
+  // The connection of a tab, when it is not the one in the sidebar.
+  const otherConnection = (tabId: string) => {
     const tab = tabs.find((t) => t.id === tabId)
     const key = runs[tabId]?.connectionKey ?? tab?.connectionId
     if (!key) return null
+    if (selectedConnection && connectionKey(selectedConnection) === key)
+      return null
     return connections?.find((c) => connectionKey(c) === key)?.name ?? null
   }
 
@@ -44,49 +50,65 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
       className="flex h-full min-h-0 flex-col"
     >
       <RestoredBanner />
-      <div className="flex items-center border-b">
-        <Tabs.List className="flex-1 flex overflow-x-auto whitespace-nowrap scrollbar-none">
-          {tabs.map((tab) => (
-            // The close button sits next to the tab, not inside it: a button
-            // cannot hold another one.
-            <div
-              key={tab.id}
-              role="presentation"
-              className="group flex items-center border-b-2 border-transparent pr-1 has-data-[state=active]:border-ps-link"
-            >
-              <Tabs.Trigger
-                value={tab.id}
-                className="px-3 py-2 text-ps-text2 transition-colors hover:text-ps-text data-[state=active]:text-ps-text"
+      <div className="flex h-9 flex-none items-center border-b border-ps-line bg-ps-side">
+        <Tabs.List className="flex min-w-0 overflow-x-auto whitespace-nowrap scrollbar-none">
+          {tabs.map((tab) => {
+            const elsewhere = otherConnection(tab.id)
+            return (
+              // The close button sits next to the tab, not inside it: a button
+              // cannot hold another one.
+              <div
+                key={tab.id}
+                role="presentation"
+                className="flex h-9 flex-none items-center border-r border-ps-line transition-colors hover:bg-ps-raise has-data-[state=active]:bg-ps-bg has-data-[state=active]:shadow-[inset_0_-2px_0_var(--ps-link)]"
               >
-                {tab.title}
-                {connectionName(tab.id) && (
-                  <span className="ml-2 text-xs text-ps-muted">
-                    {strings.sql.connectionLabel(connectionName(tab.id) ?? "")}
-                  </span>
-                )}
-              </Tabs.Trigger>
-              {tabs.length > 1 && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={strings.sql.closeTab(tab.title)}
-                  className="size-6 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
-                  onClick={() => requestCloseTab(tab.id)}
+                <Tabs.Trigger
+                  value={tab.id}
+                  className={cn(
+                    "h-9 pl-4 text-ps-text2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ps-link data-[state=active]:text-ps-text",
+                    tabs.length > 1 ? "pr-1" : "pr-4",
+                  )}
                 >
-                  <X className="h-3 w-3" />
-                </Button>
-              )}
-            </div>
-          ))}
+                  {tab.title}
+                  {elsewhere && (
+                    <span className="ml-2 text-xs text-ps-muted">
+                      {strings.sql.connectionLabel(elsewhere)}
+                    </span>
+                  )}
+                  {(runs[tab.id]?.txStatus ?? "idle") !== "idle" && (
+                    <>
+                      <i
+                        aria-hidden
+                        className="ml-1.5 inline-block size-2 rounded-full bg-ps-warn align-middle"
+                      />
+                      <span className="sr-only">
+                        , {strings.sql.openTransaction}
+                      </span>
+                    </>
+                  )}
+                </Tabs.Trigger>
+                {tabs.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label={strings.sql.closeTab(tab.title)}
+                    className="mr-2 flex size-5 flex-none items-center justify-center rounded-sm text-ps-muted outline-none hover:text-ps-text focus-visible:ring-2 focus-visible:ring-ps-link"
+                    onClick={() => requestCloseTab(tab.id)}
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
+            )
+          })}
         </Tabs.List>
         <Button
           variant="ghost"
           size="sm"
-          className="mx-2"
-          aria-label={strings.commands.newTab.title}
+          className="mx-2 h-7 flex-none gap-1.5 px-2 font-normal text-ps-text2"
           onClick={addTab}
         >
-          <Plus className="h-4 w-4" />
+          {strings.sql.newTab}
+          <Kbd aria-hidden>{formatShortcut({ key: "n" })}</Kbd>
         </Button>
       </div>
 

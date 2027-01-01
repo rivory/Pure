@@ -56,12 +56,11 @@ describe("Shell", () => {
     await waitFor(() => expect(connections.list).toHaveBeenCalled())
   })
 
-  it("keeps the tab picker and the tabs inside the main landmark", () => {
+  it("keeps the tabs inside the main landmark", () => {
     renderWithProviders(<Shell />)
 
     const main = screen.getByRole("main")
     expect(main).toContainElement(screen.getByRole("tab", { name: "Query 1" }))
-    expect(main).toContainElement(screen.getByRole("combobox"))
   })
 
   it("the skip link is the first tab stop and moves the focus to main", async () => {
@@ -101,13 +100,12 @@ describe("Shell", () => {
     expect(document.querySelector("[data-state=expanded]")).not.toBeNull()
   })
 
-  it("the sidebar trigger and the rail still toggle it", async () => {
+  it("the rail toggles the sidebar", async () => {
     const user = userEvent.setup()
     renderWithProviders(<Shell />)
-    const trigger = document.querySelector("[data-sidebar=trigger]")
     const rail = document.querySelector("[data-sidebar=rail]")
 
-    await user.click(trigger!)
+    await user.click(rail!)
     expect(useUiStore.getState().sidebarOpen).toBe(false)
 
     await user.click(rail!)
