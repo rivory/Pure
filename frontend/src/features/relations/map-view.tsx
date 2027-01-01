@@ -217,22 +217,32 @@ export function MapView({
               {map.lines
                 .filter((line) => shown?.links.has(line.link.id))
                 .map((line) => (
-                  <g key={line.link.id}>
-                    <LineShape line={line} strong />
-                    {lit && (
-                      <path
-                        d={line.path}
-                        pathLength={100}
-                        className="map-flow fill-none stroke-current"
-                        strokeWidth={8}
-                        strokeLinecap="round"
-                        style={{
-                          animationDuration: `${Math.max(1.6, line.length / 90)}s`,
-                        }}
-                      />
-                    )}
-                  </g>
+                  <LineShape key={line.link.id} line={line} strong />
                 ))}
+              {/* A dot along each line, the way the key points. Those of the
+                  dimmed lines are hidden, not removed, so the others go on. */}
+              {map.lines.map((line, i) => {
+                const seconds = Math.max(1.6, line.length / 90)
+                const on = shown?.links.has(line.link.id)
+                return (
+                  <path
+                    key={line.link.id}
+                    d={line.path}
+                    pathLength={100}
+                    className={cn(
+                      "map-flow fill-none stroke-current",
+                      shown && !on && "invisible",
+                    )}
+                    strokeWidth={on ? 9 : 6}
+                    strokeLinecap="round"
+                    style={{
+                      animationDuration: `${seconds}s`,
+                      // Each starts at another place, always the same one.
+                      animationDelay: `${-((i * 0.37) % 1) * seconds}s`,
+                    }}
+                  />
+                )
+              })}
             </g>
             {map.lines.map((line) => (
               <path

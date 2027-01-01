@@ -96,6 +96,19 @@ describe("Map", () => {
     expect(button("users, points to 0, pointed at by 2")).toBeVisible()
   })
 
+  it("sends a dot along every line, and only the lit ones when picked", async () => {
+    const user = await open()
+    const dots = () => [...document.querySelectorAll(".map-flow")]
+    const lines = document.querySelectorAll("[data-link]").length
+    expect(dots()).toHaveLength(lines)
+    expect(dots().filter((d) => d.matches(".invisible"))).toHaveLength(0)
+
+    await user.click(card("orders"))
+    const hidden = dots().filter((d) => d.matches(".invisible")).length
+    expect(hidden).toBeGreaterThan(0)
+    expect(hidden).toBeLessThan(lines)
+  })
+
   it("starts on the table asked for", async () => {
     await open(shop, "orders")
 

@@ -475,7 +475,7 @@
 }
 
 /* The relations map. Full draws the lines when it opens and sends a dot along
-   those of what is picked, the way the key points. Calm only fades. */
+   each, the way the key points. Calm only fades. */
 @keyframes ps-draw {
   from {
     stroke-dasharray: 100 100;
