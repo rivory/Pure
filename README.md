@@ -93,7 +93,7 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - Select rows with click, Shift+click and Cmd/Ctrl+click. **Copy** writes the selection or the whole result as CSV, JSON or `INSERT` statements; Cmd/Ctrl+C copies the selection as tab-separated text.
 - **Export** (Cmd/Ctrl+E) writes the result or the selected rows to a file as CSV, JSON or `INSERT` statements. When a result was cut at the cap, **All rows** runs the query again in a read-only transaction and writes everything; the tab is busy until it ends. CSV files are UTF-8, and values that look like formulas are written as they are: take care when opening untrusted data in a spreadsheet.
 - Right-click a result to copy a value, a row, a row as SQL or a column name.
-- **Edit** a cell with a double-click or F2: Enter stages the change, Esc leaves it, Tab goes on to the next cell. Right-click for **Set NULL** and **Delete row**. Nothing is written until you press **Review** (Cmd/Ctrl+S in the results), which shows each value before and after, and **Apply**, which writes all of it in one transaction or nothing. If someone else changed a row meanwhile, nothing is written. When deleting a row also changes linked rows in other tables, the review names them. An applied change cannot be undone.
+- **Edit** a cell with a double-click or F2: Enter stages the change, Esc leaves it, Tab goes on to the next cell. Right-click for **Set NULL** and **Delete row**; the Delete key deletes the selected rows. Nothing is written until you press **Review** (Cmd/Ctrl+S in the results), which shows each value before and after, and **Apply**, which writes all of it in one transaction or nothing. If someone else changed a row meanwhile, nothing is written. When deleting a row also changes linked rows in other tables, the review names them. An applied change cannot be undone.
 - Only a plain `SELECT` from one table with its primary key can be edited, outside an open transaction. Double-click a cell of another result to read why it cannot.
 - Results are capped at 50,000 rows and 64 MB in total. Server notices appear under **Messages**. Cancel stops a run; if the connection drops, **Reconnect** opens a new session.
 
@@ -105,6 +105,7 @@ Cmd is the modifier on macOS, Ctrl elsewhere.
 | -------------------- | ----------------------------------------------------------- |
 | Cmd/Ctrl+P           | Search tables, saved queries and history (`>` for commands) |
 | Cmd/Ctrl+Shift+P     | Commands                                                    |
+| Delete               | In the results: stage the deletion of the selected rows     |
 | Cmd/Ctrl+S           | Save the query; in the results, review the staged changes   |
 | F2                   | Edit the selected cell of the results                       |
 | Cmd/Ctrl+Shift+S     | Save it under another name                                  |

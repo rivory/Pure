@@ -738,6 +738,7 @@ export const strings = {
     rowDeleted: "Will be deleted",
     setNull: "Set NULL",
     deleteRows: (n: number) => (n === 1 ? "Delete row" : `Delete ${n} rows`),
+    noDelete: "You may not delete rows from this table.",
     undoCell: "Undo change",
     undoDelete: "Keep row",
     readOnlyTitle: "This cannot be edited",
