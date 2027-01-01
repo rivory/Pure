@@ -5,10 +5,13 @@ import { useUiStore } from "@/app/ui-store"
 
 // A modal dialog other than the palette is open: the window behind it is not
 // to be driven by the keyboard.
-const OTHER_DIALOG_OPEN =
+export const OTHER_DIALOG_OPEN =
   "[role=dialog][data-state=open]:not([data-command-palette]), [role=alertdialog][data-state=open]"
-const ANY_DIALOG_OPEN =
+export const ANY_DIALOG_OPEN =
   "[role=dialog][data-state=open], [role=alertdialog][data-state=open]"
+
+const isPaletteKey = (e: KeyboardEvent) =>
+  e.key.toLowerCase() === "p" && !e.altKey
 
 // The keyboard shortcuts of the whole window, from one listener. Cmd on macOS
 // and Ctrl elsewhere both work. (The sidebar adds its own Cmd/Ctrl+B.)
@@ -25,11 +28,21 @@ const ANY_DIALOG_OPEN =
 export function useShortcuts() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat) return
+      if (e.defaultPrevented) return
       if (!e.metaKey && !e.ctrlKey) return
+      // A key held down runs its command once. On macOS a key the page leaves
+      // goes to the menu bar, which would run it again, so it is taken here.
+      if (e.repeat) {
+        if (
+          isPaletteKey(e) ||
+          findByShortcut(useCommandRegistry.getState().commands, e)
+        )
+          e.preventDefault()
+        return
+      }
 
       // Also keeps Cmd/Ctrl+P from printing the window.
-      if (e.key.toLowerCase() === "p" && !e.altKey) {
+      if (isPaletteKey(e)) {
         e.preventDefault()
         // The palette searches the app, which Welcome does not show yet.
         if (useUiStore.getState().view !== "app") return

@@ -290,7 +290,8 @@ jobs:
 
   security:
     name: Vulnerability scan
-    runs-on: macos-latest
+    # Not macOS: those machines are few, and a PR waited for two of them.
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -318,4 +319,7 @@ jobs:
         run: |
           mkdir -p frontend/dist
           touch frontend/dist/placeholder
-          go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          # As for Windows: Wails needs no C libraries there, and the scan only
+          # reads the code.
+          GOOS=windows CGO_ENABLED=0 "$(go env GOPATH)/bin/govulncheck" ./...
