@@ -1186,6 +1186,7 @@ export namespace store {
 	    connectionId: string;
 	    name: string;
 	    sql: string;
+	    savedAt: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new SavedQuery(source);
@@ -1197,6 +1198,7 @@ export namespace store {
 	        this.connectionId = source["connectionId"];
 	        this.name = source["name"];
 	        this.sql = source["sql"];
+	        this.savedAt = source["savedAt"];
 	    }
 	}
 	export class DeletedQuery {

@@ -1,127 +1,16 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Bookmark, Pencil, Trash2, type LucideIcon } from "lucide-react"
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react"
-import { saved, toAppError, type SavedQuery } from "@/api"
-import { renameSaved, useSaveStore } from "@/features/sql/save-query"
-import { queryKeys } from "@/shared/lib/query-keys"
+import type { SavedQuery } from "@/api"
+import { oneLine } from "@/features/sql/past-runs"
+import { RenameForm } from "@/features/sql/rename-form"
 import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
 import { CommandGroup, CommandItem } from "@/shared/ui/command"
-import { Button } from "@/shared/ui/button"
-import { Input } from "@/shared/ui/input"
-import { useSearchConnection } from "./history-group"
 
 const text = strings.sql.saved
 
 export const SAVED_VALUE = "saved:"
 
 export const savedValue = (entry: SavedQuery) => SAVED_VALUE + entry.id
-
-export function useSaved(needle: string, wanted: boolean) {
-  const connection = useSearchConnection()
-  const changes = useSaveStore((s) => s.changes)
-  const enabled = wanted && connection !== null
-  const { data, isError } = useQuery({
-    queryKey: queryKeys.saved(connection, needle, changes),
-    queryFn: () => saved.search(connection ?? "", needle),
-    enabled,
-    gcTime: 0,
-    placeholderData: keepPreviousData,
-    meta: { silent: true },
-  })
-
-  return {
-    entries: enabled ? (data ?? []) : [],
-    none: !enabled || isError || data?.length === 0,
-  }
-}
-
-// Marks the field of a new name: Escape leaves it, and not the palette.
-export const RENAMING = "data-renaming"
-
-// The field that takes the place of a row while its query is renamed.
-function RenameForm({
-  entry,
-  onDone,
-}: {
-  entry: SavedQuery
-  onDone: () => void
-}) {
-  const [name, setName] = useState(entry.name)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const field = useRef<HTMLInputElement>(null)
-  const errorId = `rename-error-${entry.id}`
-
-  // Back to the field too: a click on the button can have taken the focus.
-  function refuse(why: string) {
-    setError(why)
-    field.current?.focus()
-  }
-
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (name.trim() === "") return refuse(text.needsName)
-    setBusy(true)
-    try {
-      await renameSaved(entry, name)
-      onDone()
-    } catch (e) {
-      refuse(toAppError(e).message)
-      setBusy(false)
-    }
-  }
-
-  function onKeyDown(event: KeyboardEvent) {
-    // The arrows, Home, End and Enter are for the field, not for the list. The
-    // dialog still needs Tab, to keep the focus in it.
-    if (event.key !== "Tab") event.stopPropagation()
-    if (event.key === "Escape") onDone()
-  }
-
-  return (
-    <form
-      {...{ [RENAMING]: "" }}
-      onSubmit={submit}
-      onKeyDown={onKeyDown}
-      className="rounded-md bg-ps-raise px-3 py-1"
-    >
-      <div className="flex items-center gap-3">
-        <Bookmark
-          aria-hidden="true"
-          className="size-4 shrink-0 text-ps-text2"
-        />
-        <Input
-          ref={field}
-          autoFocus
-          onFocus={(e) => e.target.select()}
-          aria-label={text.newName}
-          aria-invalid={error !== null}
-          aria-describedby={error ? errorId : undefined}
-          className="h-7 min-w-0 flex-1 px-2"
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value)
-            setError(null)
-          }}
-        />
-        <div className="flex shrink-0 gap-2">
-          <Button type="submit" size="sm" disabled={busy}>
-            {text.rename}
-          </Button>
-          <Button type="button" size="sm" variant="outline" onClick={onDone}>
-            {text.cancel}
-          </Button>
-        </div>
-      </div>
-      {error && (
-        <p id={errorId} role="alert" className="py-1 pl-7 text-xs text-ps-err">
-          {error}
-        </p>
-      )}
-    </form>
-  )
-}
 
 // A button at the end of a row, which does not open the row: neither a click nor
 // Enter reaches the list.
@@ -196,7 +85,7 @@ export function SavedGroup({
             <Bookmark aria-hidden="true" />
             <span className="shrink-0">{entry.name}</span>
             <span className="min-w-0 flex-1 truncate font-mono text-xs text-ps-muted">
-              {entry.sql.replace(/\s+/g, " ").trim()}
+              {oneLine(entry.sql)}
             </span>
             <RowButton
               icon={Pencil}

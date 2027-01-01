@@ -91,8 +91,8 @@ func TestRenameSaved(t *testing.T) {
 		t.Errorf("after: %+v, %v", got, err)
 	}
 	// A tab that has the new name saves over it.
-	if _, err := s.SaveQuery(ctx, orders); err != nil {
-		t.Errorf("save in place: %v", err)
+	if got, err := s.SaveQuery(ctx, orders); err != nil || got.SavedAt < orders.SavedAt {
+		t.Errorf("save in place: %+v, %v", got, err)
 	}
 }
 

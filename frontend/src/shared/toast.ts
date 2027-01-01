@@ -3,6 +3,7 @@ import { toast } from "sonner"
 // Wails runtime, which a toast helper must not pull in.
 import { toAppError } from "@/api/errors"
 
+import { isToasterTarget } from "@/shared/lib/toaster"
 import { strings } from "@/shared/strings"
 
 const DEFAULT_ERROR_TITLE = strings.common.defaultErrorTitle
@@ -34,6 +35,21 @@ export function toastSuccess(
   return toast.success(title, { description, id })
 }
 
+// The button goes away with its toast: without the focus in it, sonner gives the
+// focus back to where it was before.
+function action(label: string, run: () => void) {
+  return {
+    label,
+    onClick: () => {
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && isToasterTarget(focused)) {
+        focused.blur()
+      }
+      run()
+    },
+  }
+}
+
 // Longer than the others: there is a button to reach.
 const UNDO_MS = 10_000
 
@@ -41,7 +57,7 @@ const UNDO_MS = 10_000
 export function toastUndo(title: string, onUndo: () => void) {
   return toast.success(title, {
     duration: UNDO_MS,
-    action: { label: strings.common.undo, onClick: onUndo },
+    action: action(strings.common.undo, onUndo),
   })
 }
 
@@ -51,7 +67,7 @@ export function toastRetry(e: unknown, title: string, onRetry: () => void) {
   return toast.error(title, {
     description: toAppError(e).message,
     duration: Infinity,
-    action: { label: strings.common.tryAgain, onClick: onRetry },
+    action: action(strings.common.tryAgain, onRetry),
   })
 }
 

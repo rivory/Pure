@@ -2,6 +2,9 @@ import { defaultFilter } from "cmdk"
 import { useMemo, useRef, useState } from "react"
 import { useUiStore } from "@/app/ui-store"
 import { browseTable } from "@/features/schema/schema-tree"
+import { openRun, useLastRuns } from "@/features/sql/past-runs"
+import { RENAMING } from "@/features/sql/rename-form"
+import { openSaved, useSaved } from "@/features/sql/saved-list"
 import { useSaveStore } from "@/features/sql/save-query"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import {
@@ -22,14 +25,12 @@ import {
   useCommandRegistry,
   type Command as Cmd,
 } from "./registry"
-import { HISTORY_VALUE, HistoryGroup, useHistory } from "./history-group"
 import {
-  RENAMING,
-  SAVED_VALUE,
-  SavedGroup,
-  savedValue,
-  useSaved,
-} from "./saved-group"
+  HISTORY_VALUE,
+  HistoryGroup,
+  useSearchConnection,
+} from "./history-group"
+import { SAVED_VALUE, SavedGroup, savedValue } from "./saved-group"
 import { COMMAND_PREFIX, formatShortcut } from "./shortcut"
 import type { FoundRelation } from "./find-relations"
 import { TABLE_VALUE, TableGroup, tableValue, useTables } from "./table-group"
@@ -41,6 +42,17 @@ import { TABLE_VALUE, TableGroup, tableValue, useTables } from "./table-group"
 const PALETTE_TRIGGER = "[data-palette-trigger]"
 
 const UNASKED_SAVED = 3
+const MAX_SAVED = 50
+
+// What a search found: null until it has answered, so that commands are not
+// offered for a moment before there is something to show.
+function listed<T>(
+  search: { data?: T[]; isError: boolean },
+  enabled: boolean,
+): T[] | null {
+  if (!enabled || search.isError) return []
+  return search.data ?? null
+}
 
 // The palette: a modal over the window, opened by Cmd/Ctrl+P (with Shift, for
 // commands) and by the search button of the top bar.
@@ -118,18 +130,24 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
   const query = useUiStore((s) => s.paletteQuery)
   const setQuery = useUiStore((s) => s.setPaletteQuery)
   const commandsOnly = query.startsWith(COMMAND_PREFIX)
-  const found = useHistory(query.trim(), !commandsOnly)
-  const kept = useSaved(query.trim(), !commandsOnly)
-  const showHistory = found.entries.length > 0 && !commandsOnly
-  const showSaved = kept.entries.length > 0 && !commandsOnly
+  const connection = useSearchConnection()
+  const runs = useLastRuns(connection, query.trim(), !commandsOnly)
+  const kept = useSaved(connection, query.trim(), !commandsOnly)
+  const runEntries = listed(runs, !commandsOnly && connection !== null)
+  const keptEntries = listed(kept, !commandsOnly && connection !== null)
+  const showHistory = !!runEntries?.length
+  const showSaved = !!keptEntries?.length
   const tables = useTables(query.trim(), !commandsOnly)
   const showTables = tables.entries.length > 0
   // Before anything is typed, the three groups share the list.
   const moreSaved =
-    showTables && query.trim() === "" && kept.entries.length > UNASKED_SAVED
-  const savedEntries = moreSaved
-    ? kept.entries.slice(0, UNASKED_SAVED)
-    : kept.entries
+    showTables &&
+    query.trim() === "" &&
+    (keptEntries?.length ?? 0) > UNASKED_SAVED
+  const savedEntries = (keptEntries ?? []).slice(
+    0,
+    moreSaved ? UNASKED_SAVED : MAX_SAVED,
+  )
 
   const input = useRef<HTMLInputElement>(null)
   const [renaming, setRenaming] = useState<number | null>(null)
@@ -223,41 +241,19 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
             onDelete={(entry) =>
               onRun(() => useSaveStore.setState({ deleting: entry }))
             }
-            onOpen={(entry) =>
-              onRun(() => {
-                const tabs = useTabsStore.getState()
-                // One tab per saved query: two would overwrite each other.
-                const open = tabs.tabs.find(
-                  (t) => t.kind === "query" && t.savedId === entry.id,
-                )
-                if (open) return tabs.setActive(open.id)
-                tabs.openTab({
-                  connectionId: entry.connectionId,
-                  database: "",
-                  queryText: entry.sql,
-                  title: entry.name,
-                  savedId: entry.id,
-                })
-              })
-            }
+            onOpen={(entry) => onRun(() => openSaved(entry))}
           />
         )}
         {showHistory && (
           <HistoryGroup
-            entries={found.entries}
-            onOpen={(entry) =>
-              onRun(() =>
-                // It opens beside what is being typed, and does not run.
-                useTabsStore.getState().openTab({
-                  connectionId: found.connection ?? undefined,
-                  database: entry.database,
-                  queryText: entry.sql,
-                }),
-              )
-            }
+            entries={runEntries}
+            onOpen={(entry) => onRun(() => openRun(entry))}
           />
         )}
-        {(commandsOnly || (!showTables && found.none && kept.none)) &&
+        {(commandsOnly ||
+          (!showTables &&
+            runEntries?.length === 0 &&
+            keptEntries?.length === 0)) &&
           sections.map((section) => (
             <CommandGroup key={section.id} heading={section.label}>
               {section.commands.map((command) => {

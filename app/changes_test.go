@@ -18,7 +18,7 @@ func (f *fakeHistory) AddHistory(_ context.Context, e store.HistoryEntry) error 
 	return nil
 }
 
-func (f *fakeHistory) SearchHistory(context.Context, string, string, int) ([]store.HistoryEntry, error) {
+func (f *fakeHistory) SearchHistory(context.Context, string, string, int64, int) ([]store.HistoryEntry, error) {
 	return f.entries, nil
 }
 

@@ -11,6 +11,9 @@ export type View = "loading" | "first-run" | "app"
 // Which of the connection dialogs is open from outside, if any.
 export type ConnectionsDialog = "list" | "add" | null
 
+// What the sidebar lists.
+export type SidebarTab = "schema" | "saved" | "history"
+
 // State of the shell that no feature owns: the mode, the command palette, the
 // connection dialogs the palette can open, the settings and the sidebar. Each is read by
 // more than one component.
@@ -39,6 +42,8 @@ interface UiState {
 
   sidebarOpen: boolean
   setSidebarOpen: (open: boolean) => void
+  sidebarTab: SidebarTab
+  setSidebarTab: (tab: SidebarTab) => void
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -71,4 +76,6 @@ export const useUiStore = create<UiState>((set) => ({
 
   sidebarOpen: true,
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
+  sidebarTab: "schema",
+  setSidebarTab: (sidebarTab) => set({ sidebarTab }),
 }))
