@@ -275,6 +275,19 @@ describe("editing a cell", () => {
     expect(screen.queryByRole("textbox", { name: / of row / })).toBeNull()
   })
 
+  it("keeps a date on one line, and gives a long text more", async () => {
+    const user = await show()
+    await user.dblClick(cell(0, 1))
+    await user.clear(field())
+    await user.type(field(), "2026-12-31 12:34:56.789012+00")
+    expect(field()).toHaveAttribute("rows", "1")
+    expect(field()).toHaveAttribute("wrap", "off")
+
+    await user.type(field(), "x".repeat(40))
+    expect(field()).toHaveAttribute("rows", "2")
+    expect(field()).toHaveAttribute("wrap", "soft")
+  })
+
   it("adds a line with Shift+Enter and runs nothing", async () => {
     const user = await show()
 
@@ -418,6 +431,31 @@ describe("staging while the rows are sorted", () => {
       { from: 0, to: 1 },
     ])
     await waitFor(() => expect(Object.keys(staged())).toEqual(["5", "7"]))
+  })
+
+  it.each(["Delete", "Backspace"])(
+    "deletes the selected rows with %s, not from inside a cell",
+    async (key) => {
+      vi.mocked(query.rowIds).mockResolvedValue([0])
+      const user = await show()
+      await user.dblClick(cell(0, 1))
+      await user.keyboard(`{${key}}`)
+      await user.keyboard("{Escape}")
+      expect(query.rowIds).not.toHaveBeenCalled()
+
+      await user.click(cell(0, 1))
+      await user.keyboard(`{${key}}`)
+      await waitFor(() => expect(staged()[0].deleted).toBe(true))
+    },
+  )
+
+  it("says why the Delete key deletes nothing", async () => {
+    const user = await show(ROWS, { edit: { ...edit, canDelete: false } })
+    await user.click(cell(0, 1))
+    await user.keyboard("{Delete}")
+
+    expect(await screen.findByText(/You may not delete rows/)).toBeVisible()
+    expect(query.rowIds).not.toHaveBeenCalled()
   })
 
   it("takes a delete back", async () => {
