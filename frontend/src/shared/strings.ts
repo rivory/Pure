@@ -595,8 +595,6 @@ export const strings = {
     copiedName: "Copied the name.",
     showSystem: "Show system schemas",
     cannotRead: "You can't read this table",
-    moreRows: (n: number) =>
-      `${n.toLocaleString()} more. Narrow the filter to see them.`,
   },
 
   structure: {

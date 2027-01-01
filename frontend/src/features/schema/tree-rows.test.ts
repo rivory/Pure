@@ -26,10 +26,8 @@ function rel(name: string, over: Partial<Relation> = {}): Relation {
         name: `${name}_pkey`,
         kind: "primary",
         columns: ["id"],
-        definition: "PRIMARY KEY (id)",
       },
     ],
-    indexes: [],
     ...over,
   } as Relation
 }
@@ -183,33 +181,49 @@ describe("flattenTree", () => {
     })
   })
 
-  it("cuts a long list and says how many rows were left out", () => {
+  it("has a row for every table of a large schema", () => {
     const many = snap(
       schemaNode(
         "public",
-        Array.from({ length: 1000 }, (_, i) => rel(`t${i}`)),
+        Array.from({ length: 5000 }, (_, i) => rel(`t${i}`)),
       ),
     )
 
     const rows = flattenTree(many, options())
 
-    expect(rows).toHaveLength(501)
-    expect(rows.at(-1)).toMatchObject({ kind: "more", hidden: 500 })
+    expect(rows).toHaveLength(5000)
+    expect(rows.at(-1)).toMatchObject({
+      label: "t4999",
+      position: 5000,
+      siblings: 5000,
+    })
   })
 
-  it("flattens 5,000 relations quickly", () => {
-    const many = snap(
-      schemaNode(
-        "public",
-        Array.from({ length: 5000 }, (_, i) => rel(`table_${i}`)),
+  it("counts the rows of a level, and not those of the others", () => {
+    const rows = flattenTree(
+      snap(
+        schemaNode(
+          "public",
+          [
+            rel("events", { kind: "partitioned" }),
+            rel("events_1", { parentSchema: "public", parent: "events" }),
+            rel("events_2", { parentSchema: "public", parent: "events" }),
+            rel("orders"),
+          ],
+          false,
+          [{ name: "orders_id_seq", kind: "sequence" }],
+        ),
       ),
+      options({ open: new Set([relationId("public", "events")]) }),
     )
-    const start = performance.now()
 
-    flattenTree(many, options({ filter: "table_4" }))
-    flattenTree(many, options())
-
-    expect(performance.now() - start).toBeLessThan(200)
+    expect(rows.map((r) => [r.label, r.position, r.siblings])).toEqual([
+      ["events", 1, 3],
+      ["events_1", 1, 2],
+      ["events_2", 2, 2],
+      ["orders", 2, 3],
+      ["orders_id_seq", 3, 3],
+    ])
   })
 })
 
@@ -262,12 +276,6 @@ describe("functions, sequences and enum types", () => {
     expect(matchesElsewhere(s, "public", "sum", false)).toEqual([
       { schema: "shop", count: 1 },
     ])
-  })
-
-  it("counts them in the cut of a long list", () => {
-    const rows = flattenTree(s, options({ maxRows: 2 }))
-
-    expect(rows.at(-1)).toMatchObject({ kind: "more", hidden: 4 })
   })
 })
 

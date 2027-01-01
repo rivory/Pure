@@ -1,4 +1,11 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from "react"
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react"
+import { flushSync } from "react-dom"
 import { Info, MoreHorizontal } from "lucide-react"
 import { toAppError } from "@/api"
 import { useConnectionStore } from "@/features/connections/store"
@@ -7,6 +14,7 @@ import { useRelationsStore } from "@/features/relations/store"
 import { runTab } from "@/features/sql/run-controller"
 import { needsQuotes } from "@/features/sql/schema-namespace"
 import { useTabsStore } from "@/features/sql/tabs-store"
+import { useVisibleRows } from "@/shared/hooks/use-visible-rows"
 import { copy } from "@/shared/lib/copy"
 import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
@@ -40,6 +48,9 @@ import {
 
 const text = strings.schema
 
+// The height of a row (h-7), which says where each one is.
+const ROW = 28
+
 // Opens a tab on the database with the first rows of a table, and runs it.
 export function browseTable(
   connectionUUID: string,
@@ -69,7 +80,9 @@ function sqlName(row: TreeRow): string {
 }
 
 // The tables and objects of one database, with a filter and a menu for Refresh
-// and the system schemas. `database` is "" for the connection's own.
+// and the system schemas. `database` is "" for the connection's own. Only the rows
+// on screen are in the page, and the one the keyboard is on: a schema can have
+// 10,000 tables.
 export function SchemaTree({ database }: { database: string }) {
   const activeKey = useConnectionStore((s) => s.activeKey)
   const scope = treeScope(activeKey, database)
@@ -97,12 +110,14 @@ export function SchemaTree({ database }: { database: string }) {
         : [],
     [snapshot, openIds, filter, schema],
   )
-  const elsewhere = snapshot
-    ? matchesElsewhere(snapshot, schema, filter, showSystem)
-    : []
+  const elsewhere = useMemo(
+    () =>
+      snapshot ? matchesElsewhere(snapshot, schema, filter, showSystem) : [],
+    [snapshot, schema, filter, showSystem],
+  )
 
   // Only partitioned tables open; without one, no room is kept for the arrow.
-  const canOpen = rows.some((r) => r.hasChildren)
+  const canOpen = useMemo(() => rows.some((r) => r.hasChildren), [rows])
 
   const [focusId, setFocusId] = useState<string | null>(null)
   const treeRef = useRef<HTMLDivElement>(null)
@@ -110,13 +125,50 @@ export function SchemaTree({ database }: { database: string }) {
   const [menuRow, setMenuRow] = useState<TreeRow | null>(null)
   // What a menu item does once the menu has closed.
   const afterMenu = useRef<(() => void) | null>(null)
-  const current = rows.find((r) => r.id === focusId) ?? rows[0]
+  const currentIndex = useMemo(
+    () =>
+      Math.max(
+        rows.findIndex((r) => r.id === focusId),
+        0,
+      ),
+    [rows, focusId],
+  )
+  const current: TreeRow | undefined = rows[currentIndex]
+
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const { from, to, measure } = useVisibleRows(scrollRef, rows.length, ROW)
+  const drawn = rows.slice(from, to).map((row, i) => ({ row, index: from + i }))
+  // The current row stays in the page wherever the list is scrolled to: it has
+  // the focus, or Tab comes to it.
+  if (current && currentIndex < from) {
+    drawn.unshift({ row: current, index: currentIndex })
+  } else if (current && currentIndex >= to) {
+    drawn.push({ row: current, index: currentIndex })
+  }
+
+  // Another list starts at its top.
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+    measure()
+  }, [scope, schema, filter, measure])
 
   const focusRow = (id: string) => {
-    setFocusId(id)
+    const top = rows.findIndex((r) => r.id === id) * ROW
+    const scroller = scrollRef.current
+    if (scroller && top >= 0) {
+      const { scrollTop, clientHeight } = scroller
+      if (top < scrollTop) scroller.scrollTop = top
+      else if (top + ROW > scrollTop + clientHeight)
+        scroller.scrollTop = top + ROW - clientHeight
+    }
+    // The row must be in the page to get the focus.
+    flushSync(() => {
+      setFocusId(id)
+      measure()
+    })
     treeRef.current
       ?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`)
-      ?.focus()
+      ?.focus({ preventScroll: true })
   }
 
   const structure = (row: TreeRow) => {
@@ -151,7 +203,7 @@ export function SchemaTree({ database }: { database: string }) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (!current) return
-    const i = rows.findIndex((r) => r.id === current.id)
+    const i = currentIndex
     const go = (index: number) => {
       const row = rows[Math.min(Math.max(index, 0), rows.length - 1)]
       if (row) focusRow(row.id)
@@ -240,7 +292,7 @@ export function SchemaTree({ database }: { database: string }) {
         </DropdownMenu>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
         {isPending ? (
           <div className="flex flex-col gap-2 p-2" role="status">
             {[90, 70, 80, 60].map((w) => (
@@ -283,82 +335,76 @@ export function SchemaTree({ database }: { database: string }) {
                 role="tree"
                 aria-label={text.treeLabel}
                 onKeyDown={onKeyDown}
+                className="relative"
+                style={{ height: rows.length * ROW }}
               >
-                {rows.map((row) =>
-                  row.kind === "more" ? (
-                    <p key={row.id} className="p-2 text-xs text-ps-muted">
-                      {text.moreRows(row.hidden ?? 0)}
-                    </p>
-                  ) : (
-                    <div
-                      key={row.id}
-                      role="treeitem"
-                      data-row-id={row.id}
-                      aria-level={row.depth + 1}
-                      aria-expanded={row.hasChildren ? row.open : undefined}
-                      aria-label={row.label}
-                      title={
-                        row.kind === "relation" && !row.canSelect
-                          ? text.cannotRead
-                          : undefined
-                      }
-                      tabIndex={row.id === current?.id ? 0 : -1}
-                      onContextMenu={() => setMenuRow(row)}
-                      onFocus={() => setFocusId(row.id)}
-                      onClick={() => row.hasChildren && toggle(scope, row.id)}
-                      onDoubleClick={() => browse(row)}
-                      style={{ paddingLeft: 8 + row.depth * 12 }}
-                      className={cn(
-                        "group/row relative flex h-7 cursor-default items-center gap-2 rounded-md pr-2 text-sm outline-none hover:bg-ps-raise focus-visible:ring-2 focus-visible:ring-ps-link",
-                        row.kind === "object" && "text-xs text-ps-text2",
-                        !row.canSelect && "opacity-50",
-                      )}
-                    >
-                      {canOpen && (
-                        <span
-                          className="w-3 flex-none text-ps-muted"
-                          aria-hidden
-                        >
-                          {row.hasChildren ? (row.open ? "⌄" : "›") : ""}
-                        </span>
-                      )}
-                      {row.relation && (
-                        <RelationIcon kind={row.relation.kind} />
-                      )}
-                      <span className="min-w-0 flex-1 truncate">
-                        {row.label}
+                {drawn.map(({ row, index }) => (
+                  <div
+                    key={row.id}
+                    role="treeitem"
+                    data-row-id={row.id}
+                    aria-level={row.depth + 1}
+                    aria-posinset={row.position}
+                    aria-setsize={row.siblings}
+                    aria-expanded={row.hasChildren ? row.open : undefined}
+                    aria-label={row.label}
+                    title={
+                      row.kind === "relation" && !row.canSelect
+                        ? text.cannotRead
+                        : undefined
+                    }
+                    tabIndex={row.id === current?.id ? 0 : -1}
+                    onContextMenu={() => setMenuRow(row)}
+                    onFocus={() => setFocusId(row.id)}
+                    onClick={() => row.hasChildren && toggle(scope, row.id)}
+                    onDoubleClick={() => browse(row)}
+                    style={{
+                      top: index * ROW,
+                      paddingLeft: 8 + row.depth * 12,
+                    }}
+                    className={cn(
+                      "group/row absolute inset-x-0 flex h-7 cursor-default items-center gap-2 rounded-md pr-2 text-sm outline-none hover:bg-ps-raise focus-visible:ring-2 focus-visible:ring-ps-link",
+                      row.kind === "object" && "text-xs text-ps-text2",
+                      !row.canSelect && "opacity-50",
+                    )}
+                  >
+                    {canOpen && (
+                      <span className="w-3 flex-none text-ps-muted" aria-hidden>
+                        {row.hasChildren ? (row.open ? "⌄" : "›") : ""}
                       </span>
-                      {row.kind === "relation" && (
-                        <button
-                          type="button"
-                          tabIndex={-1}
-                          aria-label={strings.structure.showFor(row.label)}
-                          title={strings.structure.show}
-                          className="absolute right-1 flex size-6 items-center justify-center rounded-sm text-ps-text2 opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100 hover:text-ps-text"
-                          onClick={(e) => {
-                            e.stopPropagation() // and do not open the partitions
-                            structure(row)
-                          }}
-                          onDoubleClick={(e) => e.stopPropagation()}
-                        >
-                          <Info aria-hidden="true" className="size-3.5" />
-                        </button>
-                      )}
-                      {row.detail && (
-                        <span
-                          className={cn(
-                            "flex-none font-mono text-xs text-ps-muted transition-opacity",
-                            // Its place is the button's, which costs the name no room.
-                            row.kind === "relation" &&
-                              "group-hover/row:opacity-0 group-focus-visible/row:opacity-0",
-                          )}
-                        >
-                          {row.detail}
-                        </span>
-                      )}
-                    </div>
-                  ),
-                )}
+                    )}
+                    {row.relation && <RelationIcon kind={row.relation.kind} />}
+                    <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                    {row.kind === "relation" && (
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label={strings.structure.showFor(row.label)}
+                        title={strings.structure.show}
+                        className="absolute right-1 flex size-6 items-center justify-center rounded-sm text-ps-text2 opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100 hover:text-ps-text"
+                        onClick={(e) => {
+                          e.stopPropagation() // and do not open the partitions
+                          structure(row)
+                        }}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                      >
+                        <Info aria-hidden="true" className="size-3.5" />
+                      </button>
+                    )}
+                    {row.detail && (
+                      <span
+                        className={cn(
+                          "flex-none font-mono text-xs text-ps-muted transition-opacity",
+                          // Its place is the button's, which costs the name no room.
+                          row.kind === "relation" &&
+                            "group-hover/row:opacity-0 group-focus-visible/row:opacity-0",
+                        )}
+                      >
+                        {row.detail}
+                      </span>
+                    )}
+                  </div>
+                ))}
               </div>
             </ContextMenuTrigger>
             <ContextMenuContent
