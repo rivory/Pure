@@ -721,6 +721,15 @@ describe("ConnectionForm test", () => {
 
     await user.type(screen.getByLabelText("Host"), "2")
     expect(screen.queryByText("Connection works")).toBeNull()
+
+    // So does a pasted URL.
+    await user.click(testButton())
+    expect(await screen.findByText("Connection works")).toBeInTheDocument()
+    await user.click(screen.getByLabelText("Connection URL"))
+    await user.paste("postgres://app@other.example.com/shop")
+    await waitFor(() =>
+      expect(screen.queryByText("Connection works")).toBeNull(),
+    )
   })
 
   it("shows the reason of a failure", async () => {

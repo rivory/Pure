@@ -312,9 +312,7 @@ export function ConnectionForm({
   // The result is about what was tested: a change takes it away.
   const { reset: forgetTest } = test
   useEffect(() => {
-    const { unsubscribe } = watch((_values, { type }) => {
-      if (type === "change") forgetTest()
-    })
+    const { unsubscribe } = watch(() => forgetTest())
     return unsubscribe
   }, [watch, forgetTest])
 
