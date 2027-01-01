@@ -34,6 +34,8 @@ import { TABLE_VALUE, TableGroup, tableValue, useTables } from "./table-group"
 // to that button.
 const PALETTE_TRIGGER = "[data-palette-trigger]"
 
+const UNASKED_SAVED = 3
+
 // The palette: a modal over the window, opened by Cmd/Ctrl+P (with Shift, for
 // commands) and by the search button of the top bar.
 //
@@ -96,7 +98,8 @@ export function CommandPalette() {
 // the search starts empty and `enabled` is read afresh every time.
 //
 // As in VS Code, text that starts with ">" finds commands; any other searches
-// the past queries, and offers commands when there is none to show.
+// the tables, the saved and the past queries, and offers commands when there is
+// none to show.
 function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
   const commands = useCommandRegistry((s) => s.commands)
   const sections = useMemo(() => listSections(commands), [commands])
@@ -109,6 +112,12 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
   const showSaved = kept.entries.length > 0 && !commandsOnly
   const tables = useTables(query.trim(), !commandsOnly)
   const showTables = tables.entries.length > 0
+  // Before anything is typed, the three groups share the list.
+  const moreSaved =
+    showTables && query.trim() === "" && kept.entries.length > UNASKED_SAVED
+  const savedEntries = moreSaved
+    ? kept.entries.slice(0, UNASKED_SAVED)
+    : kept.entries
 
   function openTable(entry: FoundRelation, browse: boolean) {
     const { connection, database } = tables
@@ -173,12 +182,14 @@ function PaletteBody({ onRun }: { onRun: (action: () => void) => void }) {
         {showTables && (
           <TableGroup
             entries={tables.entries}
+            more={tables.more}
             onOpen={(entry) => openTable(entry, true)}
           />
         )}
         {showSaved && (
           <SavedGroup
-            entries={kept.entries}
+            entries={savedEntries}
+            more={moreSaved}
             onDelete={(entry) =>
               onRun(() => useSaveStore.setState({ deleting: entry }))
             }

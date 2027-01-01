@@ -1,8 +1,7 @@
 import { useMemo } from "react"
 import { PostgreSQL, sql } from "@codemirror/lang-sql"
-import { treeScope, useExpandStore } from "@/features/schema/expand-store"
 import { useSnapshotFor } from "@/features/schema/queries"
-import { schemaOptions, shownSchema } from "@/features/schema/tree-rows"
+import { useShownSchema } from "@/features/schema/use-shown-schema"
 import { completeColumns } from "./column-completion"
 import { schemaNamespace } from "./schema-namespace"
 
@@ -13,13 +12,7 @@ import { schemaNamespace } from "./schema-namespace"
 // keywords.
 export function useSqlLanguage(connectionKey: string | null, database: string) {
   const { data: snapshot } = useSnapshotFor(connectionKey, database)
-  const showSystem = useExpandStore((s) => s.showSystem)
-  const chosen = useExpandStore(
-    (s) => s.schema[treeScope(connectionKey, database)],
-  )
-  const shown = snapshot
-    ? shownSchema(schemaOptions(snapshot, showSystem), chosen)
-    : ""
+  const shown = useShownSchema(connectionKey, database, snapshot)
 
   return useMemo(
     () => [

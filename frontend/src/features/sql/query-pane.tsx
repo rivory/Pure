@@ -359,33 +359,22 @@ export function QueryPane({
 
   const cancel = useCallback(() => void cancelTab(tabId), [tabId])
 
-  // The same keys when the focus is not in the editor. A field or a button
-  // keeps its own Shift+Enter: on the Run button that is a click, so it runs.
+  // The same keys when the focus is not in the editor.
   // The editor handles its own and marks the event, so nothing runs twice. Only
   // the open tab is mounted, so only its pane answers.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat) return
-      const mod = e.metaKey || e.ctrlKey
-      const runs = e.key === "Enter" && e.shiftKey && !e.altKey
-      if (!mod && !runs) return
-      if (
-        !mod &&
-        e.target instanceof Element &&
-        e.target.closest(
-          "input, textarea, select, button, a, [contenteditable]",
-        )
-      )
-        return
+      if (!e.metaKey && !e.ctrlKey) return
       if (
         document.querySelector(
           "[role=dialog][data-state=open], [role=alertdialog][data-state=open]",
         )
       )
         return
-      if (runs) {
+      if (e.key === "Enter" && !e.altKey) {
         e.preventDefault()
-        void start(mod ? "all" : "current")
+        void start(e.shiftKey ? "all" : "current")
       } else if (e.key === ".") {
         e.preventDefault()
         cancel()
@@ -399,14 +388,12 @@ export function QueryPane({
     Prec.highest(
       keymap.of([
         {
-          key: "Shift-Enter",
+          key: "Mod-Enter",
           run: () => {
             void start("current")
             return true
           },
         },
-        // It used to run. Left alone, the editor would add a blank line.
-        { key: "Mod-Enter", run: () => true },
         {
           key: "Shift-Mod-Enter",
           run: () => {
