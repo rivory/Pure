@@ -7,7 +7,9 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/shared/ui/context-menu"
+import { Kbd } from "@/shared/ui/kbd"
 import { copy } from "@/shared/lib/copy"
+import { isMac } from "@/shared/lib/platform"
 import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
 import { Cell, ValueDialog, type Expanded } from "./cell"
@@ -207,6 +209,15 @@ export function RowsTable({
       const column =
         lastColumn.current ?? editing.edit.columns.findIndex((c) => c.editable)
       if (rows[r]) edit(r, Math.max(column, 0))
+    } else if (
+      // The Delete key of a Mac is Backspace.
+      (key === "backspace" || key === "delete") &&
+      editing &&
+      selection
+    ) {
+      if (e.repeat || e.shiftKey || e.altKey) return
+      if (editing.edit.canDelete) void editing.removeSpans(selection.spans)
+      else sayWhyNot(editing.edit.reason || editText.noDelete)
     } else if (key === "escape" && selection) {
       onSelect(null)
     } else if (key === "arrowdown" || key === "arrowup") {
@@ -560,6 +571,9 @@ function EditItems({
         }
       >
         {editText.deleteRows(selectedCount(selected) || 1)}
+        <Kbd aria-hidden className="ml-auto">
+          {isMac ? "⌫" : "Del"}
+        </Kbd>
       </ContextMenuItem>
     </>
   )

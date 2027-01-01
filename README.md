@@ -26,12 +26,12 @@ pureSQL connects to a PostgreSQL server, shows its schemas and tables, and runs 
 
 There is no release build yet, so build from source.
 
-| | |
-|---|---|
-| **Go** | 1.26 or newer (`go.mod`) |
-| **Wails CLI** | v2.17.1, the version in `go.mod` |
-| **Node.js** | 22 (CI). The frontend tests need 22.19 or newer |
-| **Platforms** | macOS, Windows and Linux (CI builds all three) |
+|                    |                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| **Go**             | 1.26 or newer (`go.mod`)                                                                       |
+| **Wails CLI**      | v2.17.1, the version in `go.mod`                                                               |
+| **Node.js**        | 22 (CI). The frontend tests need 22.19 or newer                                                |
+| **Platforms**      | macOS, Windows and Linux (CI builds all three)                                                 |
 | **Linux packages** | `build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev`; build with `-tags webkit2_41` |
 
 ```sh
@@ -82,7 +82,7 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - **Find** searches every row kept, not only the page on screen. Enter and Shift+Enter step through the matches.
 - Select rows with click, Shift+click and Cmd/Ctrl+click. **Copy** writes the selection or the whole result as CSV, JSON or `INSERT` statements; Cmd/Ctrl+C copies the selection as tab-separated text.
 - Right-click a result to copy a value, a row, a row as SQL or a column name.
-- **Edit** a cell with a double-click or F2: Enter stages the change, Esc leaves it, Tab goes on to the next cell. Right-click for **Set NULL** and **Delete row**. Nothing is written until you press **Review** (Cmd/Ctrl+S in the results), which shows each value before and after, and **Apply**, which writes all of it in one transaction or nothing. If someone else changed a row meanwhile, nothing is written. When deleting a row also changes linked rows in other tables, the review names them. An applied change cannot be undone.
+- **Edit** a cell with a double-click or F2: Enter stages the change, Esc leaves it, Tab goes on to the next cell. Right-click for **Set NULL** and **Delete row**; the Delete key deletes the selected rows. Nothing is written until you press **Review** (Cmd/Ctrl+S in the results), which shows each value before and after, and **Apply**, which writes all of it in one transaction or nothing. If someone else changed a row meanwhile, nothing is written. When deleting a row also changes linked rows in other tables, the review names them. An applied change cannot be undone.
 - Only a plain `SELECT` from one table with its primary key can be edited, outside an open transaction. Double-click a cell of another result to read why it cannot.
 - Results are capped at 50,000 rows and 64 MB in total. Server notices appear under **Messages**. Cancel stops a run; if the connection drops, **Reconnect** opens a new session.
 
@@ -90,23 +90,24 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 
 Cmd is the modifier on macOS, Ctrl elsewhere.
 
-| Shortcut | Action |
-|---|---|
-| Cmd/Ctrl+P | Search tables, saved queries and history (`>` for commands) |
-| Cmd/Ctrl+Shift+P | Commands |
-| Cmd/Ctrl+S | Save the query; in the results, review the staged changes |
-| F2 | Edit the selected cell of the results |
-| Cmd/Ctrl+Shift+S | Save it under another name |
-| Shift+Alt+F | Format SQL (in the editor) |
-| Cmd/Ctrl+, | Settings (theme, motion) |
-| Cmd/Ctrl+B | Show or hide the sidebar |
-| Cmd/Ctrl+N | New query tab |
-| Cmd/Ctrl+W | Close the tab (never the last one) |
-| Cmd/Ctrl+Shift+T | Reopen the last closed tab that had text |
-| Shift+Enter | Run the statement at the cursor, or the selection |
-| Cmd/Ctrl+Shift+Enter | Run the selection, or the whole script |
-| Cmd/Ctrl+. | Cancel the run |
-| Alt+Esc | Start completion in the editor |
+| Shortcut             | Action                                                      |
+| -------------------- | ----------------------------------------------------------- |
+| Cmd/Ctrl+P           | Search tables, saved queries and history (`>` for commands) |
+| Cmd/Ctrl+Shift+P     | Commands                                                    |
+| Delete               | In the results: stage the deletion of the selected rows     |
+| Cmd/Ctrl+S           | Save the query; in the results, review the staged changes   |
+| F2                   | Edit the selected cell of the results                       |
+| Cmd/Ctrl+Shift+S     | Save it under another name                                  |
+| Shift+Alt+F          | Format SQL (in the editor)                                  |
+| Cmd/Ctrl+,           | Settings (theme, motion)                                    |
+| Cmd/Ctrl+B           | Show or hide the sidebar                                    |
+| Cmd/Ctrl+N           | New query tab                                               |
+| Cmd/Ctrl+W           | Close the tab (never the last one)                          |
+| Cmd/Ctrl+Shift+T     | Reopen the last closed tab that had text                    |
+| Shift+Enter          | Run the statement at the cursor, or the selection           |
+| Cmd/Ctrl+Shift+Enter | Run the selection, or the whole script                      |
+| Cmd/Ctrl+.           | Cancel the run                                              |
+| Alt+Esc              | Start completion in the editor                              |
 
 ## Development
 
@@ -123,8 +124,14 @@ Vite reloads the frontend on every save, and the Go side prints to the terminal.
 - **Calling a Go method.** Bound methods are on `window.go.app` and return promises. Paste one line at a time:
 
   ```js
-  window.go.app.ConnectionsAPI.ListConnections().then(cs => { window.id = cs[0].uuid; console.log(cs.map(c => c.name)) })
-  window.go.app.SchemaAPI.GetSnapshot(window.id, "", false).then(s => { window.snap = s; console.log(s) })
+  window.go.app.ConnectionsAPI.ListConnections().then((cs) => {
+    window.id = cs[0].uuid;
+    console.log(cs.map((c) => c.name));
+  });
+  window.go.app.SchemaAPI.GetSnapshot(window.id, "", false).then((s) => {
+    window.snap = s;
+    console.log(s);
+  });
   ```
 
 - **Bound methods changed.** Run `wails generate module`, then `git checkout frontend/wailsjs/runtime` (it only changes file modes).
@@ -152,11 +159,11 @@ docker exec -i pg psql -U postgres < dump.sql
 
 Welcome shows when no connection is saved. To see it again, quit the app and move its data folder aside. The folder holds `pureSQL.db` (saved connections and tabs) and `pureSQL.log`.
 
-| System | Data folder |
-|---|---|
-| macOS | `~/Library/Application Support/pureSQL` |
-| Linux | `~/.config/pureSQL` |
-| Windows | `%AppData%\pureSQL` |
+| System  | Data folder                             |
+| ------- | --------------------------------------- |
+| macOS   | `~/Library/Application Support/pureSQL` |
+| Linux   | `~/.config/pureSQL`                     |
+| Windows | `%AppData%\pureSQL`                     |
 
 On macOS, for example: `mv ~/Library/Application\ Support/pureSQL ~/Library/Application\ Support/pureSQL.bak`, run `wails dev`, then quit the app, delete the new folder and move the backup back. Saved passwords stay in the keychain (service `pureSQL`).
 
