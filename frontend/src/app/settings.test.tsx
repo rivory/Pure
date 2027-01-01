@@ -8,6 +8,7 @@ import { useTabsStore } from "@/features/sql/tabs-store"
 import { makeSnapshot } from "@/test/fixtures"
 import { renderWithProviders } from "@/test/render"
 import { appCommands } from "./commands/app-commands"
+import { formatShortcut } from "./commands/shortcut"
 import { useCommandRegistry } from "./commands/registry"
 import { Shell } from "./shell"
 import { useShortcuts } from "./use-shortcuts"
@@ -51,7 +52,7 @@ describe("Settings", () => {
     const button = screen.getByRole("button", { name: "Settings" })
 
     await user.click(button)
-    await user.click(screen.getByRole("radio", { name: "Calm" }))
+    await user.click(screen.getByRole("radio", { name: /^Calm/ }))
 
     expect(useMotionStore.getState().motion).toBe("calm")
     expect(document.documentElement.dataset.motion).toBe("calm")
@@ -68,7 +69,23 @@ describe("Settings", () => {
     await user.keyboard("{Meta>},{/Meta}")
 
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeVisible()
-    expect(document.activeElement).toBeChecked()
+    expect(screen.getByRole("button", { name: "General" })).toHaveFocus()
+  })
+
+  it("lists the shortcuts, one for each key that runs a command", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<App />)
+    await user.keyboard("{Meta>},{/Meta}")
+
+    await user.click(screen.getByRole("button", { name: "Shortcuts" }))
+
+    const shown = screen
+      .getByRole("dialog", { name: "Settings" })
+      .textContent.replace(/\s/g, "")
+    for (const { shortcut } of appCommands)
+      if (shortcut)
+        expect(shown).toContain(formatShortcut(shortcut).replace(/\s/g, ""))
+    expect(screen.queryByRole("radio")).toBeNull()
   })
 })
 
@@ -90,7 +107,7 @@ describe("Query tabs from the keyboard", () => {
   it("reaches the close button of a tab with Tab and closes it", async () => {
     const user = userEvent.setup()
     renderWithProviders(<App />)
-    await user.click(screen.getByRole("button", { name: "New query tab" }))
+    await user.click(screen.getByRole("button", { name: "New tab" }))
 
     screen.getByRole("tab", { name: "Query 2" }).focus()
     const close = screen.getByRole("button", { name: "Close Query 2" })

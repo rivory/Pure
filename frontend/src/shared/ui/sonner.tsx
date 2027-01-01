@@ -13,7 +13,14 @@ const Toaster = ({ ...props }: ToasterProps) => {
       position="bottom-right"
       duration={5000}
       closeButton
-      richColors
+      // Clear of the pager and of the bar of staged changes.
+      offset={{ bottom: 112, right: 16 }}
+      toastOptions={{
+        classNames: {
+          success: "[&_[data-icon]]:text-ps-ok",
+          error: "[&_[data-icon]]:text-ps-err",
+        },
+      }}
       style={
         {
           // A modal dialog sets pointer-events: none on the page; the toaster must

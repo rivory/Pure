@@ -1,16 +1,10 @@
 import { type JSX } from "react"
 import { useControllableOpen } from "@/shared/hooks/use-controllable-open"
 import { strings } from "@/shared/strings"
-import type { model } from "@/api"
+import type { Credentials, model } from "@/api"
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/shared/ui/dialog"
+import { Dialog, DialogTrigger } from "@/shared/ui/dialog"
+import { WindowContent } from "@/shared/ui/window"
 import { ConnectionForm } from "./connection-form"
 import { useAddConnection } from "./queries"
 
@@ -28,9 +22,9 @@ export function ConnectionAddDialog({
   const [open, setOpen] = useControllableOpen(openProp, onOpenChange)
   const addConnection = useAddConnection()
 
-  async function save(connection: model.Connection, password: string) {
+  async function save(connection: model.Connection, creds: Credentials) {
     try {
-      await addConnection.mutateAsync({ connection, password })
+      await addConnection.mutateAsync({ connection, creds })
       setOpen(false)
     } catch {
       // The query client shows the error toast (see useAddConnection), and the
@@ -41,20 +35,20 @@ export function ConnectionAddDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {dialogTrigger && <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>}
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
-        <DialogHeader>
-          <DialogTitle>{strings.connections.add.title}</DialogTitle>
-          <DialogDescription>
-            {strings.connections.add.description}
-          </DialogDescription>
-        </DialogHeader>
+      <WindowContent
+        title={strings.connections.add.title}
+        description={strings.connections.add.description}
+        closable={false}
+        className="h-[640px] sm:max-w-[640px]"
+      >
         <ConnectionForm
           mode="add"
           submitLabel={strings.connections.add.submit}
           pending={addConnection.isPending}
           onSubmit={save}
+          onCancel={() => setOpen(false)}
         />
-      </DialogContent>
+      </WindowContent>
     </Dialog>
   )
 }

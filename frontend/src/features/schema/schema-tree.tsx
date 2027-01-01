@@ -309,7 +309,7 @@ export function SchemaTree({ database }: { database: string }) {
                       onDoubleClick={() => browse(row)}
                       style={{ paddingLeft: 8 + row.depth * 12 }}
                       className={cn(
-                        "group flex h-7 cursor-default items-center gap-2 rounded-md pr-2 text-sm outline-none hover:bg-ps-raise focus-visible:ring-2 focus-visible:ring-ps-link",
+                        "group/row relative flex h-7 cursor-default items-center gap-2 rounded-md pr-2 text-sm outline-none hover:bg-ps-raise focus-visible:ring-2 focus-visible:ring-ps-link",
                         row.kind === "object" && "text-xs text-ps-text2",
                         !row.canSelect && "opacity-50",
                       )}
@@ -334,7 +334,7 @@ export function SchemaTree({ database }: { database: string }) {
                           tabIndex={-1}
                           aria-label={strings.structure.showFor(row.label)}
                           title={strings.structure.show}
-                          className="flex-none rounded p-0.5 text-ps-muted opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:text-ps-text"
+                          className="absolute right-1 flex size-6 items-center justify-center rounded-sm text-ps-text2 opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100 hover:text-ps-text"
                           onClick={(e) => {
                             e.stopPropagation() // and do not open the partitions
                             structure(row)
@@ -345,7 +345,14 @@ export function SchemaTree({ database }: { database: string }) {
                         </button>
                       )}
                       {row.detail && (
-                        <span className="flex-none font-mono text-xs text-ps-muted">
+                        <span
+                          className={cn(
+                            "flex-none font-mono text-xs text-ps-muted transition-opacity",
+                            // Its place is the button's, which costs the name no room.
+                            row.kind === "relation" &&
+                              "group-hover/row:opacity-0 group-focus-visible/row:opacity-0",
+                          )}
+                        >
                           {row.detail}
                         </span>
                       )}

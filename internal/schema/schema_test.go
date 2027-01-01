@@ -42,7 +42,7 @@ func newService(t *testing.T) *conn.Service {
 func add(t *testing.T, svc *conn.Service, c model.Connection) model.Connection {
 	t.Helper()
 	c.Name = pgtest.UniqueName("conn")
-	if _, err := svc.Add(bg, c, c.Password); err != nil {
+	if _, err := svc.Add(bg, c, model.Credentials{Password: c.Password}); err != nil {
 		t.Fatal(err)
 	}
 	saved, err := svc.List(bg)

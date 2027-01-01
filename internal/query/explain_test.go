@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"pureSQL/internal/apperr"
+	"pureSQL/internal/model"
 	"pureSQL/internal/pgtest"
 )
 
@@ -103,7 +104,7 @@ func TestExplainAnalyzeAsksBeforeAWrite(t *testing.T) {
 
 	c := f.saved
 	c.Production = true
-	if err := f.conns.Update(bg, c, ""); err != nil {
+	if err := f.conns.Update(bg, c, model.Credentials{}); err != nil {
 		t.Fatal(err)
 	}
 	s = f.open()
@@ -247,7 +248,7 @@ func TestExplainOnAReadOnlyConnection(t *testing.T) {
 	run(t, f.open(), "create table t (id int)")
 	c := f.saved
 	c.ReadOnly = true
-	if err := f.conns.Update(bg, c, ""); err != nil {
+	if err := f.conns.Update(bg, c, model.Credentials{}); err != nil {
 		t.Fatal(err)
 	}
 	s := f.open()

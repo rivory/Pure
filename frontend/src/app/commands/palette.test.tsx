@@ -548,4 +548,27 @@ describe("tables in the palette", () => {
       queryText: 'select * from "public"."orders" limit 100;',
     })
   })
+
+  it("are listed before anything is typed, above the saved queries", async () => {
+    vi.mocked(savedApi.search).mockResolvedValue(
+      [1, 2, 3, 4].map((id) => ({
+        id,
+        name: `Kept ${id}`,
+        connectionId: connectionKey(saved),
+        sql: "select 1",
+      })) as never,
+    )
+    await search()
+
+    await waitFor(() => expect(options()).toHaveLength(5))
+    expect(optionNames()).toEqual([
+      expect.stringContaining("public.orders"),
+      expect.stringContaining("public.late_orders"),
+      expect.stringContaining("Kept 1"),
+      expect.stringContaining("Kept 2"),
+      expect.stringContaining("Kept 3"),
+    ])
+    expect(screen.getByText("Saved, type to find more")).toBeInTheDocument()
+    expect(screen.getByText("Tables")).toBeInTheDocument()
+  })
 })

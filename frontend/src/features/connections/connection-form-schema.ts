@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { strings } from "@/shared/strings"
+import { sshSchema } from "./ssh-schema"
 import { isVerifyMode, sslModeSchema } from "./ssl-mode-select"
 
 const messages = strings.connections.form
@@ -46,8 +47,17 @@ export const connectionFormSchema = z
     readOnly: z.boolean(),
     production: z.boolean(),
     statementTimeout: timeoutSchema,
+    ssh: sshSchema,
   })
   .superRefine((values, ctx) => {
+    if (values.ssh.enabled && values.host.startsWith("/")) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["host"],
+        message: strings.connections.ssh.unixSocket,
+      })
+      return
+    }
     if (!isVerifyMode(values.sslMode)) return
 
     if (values.host.startsWith("/")) {

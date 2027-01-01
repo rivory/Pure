@@ -8,6 +8,8 @@ export interface NoticeRow {
   level: string
   message: string
   statement: number
+  detail?: string
+  hint?: string
 }
 
 // The notices of every statement of a run, in the order they came.
@@ -17,6 +19,8 @@ export function collectNotices(statements: StatementResult[]): NoticeRow[] {
       level: n.severity,
       message: n.message,
       statement: s.index + 1,
+      detail: n.detail,
+      hint: n.hint,
     })),
   )
 }
@@ -54,7 +58,14 @@ export function NoticesTable({ notices }: { notices: NoticeRow[] }) {
               >
                 {n.level}
               </td>
-              <td className="h-7 border-b border-ps-line px-3">{n.message}</td>
+              <td className="h-7 border-b border-ps-line px-3 py-1">
+                {n.message}
+                {[n.detail, n.hint].filter(Boolean).map((more) => (
+                  <span key={more} className="block text-ps-muted">
+                    {more}
+                  </span>
+                ))}
+              </td>
               <td className="h-7 border-b border-ps-line px-3 font-mono">
                 {n.statement}
               </td>

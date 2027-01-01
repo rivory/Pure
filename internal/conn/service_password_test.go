@@ -69,7 +69,7 @@ func TestAddReturnsTheSavedConnectionAndKeepsPasswordForTheSession(t *testing.T)
 	in := newConn("c", "")
 	in.SavePassword = false
 
-	saved, err := svc.Add(bg, in, "typed")
+	saved, err := svc.Add(bg, in, creds("typed"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestAddReturnsTheSavedConnectionAndKeepsPasswordForTheSession(t *testing.T)
 func TestAddWithSaveWritesTheKeychainOnce(t *testing.T) {
 	svc, spy := spyService(t)
 
-	saved, err := svc.Add(bg, newConn("c", ""), "pw")
+	saved, err := svc.Add(bg, newConn("c", ""), creds("pw"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestSavePasswordIsTurnedOffWithoutAKeychain(t *testing.T) {
 		t.Fatal("KeychainAvailable on a store that does not persist")
 	}
 
-	saved, err := svc.Add(bg, newConn("c", ""), "pw") // asks to save
+	saved, err := svc.Add(bg, newConn("c", ""), creds("pw")) // asks to save
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestSavePasswordIsTurnedOffWithoutAKeychain(t *testing.T) {
 	// Update does the same.
 	edit := saved
 	edit.SavePassword = true
-	if err := svc.Update(bg, edit, "new"); err != nil {
+	if err := svc.Update(bg, edit, creds("new")); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := svc.List(bg); got[0].SavePassword {
@@ -156,13 +156,13 @@ func TestUpdateTurnsSavingOnAndOff(t *testing.T) {
 	svc, spy := spyService(t)
 	in := newConn("c", "")
 	in.SavePassword = false
-	saved, _ := svc.Add(bg, in, "pw")
+	saved, _ := svc.Add(bg, in, creds("pw"))
 	id := saved.Uuid.String()
 
 	// Off to on, typing the password: it is written.
 	on := saved
 	on.SavePassword = true
-	if err := svc.Update(bg, on, "pw"); err != nil {
+	if err := svc.Update(bg, on, creds("pw")); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := spy.Store.Get(id); got != "pw" {
@@ -172,7 +172,7 @@ func TestUpdateTurnsSavingOnAndOff(t *testing.T) {
 	// On to off: the entry is removed, and this session still has the password.
 	off := on
 	off.SavePassword = false
-	if err := svc.Update(bg, off, ""); err != nil {
+	if err := svc.Update(bg, off, creds("")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := spy.Store.Get(id); !errors.Is(err, secrets.ErrNotFound) {
@@ -190,12 +190,12 @@ func TestUpdateKeychainFailureChangesNothing(t *testing.T) {
 	svc, spy := spyService(t)
 	in := newConn("c", "")
 	in.SavePassword = false
-	saved, _ := svc.Add(bg, in, "pw")
+	saved, _ := svc.Add(bg, in, creds("pw"))
 
 	spy.setErr = errors.New("keychain locked")
 	on := saved
 	on.SavePassword, on.Name = true, "renamed"
-	if err := svc.Update(bg, on, "pw"); err == nil {
+	if err := svc.Update(bg, on, creds("pw")); err == nil {
 		t.Fatal("the failure was swallowed")
 	}
 
@@ -226,7 +226,7 @@ func TestCloseForgetsTheSessionPasswords(t *testing.T) {
 	svc, _ := spyService(t)
 	in := newConn("c", "")
 	in.SavePassword = false
-	saved, _ := svc.Add(bg, in, "pw")
+	saved, _ := svc.Add(bg, in, creds("pw"))
 
 	svc.Close()
 
@@ -258,7 +258,7 @@ func TestSetActiveWithoutAPasswordIsPasswordRequired(t *testing.T) {
 	svc, _ := spyService(t)
 	in := newConn("c", "")
 	in.SavePassword = false
-	saved, _ := svc.Add(bg, in, "pw")
+	saved, _ := svc.Add(bg, in, creds("pw"))
 	restarted := New(svc.store, svc.secrets)
 
 	err := restarted.SetActive(bg, saved)
@@ -273,7 +273,7 @@ func fakeServerConn(t *testing.T, svc *Service, srv *tlsfake.Server, savePasswor
 	t.Helper()
 	c := newConn("fake", "")
 	c.Host, c.Port, c.Username, c.SSLMode = srv.Host, srv.Port, "u", "require"
-	saved, err := svc.Add(bg, c, "") // the server is not asked: testConn is faked
+	saved, err := svc.Add(bg, c, creds("")) // the server is not asked: testConn is faked
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,11 +294,11 @@ func TestConnectWithAWrongPasswordKeepsThePreviousConnection(t *testing.T) {
 	svc, spy := spyService(t)
 	first := fakeServerConn(t, svc, good, true)
 	second := fakeServerConn(t, svc, good, true)
-	if err := svc.Connect(bg, first.Uuid.String(), "right"); err != nil {
+	if err := svc.Connect(bg, first.Uuid.String(), creds("right")); err != nil {
 		t.Fatal(err)
 	}
 
-	err := svc.Connect(bg, second.Uuid.String(), "wrong")
+	err := svc.Connect(bg, second.Uuid.String(), creds("wrong"))
 
 	if apperr.From(err).Code != apperr.CodeAuthFailed {
 		t.Errorf("err = %v, want AUTH_FAILED", err)
@@ -324,7 +324,7 @@ func TestConnectActivatesAndSavesTheWorkingPassword(t *testing.T) {
 			t.Fatalf("SetActive = %v, want ErrPasswordRequired", err)
 		}
 
-		if err := svc.Connect(bg, saved.Uuid.String(), "right"); err != nil {
+		if err := svc.Connect(bg, saved.Uuid.String(), creds("right")); err != nil {
 			t.Fatal(err)
 		}
 		if active, _ := svc.Active(bg); active.Uuid != saved.Uuid || active.Password != "right" {
@@ -343,7 +343,7 @@ func TestConnectActivatesAndSavesTheWorkingPassword(t *testing.T) {
 		saved := fakeServerConn(t, svc, srv, false)
 		spy.sets = 0 // the setup saved it once
 
-		if err := svc.Connect(bg, saved.Uuid.String(), "right"); err != nil {
+		if err := svc.Connect(bg, saved.Uuid.String(), creds("right")); err != nil {
 			t.Fatal(err)
 		}
 		if spy.sets != 0 {
@@ -360,7 +360,7 @@ func TestConnectActivatesAndSavesTheWorkingPassword(t *testing.T) {
 
 	t.Run("an unknown connection is not found", func(t *testing.T) {
 		svc, _ := spyService(t)
-		if err := svc.Connect(bg, "no-such-id", "x"); !errors.Is(err, ErrConnectionNotFound) {
+		if err := svc.Connect(bg, "no-such-id", creds("x")); !errors.Is(err, ErrConnectionNotFound) {
 			t.Errorf("err = %v, want ErrConnectionNotFound", err)
 		}
 	})

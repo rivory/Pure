@@ -11,21 +11,9 @@ import { RelationsLayer } from "@/features/relations/relations-layer"
 import { useRefreshAfterDdl } from "@/features/schema/refresh"
 import { SettingsDialog } from "@/features/settings/settings-dialog"
 import { PasswordPromptDialog } from "@/features/connections/password-prompt-dialog"
+import { SSHTrustDialog } from "@/features/connections/ssh-trust-dialog"
 import { QueryTabs } from "@/features/sql/query-tabs"
-import { TabSelect } from "@/features/sql/tab-select"
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbSeparator,
-} from "@/shared/ui/breadcrumb"
-import { Separator } from "@/shared/ui/separator"
-import {
-  SidebarInset,
-  SidebarProvider,
-  SidebarTrigger,
-} from "@/shared/ui/sidebar"
+import { SidebarInset, SidebarProvider } from "@/shared/ui/sidebar"
 import { Toaster } from "@/shared/ui/sonner"
 import { strings } from "@/shared/strings"
 
@@ -70,23 +58,6 @@ export function Shell() {
           tabIndex={-1}
           className="overflow-auto focus:outline-none"
         >
-          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-ps-line px-3">
-            <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="mr-2 h-4" />
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem className="hidden md:block">
-                  <BreadcrumbLink href="#">
-                    {strings.app.breadcrumbQueries}
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator className="hidden md:block" />
-                <BreadcrumbItem>
-                  <TabSelect />
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
-          </div>
           <div className="min-h-0 flex-1">
             <ErrorBoundary>
               <QueryTabs selectedConnection={selectedConnection} />
@@ -99,6 +70,7 @@ export function Shell() {
       <SaveDialogs />
       <PaletteConnectionDialogs />
       <PasswordPromptDialog />
+      <SSHTrustDialog />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <Toaster />
     </div>

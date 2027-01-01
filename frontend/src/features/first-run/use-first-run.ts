@@ -5,11 +5,13 @@ import {
   schema,
   toAppError,
   type AppError,
+  type Credentials,
   type model,
 } from "@/api"
 import { useUiStore } from "@/app/ui-store"
 import { useMotionStore } from "@/features/settings/motion-store"
 import { connectionKey } from "@/features/connections/connection-key"
+import { withTrust } from "@/features/connections/ssh-trust"
 import { useConnectionStore } from "@/features/connections/store"
 import { relationNames } from "@/features/schema/tree-rows"
 import { queryKeys } from "@/shared/lib/query-keys"
@@ -19,6 +21,8 @@ export interface Target {
   host: string
   username: string
   database: string
+  // The SSH server in between, or "" without a tunnel.
+  ssh: string
 }
 
 // The three calls of the first run, in order: add (find the server, sign in and
@@ -59,6 +63,7 @@ function targetOf(c: model.Connection): Target {
     host: c.host,
     username: c.username,
     database: c.database || "postgres",
+    ssh: c.ssh?.enabled ? c.ssh.host : "",
   }
 }
 
@@ -87,7 +92,10 @@ export function useFirstRun() {
       try {
         setStep({ kind: "connecting", phase, target })
         let since = Date.now()
-        await connections.setActive(saved)
+        await withTrust(
+          () => connections.setActive(saved),
+          () => run.current === id,
+        )
         await hold(since)
         if (run.current !== id) return
 
@@ -120,7 +128,7 @@ export function useFirstRun() {
   )
 
   const submit = useCallback(
-    async (connection: model.Connection, password: string) => {
+    async (connection: model.Connection, creds: Credentials) => {
       const id = ++run.current
       const target = targetOf(connection)
       setStep({ kind: "connecting", phase: "saving", target })
@@ -128,11 +136,17 @@ export function useFirstRun() {
       let saved: model.Connection
       try {
         const since = Date.now()
-        saved = await connections.add(connection, password)
+        saved = await withTrust(
+          () => connections.add(connection, creds),
+          () => run.current === id,
+        )
         await hold(since)
       } catch (e) {
         if (run.current !== id) return
-        setStep({ kind: "failed", stage: "add", error: toAppError(e), target })
+        const error = toAppError(e)
+        // The user said no to the key of the SSH server: back to the form.
+        if (error.code === "CANCELLED") setStep({ kind: "form" })
+        else setStep({ kind: "failed", stage: "add", error, target })
         return
       }
       if (run.current !== id) return

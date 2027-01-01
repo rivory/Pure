@@ -1,6 +1,5 @@
 import { z } from "zod"
 
-import { Label } from "@/shared/ui/label"
 import { strings } from "@/shared/strings"
 import {
   Select,
@@ -9,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/ui/select"
+import { Field } from "./form-field"
 
 // The values the backend accepts. The empty one means "automatic": prefer for a
 // local host, require otherwise.
@@ -40,6 +40,9 @@ const options: { value: SSLMode; label: string }[] = [
   { value: "disable", label: strings.connections.sslModes.disable },
 ]
 
+export const sslModeLabel = (mode: string): string =>
+  options.find((o) => o.value === mode)?.label ?? mode
+
 // A row of the connection form: the label and the select.
 export function SSLModeSelect({
   value,
@@ -49,17 +52,14 @@ export function SSLModeSelect({
   onChange: (value: SSLMode) => void
 }) {
   return (
-    <div className="grid grid-cols-4 items-center gap-4">
-      <Label htmlFor="sslMode" className="text-right">
-        {strings.connections.fields.ssl}
-      </Label>
+    <Field id="sslMode" label={strings.connections.fields.ssl}>
       <Select
         value={value === "" ? AUTO : value}
         onValueChange={(v) =>
           onChange(sslModeSchema.parse(v === AUTO ? "" : v))
         }
       >
-        <SelectTrigger id="sslMode" className="col-span-3">
+        <SelectTrigger id="sslMode">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -70,6 +70,6 @@ export function SSLModeSelect({
           ))}
         </SelectContent>
       </Select>
-    </div>
+    </Field>
   )
 }

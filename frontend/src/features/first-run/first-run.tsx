@@ -8,6 +8,7 @@ import {
   ConnectionForm,
   type ConnectionFormHandle,
 } from "@/features/connections/connection-form"
+import { SSHTrustDialog } from "@/features/connections/ssh-trust-dialog"
 import { SettingsDialog } from "@/features/settings/settings-dialog"
 import { strings } from "@/shared/strings"
 import type { Screen } from "./figure/drawing"
@@ -128,7 +129,7 @@ export function FirstRun() {
           className={
             free
               ? "m-auto flex flex-col items-center gap-4 px-6 py-8"
-              : "m-auto flex flex-row items-center gap-12 px-6 py-8"
+              : "m-auto flex flex-row items-center gap-12 px-6 py-5"
           }
         >
           <Figure
@@ -170,9 +171,9 @@ export function FirstRun() {
               passwordError={
                 passwordRefused ? text.details.passwordRefused : undefined
               }
-              onSubmit={(connection, password) => {
+              onSubmit={(connection, creds) => {
                 setPasswordRefused(false)
-                void submit(connection, password)
+                void submit(connection, creds)
               }}
             />
           </div>
@@ -201,6 +202,7 @@ export function FirstRun() {
           )}
         </div>
       </main>
+      <SSHTrustDialog />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   )

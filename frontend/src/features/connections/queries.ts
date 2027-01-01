@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { connections, toAppError, type model } from "@/api"
+import { connections, toAppError, type Credentials, type model } from "@/api"
 import { queryKeys } from "@/shared/lib/query-keys"
 import { strings } from "@/shared/strings"
 import { connectionKey } from "./connection-key"
-import { useConnectionStore, useIsConnected } from "./store"
+import { withTrust } from "./ssh-trust"
+import { useConnectionStore, useIsConnected, type Missing } from "./store"
 
 // Stands in for the list while it loads, so that callers get a stable value.
 export const noConnections: ReadonlyArray<model.Connection> = []
@@ -58,29 +59,41 @@ export function useActivateConnection(): { connected: boolean } {
   // The key last sent, so that StrictMode's second effect run (and a new copy
   // of the same connection after an edit) does not send it again.
   const requestedKey = useRef<string | null>(null)
+  const attempt = useConnectionStore((s) => s.attempt)
+  const requestedAttempt = useRef(attempt)
+  // The key being activated: trying again waits for the answer.
+  const pendingKey = useRef<string | null>(null)
 
   const requestPassword = useConnectionStore((s) => s.requestPassword)
 
   const { mutate } = useMutation({
-    // A password the backend does not know is not a failure to report: it is
+    // A secret the backend does not know is not a failure to report: it is
     // answered with the password prompt, so it must not become a toast.
-    mutationFn: async (c: model.Connection) => {
+    mutationFn: async (
+      c: model.Connection,
+    ): Promise<{ missing: Missing | null }> => {
       try {
-        await connections.setActive(c)
-        return { needsPassword: false }
+        await withTrust(
+          () => connections.setActive(c),
+          () => requestedKey.current === connectionKey(c),
+        )
+        return { missing: null }
       } catch (error) {
-        if (toAppError(error).code === "PASSWORD_REQUIRED") {
-          return { needsPassword: true }
-        }
+        const { code } = toAppError(error)
+        if (code === "PASSWORD_REQUIRED") return { missing: "password" }
+        if (code === "SSH_SECRET_REQUIRED") return { missing: "ssh" }
         throw error
       }
     },
     meta: { errorTitle: strings.connections.setActiveFailedTitle },
-    onSuccess: ({ needsPassword }, c) => {
+    onSettled: (_data, _error, c) => {
+      if (pendingKey.current === connectionKey(c)) pendingKey.current = null
+    },
+    onSuccess: ({ missing }, c) => {
       // An answer for a connection the user has left since is stale.
       const key = connectionKey(c)
       if (requestedKey.current !== key) return
-      if (needsPassword) requestPassword(key)
+      if (missing) requestPassword(key, missing)
       else markActivated(key)
     },
   })
@@ -88,28 +101,32 @@ export function useActivateConnection(): { connected: boolean } {
   useEffect(() => {
     if (!active) return
     const key = connectionKey(active)
-    if (requestedKey.current === key) return
+    const again = requestedAttempt.current !== attempt
+    requestedAttempt.current = attempt
+    if (requestedKey.current === key && (!again || pendingKey.current === key))
+      return
     requestedKey.current = key
     // The first-run flow has activated it already, before the app opened.
     if (useConnectionStore.getState().activatedKey === key) return
+    pendingKey.current = key
     mutate(active)
-  }, [active, mutate])
+  }, [active, attempt, mutate])
 
   return { connected }
 }
 
 interface ConnectionInput {
   connection: model.Connection
-  // Empty on an edit means: keep the stored password.
-  password: string
+  // An empty secret on an edit means: keep the stored one.
+  creds: Credentials
 }
 
 export function useAddConnection() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ connection, password }: ConnectionInput) =>
-      connections.add(connection, password),
+    mutationFn: ({ connection, creds }: ConnectionInput) =>
+      withTrust(() => connections.add(connection, creds)),
     meta: { errorTitle: strings.common.requestFailedTitle },
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: queryKeys.connections }),
@@ -120,14 +137,14 @@ export function useUpdateConnection() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async ({ connection, password }: ConnectionInput) => {
-      await connections.update(connection, password)
+    mutationFn: async ({ connection, creds }: ConnectionInput) => {
+      await withTrust(() => connections.update(connection, creds))
       // The backend keeps a pool per connection: the active one has to be
       // opened again to use the new settings.
       if (
         useConnectionStore.getState().activeKey === connectionKey(connection)
       ) {
-        await connections.setActive(connection)
+        await withTrust(() => connections.setActive(connection))
       }
     },
     meta: { errorTitle: strings.connections.connectionErrorTitle },
@@ -164,5 +181,35 @@ export function useDeleteConnection() {
 
       return queryClient.invalidateQueries({ queryKey: queryKeys.connections })
     },
+  })
+}
+
+export function useDuplicateConnection() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (connection: model.Connection) =>
+      connections.duplicate(connectionKey(connection)),
+    meta: { errorTitle: strings.connections.manage.duplicateFailedTitle },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.connections }),
+  })
+}
+
+// Checks the settings of a form without saving them. The form shows the result.
+export function useTestSettings() {
+  return useMutation({
+    mutationFn: ({ connection, creds }: ConnectionInput) =>
+      withTrust(() => connections.testSettings(connection, creds)),
+    meta: { silent: true },
+  })
+}
+
+// Whoever starts the test shows its result, so there is no toast.
+export function useTestConnection() {
+  return useMutation({
+    mutationFn: (connection: model.Connection) =>
+      withTrust(() => connections.test(connectionKey(connection))),
+    meta: { silent: true },
   })
 }

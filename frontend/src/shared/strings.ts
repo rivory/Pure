@@ -24,6 +24,9 @@ export const strings = {
     requestFailedTitle: "Uh oh! Something went wrong.",
     requestProblem: "There was a problem with your request.",
     tryAgain: "Try again",
+    close: "Close",
+    copyFailed: "Could not copy",
+    copyFailedBody: "The clipboard refused it. Try again.",
   },
 
   app: {
@@ -34,7 +37,6 @@ export const strings = {
     askAiLater: "Ask AI comes in a later version",
     searchButton: "Search tables, queries and actions",
     sidebarLabel: "Database",
-    breadcrumbQueries: "Queries",
     crashDescription: "This part of the app hit an unexpected error.",
   },
 
@@ -106,6 +108,7 @@ export const strings = {
     empty: "Nothing matches. Type > for commands.",
     searchPlaceholder: "Search tables and queries, or type > for commands",
     tables: "Tables",
+    shortened: (group: string) => `${group}, type to find more`,
     column: (name: string) => `column ${name}`,
     hintStructure: "show structure",
     history: "History",
@@ -173,8 +176,16 @@ export const strings = {
       keywords: ["preferences", "motion", "animation", "appearance"],
     },
     showRelations: {
-      title: "Show relations",
-      keywords: ["foreign", "keys", "links", "map", "joins", "references"],
+      title: "Show on map",
+      keywords: [
+        "relations",
+        "foreign",
+        "keys",
+        "links",
+        "joins",
+        "path",
+        "references",
+      ],
     },
     toggleSidebar: {
       title: "Toggle sidebar",
@@ -188,7 +199,37 @@ export const strings = {
     theme: "Theme",
     themes: { dark: "Dark", light: "Light" },
     motion: "Motion",
-    motions: { system: "System", full: "Full", calm: "Calm", off: "Off" },
+    motions: {
+      system: "Follow the system",
+      full: "Full, small movements that show what changed",
+      calm: "Calm, fades only",
+      off: "Off",
+    },
+    motionHint:
+      "Following the system means calm when your computer asks to reduce motion, and full otherwise.",
+    sectionsLabel: "Sections",
+    sections: { general: "General", shortcuts: "Shortcuts" },
+    shortcuts: {
+      groups: { query: "Query", results: "Results", app: "App" },
+      run: "Run the statement at the cursor",
+      runAll: "Run the selection, or everything",
+      cancel: "Cancel the run",
+      format: "Format SQL",
+      complete: "Suggest completions",
+      save: "Save the query, or review the staged changes",
+      saveAs: "Save the query as",
+      editCell: "Edit a cell",
+      deleteRows: "Delete the selected rows",
+      copyRows: "Copy the selected rows",
+      export: "Export the result",
+      search: "Search tables and queries",
+      commands: "Commands",
+      newTab: "New tab",
+      closeTab: "Close the tab",
+      reopenTab: "Reopen a closed tab",
+      sidebar: "Show or hide the sidebar",
+      settings: "Settings",
+    },
   },
 
   connections: {
@@ -242,15 +283,22 @@ export const strings = {
         allowMapped: "sslmode=allow was set to Prefer encryption.",
         unknownSslMode: (value: string) =>
           `The SSL mode "${value}" is not known, so it was left as it was.`,
-        rootCertFile:
-          "A root certificate file in the URL is not read: choose the file under Advanced.",
+        rootCertFile: (section: string) =>
+          `A root certificate file in the URL is not read: choose the file under ${section}.`,
+        sslMode: (mode: string) => `Under Security, SSL is now: ${mode}.`,
         ignored: (names: string[]) => `Not used: ${names.join(", ")}.`,
       },
       advanced: "Advanced",
+      tabsLabel: "Sections",
+      tabs: { general: "General", security: "Security" },
+      hasErrors: "has errors",
+      test: "Test connection",
+      cancel: "Cancel",
       hideAdvanced: "Hide advanced",
       back: "Back",
       fillExample: "Fill an example",
-      stackedHint: "PostgreSQL only for now. Encryption is under Advanced.",
+      stackedHint:
+        "PostgreSQL only for now. Encryption and SSH tunnels are under Advanced.",
       namePlaceholder: "Defaults to database@host",
       required: {
         host: "Enter the host.",
@@ -292,12 +340,47 @@ export const strings = {
         "Without it, you enter the password again each time you open the app.",
     },
     list: {
-      description: "Establish or create a new connection.",
+      description: "Choose a connection, change it or add one.",
+      search: "Search connections",
+      groups: { local: "Local", remote: "Remote", production: "Production" },
+      connected: "Connected",
+      noMatch: "No connection matches.",
+      empty: "No connection yet.",
+    },
+    // What the window says of the connection picked, and its buttons.
+    manage: {
+      environment: "Environment",
+      environments: {
+        local: "Local",
+        remote: "Remote",
+        production: "Production, asks before every change",
+      },
+      security: "Security",
+      password: "Password",
+      passwordSaved: "Saved in the system keychain",
+      passwordAsked: "Asked each time you open the app",
+      tunnel: "SSH tunnel",
+      access: "Access",
+      readOnly: "Read only",
+      timeout: "Timeout",
+      seconds: (n: number) => (n === 1 ? "1 second" : `${n} seconds`),
+      connect: "Connect",
+      test: "Test",
+      edit: "Edit",
+      duplicate: "Duplicate",
+      delete: "Delete…",
+      testName: (name: string) => `Test ${name}`,
+      editName: (name: string) => `Edit ${name}`,
+      duplicateName: (name: string) => `Duplicate ${name}`,
+      testing: "Testing…",
+      works: "Connection works",
+      needsPassword: "Open it once to enter its password, then test it.",
+      duplicateFailedTitle: "Could not duplicate the connection",
     },
     delete: {
-      title: "Delete connection",
-      description: (name: string) =>
-        `Delete ${name}? Its saved password is removed too. The databases are not touched.`,
+      title: (name: string) => `Delete ${name}?`,
+      description:
+        "Its saved password is removed too. The databases are not touched.",
       confirm: "Delete",
       cancel: "Cancel",
     },
@@ -317,20 +400,78 @@ export const strings = {
       submit: "Add",
     },
     edit: {
-      title: "Edit Connection",
+      title: "Edit connection",
       description: "Edit your database connection settings.",
-      submit: "Save Changes",
+      submit: "Save changes",
       updatedTitle: "Connection updated",
       updatedDescription: "Connection updated and reconnected successfully.",
+    },
+    // Connecting through an SSH tunnel: the fields, the prompts and the key of
+    // the server.
+    ssh: {
+      enabled: "Connect through an SSH tunnel",
+      enabledHint: "The SSH server looks up the database host and port.",
+      host: "SSH host",
+      port: "SSH port",
+      user: "SSH user",
+      auth: "Sign in with",
+      auths: {
+        agent: "SSH agent",
+        key: "Private key",
+        password: "Password",
+      },
+      agentHint:
+        "Uses the keys loaded in the agent of this computer (ssh-add).",
+      keyPath: "Key file",
+      keyPathPlaceholder: "~/.ssh/id_ed25519",
+      password: "SSH password",
+      passphrase: "Passphrase",
+      passphraseHint: "Leave it empty if the key has none.",
+      enterAgain: "The SSH settings changed, so enter it again.",
+      savedToo: "The SSH password or passphrase is kept the same way.",
+      required: {
+        host: "Enter the SSH host.",
+        user: "Enter the SSH user.",
+        keyPath: "Enter the path of the private key.",
+      },
+      unixSocket:
+        "A unix socket cannot be reached through an SSH tunnel. Enter a host name, or localhost for a database on the SSH server.",
+      trust: {
+        title: (host: string) => `First connection to ${host}`,
+        description:
+          "Check this fingerprint. It should be the one the server's administrator gives you. If it is not, someone may be intercepting the connection.",
+        keyType: (type: string) => `Key type: ${type}`,
+        accept: "Trust and connect",
+        cancel: "Cancel",
+        refused:
+          "The key of the SSH server was not trusted, so nothing was sent to it.",
+      },
+      prompt: {
+        passwordTitle: "Enter the SSH password",
+        passphraseTitle: "Enter the passphrase",
+        password: (name: string, user: string, host: string) =>
+          `${name} needs the SSH password of ${user} on ${host}.`,
+        passphrase: (name: string, path: string) =>
+          `${name} needs the passphrase of ${path}.`,
+        wrongPassword: "The SSH server refused this password. Try again.",
+      },
+      testNeedsSecret:
+        "Open it once to enter its SSH password or passphrase, then test it.",
+      firstRun: {
+        giveUp: "Gives up after 20 seconds",
+        add: (host: string, ssh: string, user: string) =>
+          `Find ${host} through ${ssh} and sign in as ${user}`,
+        checkAdvanced: "The SSH settings are in Advanced.",
+      },
     },
   },
 
   relations: {
     title: "Relations",
-    show: "Show relations",
+    show: "Show on map",
     close: "Close",
     viewLabel: "View",
-    views: { table: "One table", list: "List" },
+    views: { map: "Map", table: "One table", list: "List" },
     reading: "Reading the relations…",
     failed: "Could not read the relations",
     empty: (database: string) => `No foreign keys in ${database}`,
@@ -351,6 +492,42 @@ export const strings = {
     more: (n: number) => `Show ${n.toLocaleString()} more`,
     fewer: "Show fewer",
     moreColumns: (n: number) => `${n.toLocaleString()} more columns`,
+    // Map.
+    map: "Map of the linked tables",
+    mapKeys: "The arrow keys move between tables. Enter keeps one.",
+    card: (table: string, out: number, into: number) =>
+      `${table}, points to ${out.toLocaleString()}, pointed at by ${into.toLocaleString()}`,
+    rowKey: "key",
+    rowLink: "link",
+    mapHint:
+      "Point at a table to light up its links. Click a table or a link to keep it.",
+    mapLegend:
+      "The fork is on the table that has the key, the dot on its target.",
+    mapUnlinked: (n: number) =>
+      n === 1
+        ? "1 table without links is not drawn."
+        : `${n.toLocaleString()} tables without links are not drawn.`,
+    tooMany: (n: number) =>
+      `${n.toLocaleString()} linked tables are too many to draw`,
+    tooManyHint:
+      "Pick two tables to draw the path between them, or see one table or the list.",
+    longPath: (n: number) =>
+      `This path passes ${n.toLocaleString()} tables, too many to draw. Its SQL is on the right.`,
+    closeTable: "Close the table",
+    // Path finder.
+    findPath: "Find a path",
+    pathGroup: "Find a path between two tables",
+    pathFrom: "From",
+    pathTo: "To",
+    pathPlaceholder: "Name of a table",
+    closePath: "Close the path",
+    pathSame: "Pick two different tables.",
+    pathNone: (from: string, to: string) =>
+      `No path. No chain of foreign keys links ${from} and ${to}, so there is no JOIN to write.`,
+    paths: "Paths",
+    pathSteps: (n: number, through: string) =>
+      `${n.toLocaleString()} ${n === 1 ? "step" : "steps"}${through ? ` through ${through}` : ", linked directly"}`,
+    pathKeys: (columns: string) => `by ${columns}`,
     // List.
     column: "Column",
     target: "Points to",
@@ -464,13 +641,14 @@ export const strings = {
 
   sql: {
     queryTabTitle: (id: string) => `Query ${id}`,
-    selectQuery: "Select a query",
+    newTab: "New tab",
+    openTransaction: "open transaction",
     closeTab: (title: string) => `Close ${title}`,
     nullCell: "NULL",
     run: "Run",
     cancel: "Cancel",
-    runKeyMac: "⇧↵",
-    runKeyOther: "Shift ↵",
+    runKeyMac: "⌘↵",
+    runKeyOther: "Ctrl ↵",
     runAllKeyMac: "⇧⌘↵",
     runAllKeyOther: "Ctrl Shift ↵",
     runAllHint: (key: string) =>

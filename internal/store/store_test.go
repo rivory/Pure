@@ -413,3 +413,28 @@ func TestMigration0004SavePassword(t *testing.T) {
 		t.Error("SavePassword was not saved as false")
 	}
 }
+
+func TestTheTunnelIsSavedAndUpdated(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	c := Connection{ID: "a", Name: "n", Type: "postgres", Host: "db", Port: 5432, Username: "u"}
+	save := func() Connection {
+		t.Helper()
+		if err := s.SaveConnection(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.ListConnections(ctx)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("list = %v, %v", got, err)
+		}
+		return got[0]
+	}
+
+	if got := save(); got.SSH != (SSH{}) {
+		t.Errorf("SSH = %+v, want none", got.SSH)
+	}
+	c.SSH = SSH{Enabled: true, Host: "bastion", Port: 2222, User: "me", Auth: "key", KeyPath: "~/.ssh/id"}
+	if got := save(); got.SSH != c.SSH {
+		t.Errorf("SSH = %+v, want %+v", got.SSH, c.SSH)
+	}
+}

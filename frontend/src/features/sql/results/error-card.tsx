@@ -58,7 +58,7 @@ export function ErrorCard({
   return (
     <div
       role="alert"
-      className="fr-in m-4 flex flex-col gap-2 rounded-xl border border-ps-err p-4"
+      className="fr-in m-4 flex flex-col gap-2 rounded-lg border border-ps-err p-4"
     >
       <span className="font-medium text-ps-err">{title}</span>
       <pre

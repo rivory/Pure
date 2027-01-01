@@ -43,7 +43,7 @@ func TestVerifyModesAgainstAServerWithATrustedCertificate(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := TestConnection(bg, fakeConn(srv, tc.mode, tc.rootPEM))
+			err := TestConnection(bg, fakeConn(srv, tc.mode, tc.rootPEM), nil)
 
 			if tc.wantOK {
 				if err != nil {
@@ -66,7 +66,7 @@ func TestVerifyFullAcceptsAMatchingHostName(t *testing.T) {
 	c := fakeConn(srv, "verify-full", srv.RootPEM)
 	c.Host = "localhost" // resolves to 127.0.0.1, where the server listens
 
-	if err := TestConnection(bg, c); err != nil {
+	if err := TestConnection(bg, c, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -75,7 +75,7 @@ func TestInvalidRootCertificateIsAValidationError(t *testing.T) {
 	srv := tlsfake.Start(t, "localhost")
 
 	for _, pem := range []string{"not a certificate", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"} {
-		err := TestConnection(bg, fakeConn(srv, "verify-ca", pem))
+		err := TestConnection(bg, fakeConn(srv, "verify-ca", pem), nil)
 		var ve *model.ValidationError
 		if !errors.As(err, &ve) || !strings.Contains(err.Error(), "root certificate") {
 			t.Errorf("%q: err = %v, want a validation error about the root certificate", pem, err)
@@ -100,7 +100,7 @@ func TestPoolSettingsIncludeTheRootCertificate(t *testing.T) {
 func TestOpenPoolVerifiesTheCertificate(t *testing.T) {
 	srv := tlsfake.Start(t, "db.example.com")
 
-	if _, err := openPool(bg, fakeConn(srv, "verify-ca", tlsfake.OtherRootPEM(t)), "postgres"); err == nil ||
+	if _, err := openPool(bg, fakeConn(srv, "verify-ca", tlsfake.OtherRootPEM(t)), "postgres", nil); err == nil ||
 		apperr.From(err).Code != apperr.CodeTLS {
 		t.Errorf("a wrong root: err = %v, want a TLS error", err)
 	}

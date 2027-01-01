@@ -28,6 +28,22 @@ describe("toAppError", () => {
     expect(err.retryable).toBe(true)
   })
 
+  it("keeps the key an SSH server showed", () => {
+    const sshHost = {
+      address: "bastion:22",
+      keyType: "ssh-ed25519",
+      fingerprint: "SHA256:x",
+    }
+
+    const err = toAppError(
+      new Error(
+        JSON.stringify({ code: "SSH_HOST_UNKNOWN", message: "m", sshHost }),
+      ),
+    )
+
+    expect(err.sshHost).toEqual(sshHost)
+  })
+
   it("defaults retryable to false and detail to undefined", () => {
     const err = toAppError(
       new Error(body({ code: "TLS", message: "bad cert" })),

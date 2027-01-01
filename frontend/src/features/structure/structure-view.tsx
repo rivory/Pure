@@ -134,35 +134,34 @@ function Section({
 
   return (
     <section aria-label={title} className="mb-6">
-      <h3 className="mb-1 text-sm font-medium">{title}</h3>
-      <table className="w-full border-collapse font-mono text-xs">
-        <thead>
-          <tr>
-            {head.map((h) => (
-              <th
-                key={h}
-                className="border-b border-ps-line px-2 py-1 text-left font-sans font-normal text-ps-muted"
-              >
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((cells, i) => (
-            <tr key={i}>
-              {cells.map((cell, j) => (
-                <td
-                  key={j}
-                  className="border-b border-ps-line px-2 py-1 align-top"
+      <h3 className="mb-2 text-sm font-medium">{title}</h3>
+      <div className="overflow-x-auto rounded-lg border border-ps-line">
+        <table className="w-full border-separate border-spacing-0 font-mono text-xs">
+          <thead>
+            <tr>
+              {head.map((h) => (
+                <th
+                  key={h}
+                  className="h-10 border-b border-ps-line bg-ps-card px-3 text-left font-sans text-sm font-normal"
                 >
-                  {cell}
-                </td>
+                  {h}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((cells, i) => (
+              <tr key={i} className="*:border-b last:*:border-b-0">
+                {cells.map((cell, j) => (
+                  <td key={j} className="h-7 border-ps-line px-3 py-1">
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   )
 }
@@ -224,8 +223,8 @@ function Overview({
       />
       {rel.definition && (
         <section aria-label={text.definition} className="mb-6">
-          <h3 className="mb-1 text-sm font-medium">{text.definition}</h3>
-          <pre className="rounded-md border border-ps-line px-4 py-3 font-mono text-xs whitespace-pre-wrap">
+          <h3 className="mb-2 text-sm font-medium">{text.definition}</h3>
+          <pre className="rounded-lg border border-ps-line px-4 py-3 font-mono text-xs whitespace-pre-wrap">
             {rel.definition}
           </pre>
         </section>

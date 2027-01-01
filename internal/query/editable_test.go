@@ -108,7 +108,7 @@ func TestEditFollowsThePrivilegesOfTheRole(t *testing.T) {
 	t.Cleanup(func() { pgtest.AdminIn(t, f.server, f.saved.Database, "drop owned by "+role.Username) })
 	c := role
 	c.Name, c.Database, c.Type = "role", f.saved.Database, model.Postgres
-	saved, err := f.conns.Add(bg, c, role.Password)
+	saved, err := f.conns.Add(bg, c, model.Credentials{Password: role.Password})
 	if err != nil {
 		t.Fatal(err)
 	}

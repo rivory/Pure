@@ -33,8 +33,7 @@ export const appCommands: readonly Command[] = [
     shortcut: { key: "n" },
     run: () => useTabsStore.getState().addTab(),
   },
-  // Enabled with one tab too, where it does nothing: the key must not reach
-  // the window and close it.
+  // Always enabled: the key must not reach the window and close it.
   {
     id: "tabs.close",
     group: "tabs",

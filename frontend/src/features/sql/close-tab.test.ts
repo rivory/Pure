@@ -32,9 +32,20 @@ describe("requestCloseTab", () => {
     expect(state().closingTabId).toBe("2")
   })
 
-  it("leaves the last tab", () => {
+  it("replaces the last tab by an empty one", () => {
+    state().updateQueryTab("1", { queryText: "select 1" })
+
     requestCloseTab("1")
 
-    expect(state().tabs).toHaveLength(1)
+    expect(state().tabs).toMatchObject([{ title: "Query 1", queryText: "" }])
+  })
+
+  it("asks first about the transaction of the last tab too", () => {
+    useSessionStore.getState().patch("1", { txStatus: "in_transaction" })
+
+    requestCloseTab("1")
+
+    expect(state().closingTabId).toBe("1")
+    expect(state().tabs.map((t) => t.id)).toEqual(["1"])
   })
 })

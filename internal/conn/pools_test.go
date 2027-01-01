@@ -349,7 +349,7 @@ func TestPasswordWithReservedCharactersThroughTheService(t *testing.T) {
 	special.Name = "special"
 
 	// The real connection test, with the database defaulting to postgres.
-	if _, err := svc.Add(bg, special, password); err != nil {
+	if _, err := svc.Add(bg, special, creds(password)); err != nil {
 		t.Fatalf("AddConnection: %v", err)
 	}
 	conns, _ := svc.List(bg)
@@ -390,7 +390,7 @@ func TestSSLModesAgainstTheServer(t *testing.T) {
 	} {
 		c := server
 		c.SSLMode = mode
-		err := TestConnection(context.Background(), c)
+		err := TestConnection(context.Background(), c, nil)
 		if wantOK && err != nil {
 			t.Errorf("mode %q (server ssl=%s): %v", mode, tls, err)
 		}

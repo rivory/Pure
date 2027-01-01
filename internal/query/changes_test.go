@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"pureSQL/internal/apperr"
+	"pureSQL/internal/model"
 )
 
 // must runs a script that may change data in bulk, and stops the test when it fails.
@@ -516,7 +517,7 @@ func TestProductionAsksBeforeChangesAreApplied(t *testing.T) {
 	must(t, f.open(), "create table t (id int primary key, a text); insert into t values (1, 'a')")
 	c := f.saved
 	c.Production = true
-	if err := f.conns.Update(bg, c, ""); err != nil {
+	if err := f.conns.Update(bg, c, model.Credentials{}); err != nil {
 		t.Fatal(err)
 	}
 	s := f.open()

@@ -14,6 +14,7 @@ import (
 	"pureSQL/internal/model"
 	"pureSQL/internal/query"
 	"pureSQL/internal/schema"
+	"pureSQL/internal/sshtunnel"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -25,11 +26,15 @@ import (
 // connectionService is what ConnectionsAPI needs of internal/conn.
 type connectionService interface {
 	List(ctx context.Context) ([]model.Connection, error)
-	Add(ctx context.Context, c model.Connection, password string) (model.Connection, error)
-	Update(ctx context.Context, c model.Connection, password string) error
+	Add(ctx context.Context, c model.Connection, creds model.Credentials) (model.Connection, error)
+	Update(ctx context.Context, c model.Connection, creds model.Credentials) error
 	SetActive(ctx context.Context, c model.Connection) error
-	Connect(ctx context.Context, id, password string) error
+	Connect(ctx context.Context, id string, creds model.Credentials) error
 	Delete(ctx context.Context, id string) error
+	Duplicate(ctx context.Context, id string) (model.Connection, error)
+	TestSaved(ctx context.Context, id string) error
+	TestSettings(ctx context.Context, conn model.Connection, creds model.Credentials) error
+	TrustSSHHost(address, fingerprint string) error
 	KeychainAvailable() bool
 }
 
@@ -194,31 +199,59 @@ func (a *ConnectionsAPI) ListConnections() ([]model.Connection, error) {
 // AddConnection tests and saves a new connection and returns it, as
 // ListConnections would (no password; SavePassword is false on a computer
 // without a keychain, whatever was asked).
-func (a *ConnectionsAPI) AddConnection(conn model.Connection, password string) (model.Connection, error) {
-	ctx, cancel := withTimeout(a.base(), addConnectionTestTimeout)
+func (a *ConnectionsAPI) AddConnection(conn model.Connection, creds model.Credentials) (model.Connection, error) {
+	timeout := testTimeout(conn)
+	ctx, cancel := withTimeout(a.base(), timeout)
 	defer cancel()
 
-	saved, err := a.svc().Add(ctx, conn, password)
+	saved, err := a.svc().Add(ctx, conn, creds)
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			// "context deadline exceeded" tells the user nothing.
-			e := apperr.New(apperr.CodeConnRefused, fmt.Sprintf("The server did not answer within %d seconds. Check the host and the port.", int(addConnectionTestTimeout.Seconds())))
-			e.Retryable = true
-			err = e
-		}
-		return model.Connection{}, fail("AddConnection", err)
+		return model.Connection{}, fail("AddConnection", explainTimeout(err, timeout))
 	}
 
 	return saved, nil
 }
 
+// TestSettings checks that the server accepts the settings of the form, new or
+// edited, and saves nothing. For a connection that exists (it has a UUID), an
+// empty secret means the one Go knows.
+func (a *ConnectionsAPI) TestSettings(conn model.Connection, creds model.Credentials) error {
+	timeout := testTimeout(conn)
+	ctx, cancel := withTimeout(a.base(), timeout)
+	defer cancel()
+
+	return fail("TestSettings", explainTimeout(a.svc().TestSettings(ctx, conn, creds), timeout))
+}
+
+func testTimeout(conn model.Connection) time.Duration {
+	if conn.SSH.Enabled {
+		return addSSHConnectionTestTimeout
+	}
+
+	return addConnectionTestTimeout
+}
+
+// explainTimeout says which server did not answer: "context deadline exceeded"
+// tells the user nothing. A tunnel says it itself.
+func explainTimeout(err error, timeout time.Duration) error {
+	var tunnel *sshtunnel.Error
+	if !errors.Is(err, context.DeadlineExceeded) || errors.As(err, &tunnel) {
+		return err
+	}
+	e := apperr.New(apperr.CodeConnRefused, fmt.Sprintf("The server did not answer within %d seconds. Check the host and the port.", int(timeout.Seconds())))
+	e.Retryable = true
+
+	return e
+}
+
 // UpdateConnection tests and saves the new settings of a connection. An empty
-// password keeps the stored one.
-func (a *ConnectionsAPI) UpdateConnection(conn model.Connection, password string) error {
+// password keeps the stored one; so does an empty SSH secret, unless the SSH
+// settings changed.
+func (a *ConnectionsAPI) UpdateConnection(conn model.Connection, creds model.Credentials) error {
 	ctx, cancel := withTimeout(a.base(), connectionsTimeout)
 	defer cancel()
 
-	return fail("UpdateConnection", a.svc().Update(ctx, conn, password))
+	return fail("UpdateConnection", a.svc().Update(ctx, conn, creds))
 }
 
 // SetActiveConnection makes a saved connection the active one. Only its UUID
@@ -230,15 +263,16 @@ func (a *ConnectionsAPI) SetActiveConnection(conn model.Connection) error {
 	return fail("SetActiveConnection", a.svc().SetActive(ctx, conn))
 }
 
-// Connect makes a saved connection the active one with a password typed for
-// it. The frontend calls it after a PASSWORD_REQUIRED error, or to retry with a
-// new password. A wrong password is AUTH_FAILED. The calls must not overlap: two
+// Connect makes a saved connection the active one with the secrets typed for it.
+// The frontend calls it after a PASSWORD_REQUIRED or SSH_SECRET_REQUIRED error,
+// or to retry with new ones; an empty one means the one Go knows. A wrong
+// password is AUTH_FAILED, a wrong SSH secret SSH_AUTH_FAILED. The calls must not overlap: two
 // at once run one after the other, and the last to finish wins.
-func (a *ConnectionsAPI) Connect(connUUID string, password string) error {
+func (a *ConnectionsAPI) Connect(connUUID string, creds model.Credentials) error {
 	ctx, cancel := withTimeout(a.base(), connectionsTimeout)
 	defer cancel()
 
-	return fail("Connect", a.svc().Connect(ctx, connUUID, password))
+	return fail("Connect", a.svc().Connect(ctx, connUUID, creds))
 }
 
 // DeleteConnection removes a saved connection, its saved password and its open
@@ -249,6 +283,38 @@ func (a *ConnectionsAPI) DeleteConnection(connUUID string) error {
 	defer cancel()
 
 	return fail("DeleteConnection", a.svc().Delete(ctx, connUUID))
+}
+
+// DuplicateConnection saves a copy of a connection, named "X copy", and returns
+// it. Its password is copied inside Go. An unknown UUID is a NOT_FOUND error.
+func (a *ConnectionsAPI) DuplicateConnection(connUUID string) (model.Connection, error) {
+	ctx, cancel := withTimeout(a.base(), connectionsTimeout)
+	defer cancel()
+
+	copied, err := a.svc().Duplicate(ctx, connUUID)
+	if err != nil {
+		return model.Connection{}, fail("DuplicateConnection", err)
+	}
+
+	return copied, nil
+}
+
+// TestConnection checks that the server accepts a saved connection, without
+// making it the active one. PASSWORD_REQUIRED means that its password is not
+// known in this session.
+func (a *ConnectionsAPI) TestConnection(connUUID string) error {
+	ctx, cancel := withTimeout(a.base(), connectionsTimeout)
+	defer cancel()
+
+	return fail("TestConnection", a.svc().TestSaved(ctx, connUUID))
+}
+
+// TrustSSHHost saves the key of an SSH server, after an SSH_HOST_UNKNOWN error
+// and once the user has checked its fingerprint. Both arguments come from that
+// error. Only the key Go saw at that address is saved, so another fingerprint
+// is a VALIDATION error.
+func (a *ConnectionsAPI) TrustSSHHost(address string, fingerprint string) error {
+	return fail("TrustSSHHost", a.svc().TrustSSHHost(address, fingerprint))
 }
 
 // DescribeCertificate returns the name, issuer and end of validity of each

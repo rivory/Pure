@@ -17,6 +17,11 @@ type Paths struct {
 	DB string
 	// Log is the application log, JSON lines.
 	Log string
+	// KnownHosts holds the keys of the SSH servers the user trusted here.
+	KnownHosts string
+	// UserKnownHosts is the known_hosts file of the user's own SSH. It is only
+	// read. Empty means none.
+	UserKnownHosts string
 }
 
 // In returns the paths inside dir. It touches neither the home directory nor
@@ -26,6 +31,8 @@ func In(dir string) Paths {
 		Dir: dir,
 		DB:  filepath.Join(dir, "pureSQL.db"),
 		Log: filepath.Join(dir, "pureSQL.log"),
+
+		KnownHosts: filepath.Join(dir, "known_hosts"),
 	}
 }
 
@@ -40,6 +47,11 @@ func Default() (Paths, error) {
 	p := In(filepath.Join(base, appDir))
 	if err := os.MkdirAll(p.Dir, 0o700); err != nil {
 		return Paths{}, fmt.Errorf("create config dir: %w", err)
+	}
+
+	// Without a home directory there is no such file.
+	if home, err := os.UserHomeDir(); err == nil {
+		p.UserKnownHosts = filepath.Join(home, ".ssh", "known_hosts")
 	}
 
 	return p, nil

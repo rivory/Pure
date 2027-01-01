@@ -152,7 +152,7 @@ function PlanError({
     return (
       <div
         role="status"
-        className="fr-in m-4 flex flex-col gap-2 rounded-xl border border-ps-line p-4"
+        className="fr-in m-4 flex flex-col gap-2 rounded-lg border border-ps-line p-4"
       >
         <span className="font-medium">{text.cancelled}</span>
         <span className="text-ps-text2">{text.cancelledBody(txOpen)}</span>
@@ -171,7 +171,7 @@ function PlanError({
     return (
       <div
         role="alert"
-        className="fr-in m-4 flex flex-col gap-2 rounded-xl border border-ps-err p-4"
+        className="fr-in m-4 flex flex-col gap-2 rounded-lg border border-ps-err p-4"
       >
         <span className="font-medium text-ps-err">{text.failed}</span>
         <span className="text-ps-text2">{error.message}</span>
@@ -274,7 +274,7 @@ function Measured({ plan }: { plan: Plan }) {
           {plan.nodes.map((node, i) => {
             const note = stepNote(node)
             const ran = node.loops > 0
-            const cell = "border-b border-ps-line px-3 py-1.5"
+            const cell = "h-7 border-b border-ps-line px-3 py-1"
             return (
               <tr key={i}>
                 <td className={cell}>

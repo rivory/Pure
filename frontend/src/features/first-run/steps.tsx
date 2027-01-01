@@ -5,6 +5,7 @@ import { Button } from "@/shared/ui/button"
 import type { Phase, Step, Target } from "./use-first-run"
 
 const text = strings.firstRun
+const sshText = strings.connections.ssh.firstRun
 
 type Mark = "pending" | "run" | "ok" | "fail"
 
@@ -59,7 +60,9 @@ function Rows({
 }) {
   const marks = rowMarks(step)
   const rows = [
-    text.connecting.rows.add(target.host, target.username),
+    target.ssh
+      ? sshText.add(target.host, target.ssh, target.username)
+      : text.connecting.rows.add(target.host, target.username),
     text.connecting.rows.open(target.database),
     text.connecting.rows.read,
   ]
@@ -109,7 +112,9 @@ export function ConnectingPanel({
             esc
           </kbd>
         </Button>
-        <span className="text-xs text-ps-muted">{text.connecting.giveUp}</span>
+        <span className="text-xs text-ps-muted">
+          {step.target.ssh ? sshText.giveUp : text.connecting.giveUp}
+        </span>
       </div>
     </div>
   )
@@ -127,6 +132,10 @@ function hintFor(error: AppError): string | null {
         : text.failed.hints.connRefused
     case "TLS":
       return error.message.includes("Advanced") ? null : text.failed.hints.tls
+    case "SSH_AUTH_FAILED":
+    case "SSH_SECRET_REQUIRED":
+    case "SSH_FAILED":
+      return sshText.checkAdvanced
     default:
       return null
   }
@@ -152,7 +161,7 @@ export function FailedPanel({
   const saved = step.stage === "after-save"
   const title = saved
     ? text.failed.afterSaveTitle
-    : error.code === "AUTH_FAILED"
+    : error.code === "AUTH_FAILED" || error.code === "SSH_AUTH_FAILED"
       ? text.failed.signInTitle
       : text.failed.connectTitle
 

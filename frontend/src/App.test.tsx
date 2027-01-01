@@ -49,7 +49,6 @@ describe("App", () => {
       }),
     ).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "SQL" })).toBeInTheDocument()
-    expect(screen.getByText("Queries")).toBeInTheDocument()
     expect(screen.getByRole("tab", { name: "Query 1" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /^Run/ })).toBeVisible()
     expect(screen.getByText("Connections")).toBeInTheDocument()

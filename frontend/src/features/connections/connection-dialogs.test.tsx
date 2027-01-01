@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -20,6 +20,8 @@ vi.mock("@/api", async (importOriginal) => ({
     update: vi.fn(),
     setActive: vi.fn(),
     remove: vi.fn(),
+    duplicate: vi.fn(),
+    test: vi.fn(),
     keychainAvailable: vi.fn(),
   },
 }))
@@ -69,7 +71,7 @@ describe("ConnectionEditDialog", () => {
     const user = await openEditDialog(onUpdated)
 
     await user.type(screen.getByLabelText("Password"), "s3cret")
-    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
 
     await waitFor(() => expect(connections.update).toHaveBeenCalledTimes(1))
     expect(connections.update).toHaveBeenCalledWith(
@@ -79,7 +81,7 @@ describe("ConnectionEditDialog", () => {
         host: "localhost",
         port: 5432,
       }),
-      "s3cret",
+      { password: "s3cret", sshSecret: "" },
     )
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith(
@@ -99,12 +101,12 @@ describe("ConnectionEditDialog", () => {
       "placeholder",
       "Unchanged",
     )
-    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
 
     await waitFor(() =>
       expect(connections.update).toHaveBeenCalledWith(
         expect.objectContaining({ uuid: local.uuid }),
-        "",
+        { password: "", sshSecret: "" },
       ),
     )
   })
@@ -115,7 +117,7 @@ describe("ConnectionEditDialog", () => {
     const onUpdated = vi.fn()
     const user = await openEditDialog(onUpdated)
 
-    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
 
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith(error, "Connection error"),
@@ -157,7 +159,7 @@ describe("ConnectionAddDialog", () => {
         sslMode: "",
         savePassword: true,
       }),
-      "pw",
+      { password: "pw", sshSecret: "" },
     )
   })
 
@@ -182,40 +184,102 @@ describe("ConnectionAddDialog", () => {
   })
 })
 
+async function openConnections() {
+  const user = userEvent.setup()
+  const queryClient = createTestQueryClient()
+  queryClient.setQueryData(queryKeys.connections, [local, staging])
+  renderWithProviders(
+    <ConnectionListDialog dialogTrigger={<button>Connections</button>} />,
+    { queryClient },
+  )
+  await user.click(screen.getByRole("button", { name: "Connections" }))
+  return user
+}
+
+const row = (name: string) =>
+  within(screen.getByRole("dialog", { name: "Connections" })).getByRole(
+    "button",
+    { name },
+  )
+
 describe("ConnectionListDialog", () => {
-  it("selects the clicked connection through the store, not by activating it itself", async () => {
-    const user = userEvent.setup()
-    const queryClient = createTestQueryClient()
-    queryClient.setQueryData(queryKeys.connections, [local, staging])
-    renderWithProviders(
-      <ConnectionListDialog dialogTrigger={<button>Connections</button>} />,
-      { queryClient },
-    )
-    await user.click(screen.getByRole("button", { name: "Connections" }))
+  const closed = () =>
+    waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  const activeKey = () => useConnectionStore.getState().activeKey
 
-    await user.click(screen.getByText("Staging"))
+  it("shows the connection clicked, and opens it with Connect through the store", async () => {
+    const user = await openConnections()
 
-    expect(useConnectionStore.getState().activeKey).toBe("uuid-2")
+    await user.click(row("Staging"))
+    expect(screen.getByText(/@db\.example\.com:6543/)).toBeInTheDocument()
+    expect(activeKey()).toBeNull()
+
+    await user.click(screen.getByRole("button", { name: "Connect" }))
+
+    expect(activeKey()).toBe("uuid-2")
     expect(connections.setActive).not.toHaveBeenCalled()
-    // The dialog closes after the selection.
-    await waitFor(() =>
-      expect(screen.queryByText("Establish or create a new connection.")).toBe(
-        null,
+    await closed()
+  })
+
+  it("opens a connection with a double-click", async () => {
+    const user = await openConnections()
+
+    await user.dblClick(row("Staging"))
+
+    expect(activeKey()).toBe("uuid-2")
+    await closed()
+  })
+
+  it("groups by environment, and the arrows and Enter work from the search", async () => {
+    const user = await openConnections()
+    const search = screen.getByLabelText("Search connections")
+    expect(search).toHaveFocus()
+    expect(
+      within(screen.getByRole("group", { name: "Remote" })).getByText(
+        "Staging",
       ),
-    )
+    ).toBeInTheDocument()
+
+    await user.keyboard("{ArrowDown}")
+    expect(row("Staging")).toHaveAttribute("aria-current", "true")
+    await user.keyboard("{ArrowUp}")
+    expect(row("Local")).toHaveAttribute("aria-current", "true")
+
+    await user.keyboard("EXAMPLE.com")
+    expect(screen.queryByRole("button", { name: "Local" })).toBeNull()
+    await user.keyboard("{Enter}")
+
+    expect(activeKey()).toBe("uuid-2")
+    await closed()
+  })
+
+  it("says when no connection matches", async () => {
+    const user = await openConnections()
+
+    await user.keyboard("zzz{Enter}")
+
+    expect(screen.getByText("No connection matches.")).toBeInTheDocument()
+    expect(activeKey()).toBeNull()
+  })
+
+  it("asks for the password again when that is what the connection waits for", async () => {
+    useConnectionStore.setState({
+      activeKey: "uuid-1",
+      passwordKey: "uuid-1",
+      passwordOpen: false,
+    })
+    const user = await openConnections()
+
+    await user.click(screen.getByRole("button", { name: "Connect" }))
+
+    expect(useConnectionStore.getState().passwordOpen).toBe(true)
   })
 })
 
 describe("deleting a connection from the list", () => {
   async function openList() {
-    const user = userEvent.setup()
-    const queryClient = createTestQueryClient()
-    queryClient.setQueryData(queryKeys.connections, [local, staging])
-    renderWithProviders(
-      <ConnectionListDialog dialogTrigger={<button>Connections</button>} />,
-      { queryClient },
-    )
-    await user.click(screen.getByRole("button", { name: "Connections" }))
+    const user = await openConnections()
+    await user.click(row("Staging"))
     await user.click(screen.getByRole("button", { name: "Delete Staging" }))
     return user
   }
@@ -224,7 +288,7 @@ describe("deleting a connection from the list", () => {
     await openList()
 
     const dialog = await screen.findByRole("dialog", {
-      name: "Delete connection",
+      name: "Delete Staging?",
     })
     expect(dialog).toHaveTextContent("Delete Staging?")
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus()
@@ -239,7 +303,7 @@ describe("deleting a connection from the list", () => {
     expect(connections.remove).not.toHaveBeenCalled()
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Delete connection" }),
+        screen.queryByRole("dialog", { name: "Delete Staging?" }),
       ).toBeNull(),
     )
   })
@@ -258,10 +322,71 @@ describe("deleting a connection from the list", () => {
     )
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Delete connection" }),
+        screen.queryByRole("dialog", { name: "Delete Staging?" }),
       ).toBeNull(),
     )
     expect(screen.queryByText("Staging")).toBeNull()
+  })
+})
+
+describe("testing and duplicating from the list", () => {
+  it("says it is testing, then that the connection works, without selecting it", async () => {
+    let finish: () => void = () => undefined
+    vi.mocked(connections.test).mockReturnValue(
+      new Promise<void>((resolve) => (finish = resolve)),
+    )
+    const user = await openConnections()
+
+    await user.click(row("Staging"))
+    await user.click(screen.getByRole("button", { name: "Test Staging" }))
+
+    expect(connections.test).toHaveBeenCalledWith("uuid-2")
+    expect(await screen.findByText("Testing…")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Test Staging" })).toBeDisabled()
+    finish()
+    expect(await screen.findByText("Connection works")).toBeInTheDocument()
+    expect(useConnectionStore.getState().activeKey).toBeNull()
+  })
+
+  it.each([
+    [new AppError("CONN_REFUSED", "server is down"), "server is down"],
+    [
+      new AppError("PASSWORD_REQUIRED", "password required"),
+      "Open it once to enter its password, then test it.",
+    ],
+    [
+      new AppError("SSH_SECRET_REQUIRED", "secret required"),
+      "Open it once to enter its SSH password or passphrase, then test it.",
+    ],
+  ])(
+    "shows a failure in the window, not as a toast (%s)",
+    async (error, text) => {
+      vi.mocked(connections.test).mockRejectedValue(error)
+      const user = await openConnections()
+
+      await user.click(screen.getByRole("button", { name: "Test Local" }))
+
+      expect(await screen.findByText(text)).toBeInTheDocument()
+      expect(toastError).not.toHaveBeenCalled()
+    },
+  )
+
+  it("duplicates by uuid and shows the copy", async () => {
+    const copy = makeConnection({ id: 3, uuid: "uuid-3", name: "Local copy" })
+    vi.mocked(connections.duplicate).mockImplementation(async () => {
+      vi.mocked(connections.list).mockResolvedValue([local, staging, copy])
+      return copy
+    })
+    const user = await openConnections()
+
+    await user.click(screen.getByRole("button", { name: "Duplicate Local" }))
+
+    expect(connections.duplicate).toHaveBeenCalledWith("uuid-1")
+    // It is picked, so its name is also at the right.
+    expect(
+      await screen.findByRole("heading", { name: "Local copy" }),
+    ).toBeInTheDocument()
+    expect(row("Local copy")).toHaveAttribute("aria-current", "true")
   })
 })
 

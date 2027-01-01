@@ -164,6 +164,21 @@ describe("useActivateConnection", () => {
     expect(connections.setActive).toHaveBeenLastCalledWith(second)
   })
 
+  it("tries a failed connection again when it is opened again", async () => {
+    vi.mocked(connections.setActive).mockRejectedValueOnce(new Error("refused"))
+    const { result } = renderHookWithProviders(useFlow)
+    await waitFor(() => expect(toastError).toHaveBeenCalled())
+    expect(result.current.connected).toBe(false)
+
+    act(() => useConnectionStore.getState().open("uuid-1"))
+
+    await waitFor(() => expect(result.current.connected).toBe(true))
+    expect(connections.setActive).toHaveBeenCalledTimes(2)
+    // Opening the one in use does nothing.
+    act(() => useConnectionStore.getState().open("uuid-1"))
+    expect(connections.setActive).toHaveBeenCalledTimes(2)
+  })
+
   it("is not connected and shows a toast when the activation fails", async () => {
     const error = new Error("refused")
     vi.mocked(connections.setActive).mockRejectedValue(error)
@@ -178,19 +193,28 @@ describe("useActivateConnection", () => {
     expect(result.current.connected).toBe(false)
   })
 
-  it("asks for the password instead of showing a toast when the backend does not know it", async () => {
-    vi.mocked(connections.setActive).mockRejectedValue(
-      new AppError("PASSWORD_REQUIRED", "password required"),
-    )
-    const { result } = renderHookWithProviders(useFlow)
+  it.each([
+    ["PASSWORD_REQUIRED", "password"],
+    ["SSH_SECRET_REQUIRED", "ssh"],
+  ] as const)(
+    "answers %s with the prompt instead of a toast",
+    async (code, missing) => {
+      vi.mocked(connections.setActive).mockRejectedValue(
+        new AppError(code, "required"),
+      )
+      const { result } = renderHookWithProviders(useFlow)
 
-    await waitFor(() =>
-      expect(useConnectionStore.getState().passwordKey).toBe("uuid-1"),
-    )
-    expect(useConnectionStore.getState().passwordOpen).toBe(true)
-    expect(toastError).not.toHaveBeenCalled()
-    expect(result.current.connected).toBe(false)
-  })
+      await waitFor(() =>
+        expect(useConnectionStore.getState().passwordKey).toBe("uuid-1"),
+      )
+      expect(useConnectionStore.getState()).toMatchObject({
+        passwordOpen: true,
+        missing,
+      })
+      expect(toastError).not.toHaveBeenCalled()
+      expect(result.current.connected).toBe(false)
+    },
+  )
 
   it("still shows a toast for any other failure", async () => {
     vi.mocked(connections.setActive).mockRejectedValue(
@@ -219,13 +243,12 @@ describe("useUpdateConnection", () => {
       useUpdateConnection(),
     )
     const invalidate = vi.spyOn(queryClient, "invalidateQueries")
-    const edited = { ...first, name: "Edited" }
+    const creds = { password: "secret", sshSecret: "ssh" }
+    const edited = makeConnection({ uuid: "uuid-1", name: "Edited" })
 
-    await act(() =>
-      result.current.mutateAsync({ connection: edited, password: "secret" }),
-    )
+    await act(() => result.current.mutateAsync({ connection: edited, creds }))
 
-    expect(connections.update).toHaveBeenCalledWith(edited, "secret")
+    expect(connections.update).toHaveBeenCalledWith(edited, creds)
     expect(connections.setActive).toHaveBeenCalledWith(edited)
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["connections"] })
     expect(invalidate).toHaveBeenCalledWith({
@@ -235,13 +258,12 @@ describe("useUpdateConnection", () => {
 
   it("does not activate a connection that is not the active one", async () => {
     useConnectionStore.getState().select("uuid-1")
+    const creds = { password: "", sshSecret: "" }
     const { result } = renderHookWithProviders(() => useUpdateConnection())
 
-    await act(() =>
-      result.current.mutateAsync({ connection: second, password: "" }),
-    )
+    await act(() => result.current.mutateAsync({ connection: second, creds }))
 
-    expect(connections.update).toHaveBeenCalledWith(second, "")
+    expect(connections.update).toHaveBeenCalledWith(second, creds)
     expect(connections.setActive).not.toHaveBeenCalled()
   })
 })

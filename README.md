@@ -55,7 +55,16 @@ Welcome opens when no connection is saved. Paste a `postgres://` URL, or fill in
 - **Production** and **Read only** (recommended for production): a production connection asks before running anything that is not a read; a read-only one starts its sessions read only, which SQL can still turn off.
 - **Statement timeout** (under Advanced): stops a statement of a query tab after that many seconds.
 
-A saved connection whose password is unknown asks for it when activated. SSH tunnels are not built yet.
+- **Connect through an SSH tunnel** (under Advanced): host, port and user of the SSH server, and how to sign in: the SSH agent (macOS and Linux), a private key with or without a passphrase, or a password.
+
+A saved connection whose password is unknown asks for it when activated. The Connections window can search, test, edit and duplicate them; a copy keeps the saved secrets. The form can test what is typed before you save it.
+
+About the SSH tunnel:
+
+- The SSH server looks up the database host, so `localhost` means the SSH server itself. TLS runs from pureSQL to the database, and verify-full still checks the name of the database host.
+- The first connection to a server shows the fingerprint of its key, and nothing is sent before you trust it. Keys are read from `~/.ssh/known_hosts` and from a `known_hosts` file in the app's data folder; pureSQL only writes to its own. A key that changed is refused, with the file and the line to check.
+- The SSH password or passphrase is kept like the database password, and dropped when the SSH settings change.
+- Not supported: `~/.ssh/config`, jump hosts, and the SSH agent on Windows.
 
 ### Browsing the schema
 
@@ -65,11 +74,11 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 
 ### Relations
 
-**Show relations**, in a structure tab, in the right-click menu of a table or in the commands (Cmd/Ctrl+Shift+P), shows how tables link through their foreign keys. **One table** puts a table between those it points to and those that point to it: click one to move there, or search for it by name. **List** has every foreign key with its delete rule and whether an index covers it. The details of a link warn about a missing index and open the `JOIN` of its two tables in the editor, without running it.
+**Show on map**, in a structure tab, in the right-click menu of a table or in the commands (Cmd/Ctrl+Shift+P), shows how tables link through their foreign keys. **Map** draws up to 40 linked tables: point at a table to light up its links, click a table or a link for its details, or move with the arrow keys. **Find a path** gives the shortest way between two tables and the `JOIN` of the whole path; in a larger database the map draws only that path. **One table** puts a table between those it points to and those that point to it: click one to move there, or search for it by name. **List** has every foreign key with its delete rule and whether an index covers it. The details of a link warn about a missing index and open the `JOIN` of its two tables in the editor, without running it.
 
 ### Running SQL
 
-- Shift+Enter runs the statement at the cursor, or the selection. Cmd/Ctrl+Shift+Enter runs the selection, or the whole script.
+- Cmd/Ctrl+Enter runs the statement at the cursor, or the selection. Cmd/Ctrl+Shift+Enter runs the selection, or the whole script.
 - A script stops at the first error. The error is underlined in the editor, and the result card offers "Go to line".
 - An `UPDATE` or `DELETE` without `WHERE`, a `TRUNCATE` or a `DROP` asks for confirmation first and lists the statements.
 - Press **Begin**, or run `BEGIN`, to open a transaction. While one is open, the tab shows **Commit** and **Rollback**, how many statements ran and for how long, and a list of everything run in it. Closing the tab asks first and rolls back. A commit is final.
@@ -113,9 +122,9 @@ Cmd is the modifier on macOS, Ctrl elsewhere.
 | Cmd/Ctrl+,           | Settings (theme, motion)                                    |
 | Cmd/Ctrl+B           | Show or hide the sidebar                                    |
 | Cmd/Ctrl+N           | New query tab                                               |
-| Cmd/Ctrl+W           | Close the tab (never the last one)                          |
+| Cmd/Ctrl+W           | Close the tab; the last one leaves an empty one              |
 | Cmd/Ctrl+Shift+T     | Reopen the last closed tab that had text                    |
-| Shift+Enter          | Run the statement at the cursor, or the selection           |
+| Cmd/Ctrl+Enter       | Run the statement at the cursor, or the selection           |
 | Cmd/Ctrl+Shift+Enter | Run the selection, or the whole script                      |
 | Cmd/Ctrl+.           | Cancel the run                                              |
 | Cmd/Ctrl+E           | Export the result to a file, or show the export going on    |
@@ -155,6 +164,8 @@ Vite reloads the frontend on every save, and the Go side prints to the terminal.
 nvm use 22                                  # the frontend tests need Node 22.19 or newer
 PURESQL_TEST_PORT=5432 PURESQL_TEST_PASSWORD=1234 scripts/check.sh
 ```
+
+To try or test the SSH tunnel, `scripts/ssh-test-server.sh` starts a throwaway OpenSSH server in Docker. CI connects through one; `internal/conn/openssh_test.go` lists the variables to do it locally.
 
 `scripts/check.sh` runs what CI runs: gofmt, `go mod tidy -diff`, `go vet`, `go test -race`, the frontend lint, format check, tests, build, and the website check. Without `PURESQL_TEST_PORT` the PostgreSQL tests are skipped. `PURESQL_TEST_HOST` (default `127.0.0.1`) and `PURESQL_TEST_USER` (default `postgres`) select the server. The tests create and drop databases and roles, so use a throwaway server.
 
@@ -200,8 +211,8 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Editing with review: staged cell edits and row deletes, applied in one transaction
 - [x] Export of a result to a file, with every row of a result that was cut short
 - [x] A plan viewer for EXPLAIN and EXPLAIN ANALYZE
-- [x] Relations from the foreign keys: one table with what it links to, a list, and the `JOIN` of a link
-- [ ] **Relations and connections (R, 3b):** the drawn relations map with a path finder, an SSH tunnel, duplicate and test from the connection manager
+- [x] Relations from the foreign keys: a drawn map, one table with what it links to, a list, and the `JOIN` of a link or of the path between two tables
+- [x] Connect through an SSH tunnel; test and duplicate a connection from the list
 - [ ] **Polish (P):** Windows and Linux builds run by hand (CI only builds them), a screen-reader pass, performance on large databases
 - [ ] **AI phase (A0 to A5):** model spike, AI guard (read-only transactions, escape-attempt tests), Ask AI engine and screens, linear workflows, a library and external providers
 

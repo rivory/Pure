@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pureSQL/internal/model"
+	"pureSQL/internal/sshtunnel"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -99,7 +100,7 @@ func (c *Service) acquire(ctx context.Context, conn model.Connection, database s
 
 	// Opened with the application context, not the caller's, because other
 	// callers may be waiting for this pool.
-	pool, err := openPool(c.appCtx, conn, database)
+	pool, err := openPool(c.appCtx, conn, database, c.tunnel(conn))
 
 	c.poolMu.Lock()
 	e.pool, e.err = pool, err
@@ -115,6 +116,7 @@ func (c *Service) acquire(ctx context.Context, conn model.Connection, database s
 
 	if err != nil {
 		c.draining.Done()
+		c.forgetTunnel(conn)
 		return nil, err
 	}
 
@@ -327,13 +329,16 @@ func (c *Service) hasPool(id uuid.UUID, database string) bool {
 }
 
 // openPool returns a pool that has reached the server at least once. The pool
-// discards dead connections and opens new ones as needed.
-func openPool(ctx context.Context, conn model.Connection, database string) (*pgxpool.Pool, error) {
+// discards dead connections and opens new ones as needed. They go through tunnel
+// when it is not nil.
+func openPool(ctx context.Context, conn model.Connection, database string, tunnel *sshtunnel.Dialer) (*pgxpool.Pool, error) {
 	config, err := pgxConfig(conn, database)
 	if err != nil {
 		return nil, err
 	}
-	config.ConnConfig.ConnectTimeout = connectTimeout
+	timeout := connectTimeoutOf(conn)
+	config.ConnConfig.ConnectTimeout = timeout
+	useTunnel(config.ConnConfig, tunnel)
 	config.MaxConns = maxPoolConns
 	config.MaxConnIdleTime = 5 * time.Minute
 
@@ -342,9 +347,13 @@ func openPool(ctx context.Context, conn model.Connection, database string) (*pgx
 		return nil, err
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	if err := connectTunnel(ctx, tunnel); err != nil {
+		pool.Close()
+		return nil, err
+	}
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
 		return nil, err
@@ -402,8 +411,8 @@ func readOnly(conn model.Connection, config *pgx.ConnConfig) {
 }
 
 // poolSettings identifies the settings a pool is opened with: the DSN (with the
-// password) and the root certificate, which the DSN does not hold.
+// password), and what the DSN does not hold: the root certificate and the tunnel.
 func poolSettings(conn model.Connection, database string) string {
 	sum := sha256.Sum256([]byte(conn.SSLRootCert))
-	return fmt.Sprintf("%s|%x|%t|%d|%t", conn.DSNFor(database), sum, conn.ReadOnly, conn.StatementTimeout, conn.Production)
+	return fmt.Sprintf("%s|%x|%t|%d|%t|%s", conn.DSNFor(database), sum, conn.ReadOnly, conn.StatementTimeout, conn.Production, tunnelSettings(conn))
 }

@@ -1,31 +1,23 @@
-import { useState, type JSX } from "react"
-import { useControllableOpen } from "@/shared/hooks/use-controllable-open"
+import { useRef, useState, type JSX, type KeyboardEvent } from "react"
 import type { model } from "@/api"
+import { useControllableOpen } from "@/shared/hooks/use-controllable-open"
 import { strings } from "@/shared/strings"
-import { cn } from "@/shared/lib/utils"
-
+import { Button } from "@/shared/ui/button"
+import { Dialog, DialogTrigger } from "@/shared/ui/dialog"
+import { Input } from "@/shared/ui/input"
+import { WindowContent, WindowNavItem } from "@/shared/ui/window"
 import { ConnectionAddDialog } from "./connection-add-dialog"
 import { ConnectionDeleteDialog } from "./connection-delete-dialog"
-import { ConnectionEditDialog } from "./connection-edit-dialog"
+import { ConnectionDetails } from "./connection-details"
 import { connectionKey } from "./connection-key"
+import { environment, environments } from "./environment"
 import { noConnections, useConnections } from "./queries"
 import { useConnectionStore } from "./store"
 
-import { PlugZap, Pencil, Trash2 } from "lucide-react"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/shared/ui/dialog"
-import { Button } from "@/shared/ui/button"
-import { ScrollArea } from "@/shared/ui/scroll-area"
+const text = strings.connections.list
 
-// The list of connections. It keeps its own open state unless `open` is given
-// (the palette opens it from the UI store).
+// The connections: a list, and what the one picked in it is. It keeps its own
+// open state unless `open` is given (the palette opens it from the UI store).
 export function ConnectionListDialog({
   dialogTrigger,
   open: openProp,
@@ -36,109 +28,166 @@ export function ConnectionListDialog({
   onOpenChange?: (open: boolean) => void
 }) {
   const [open, setOpen] = useControllableOpen(openProp, onOpenChange)
-  const [activeItem, setActiveItem] = useState<number | null>(null)
-  const [deleting, setDeleting] = useState<model.Connection | null>(null)
-  const { data } = useConnections()
-  const connections = data ?? noConnections
-  const select = useConnectionStore((s) => s.select)
-
-  // Calculate the height of the container
-  const maxVisibleItems = 5
-  const maxHeight = `${Math.min(maxVisibleItems, maxVisibleItems) * 3.5}rem`
-
-  const connectionAddTrigger = (
-    <Button>{strings.connections.newConnection}</Button>
-  )
-
-  const connectionEditTrigger = (
-    <button className="aspect-square rounded-lg p-2 text-ps-text2 transition-colors hover:bg-ps-raise hover:text-ps-text">
-      <Pencil className="h-4 w-4" />
-    </button>
-  )
-
-  // The same path as the switcher: the app activates the selected connection.
-  const onItemClick = (item: model.Connection) => {
-    select(connectionKey(item))
-    setOpen(false)
-  }
+  const search = useRef<HTMLInputElement>(null)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
-        <DialogHeader>
-          <DialogTitle>{strings.connections.title}</DialogTitle>
-          <DialogDescription>
-            {strings.connections.list.description}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="rounded-md border" style={{ height: maxHeight }}>
-          <ScrollArea className="h-full">
-            <div className="pr-4">
-              {connections.map((item, index) => (
-                <div
-                  key={connectionKey(item)}
-                  className={cn(
-                    "group flex items-center w-full text-left",
-                    "transition-colors hover:bg-ps-raise",
-                    activeItem === item.id && "bg-ps-raise",
-                    index !== connections.length - 1 &&
-                      "border-b border-border",
-                  )}
-                  onMouseEnter={() => setActiveItem(item.id)}
-                  onMouseLeave={() => setActiveItem(null)}
-                >
-                  <button
-                    className="flex-grow flex items-center justify-between  p-4 cursor-pointer focus-visible:-outline-offset-2"
-                    onClick={() => onItemClick(item)}
-                  >
-                    <div
-                      className={cn(
-                        "transition-colors",
-                        "flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground mr-6",
-                        activeItem === item.id && "bg-ps-ok text-ps-bg",
-                      )}
-                    >
-                      <PlugZap className="size-4" />
-                    </div>
-                    <div className="flex-1 text-left">
-                      <div className="font-medium">{item.name}</div>
-                      <div className="text-sm text-ps-text2">
-                        {item.host}:{item.port}
-                      </div>
-                    </div>
-                  </button>
-                  <div className="flex items-center pr-2">
-                    <ConnectionEditDialog
-                      dialogTrigger={connectionEditTrigger}
-                      connection={item}
-                    />
-                    <button
-                      className="aspect-square rounded-lg p-2 text-ps-text2 transition-colors hover:bg-ps-danger hover:text-ps-onerr"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setDeleting(item)
-                      }}
-                      aria-label={strings.connections.deleteConnection(
-                        item.name,
-                      )}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </ScrollArea>
-        </div>
-        <DialogFooter>
-          <ConnectionAddDialog dialogTrigger={connectionAddTrigger} />
-        </DialogFooter>
-        <ConnectionDeleteDialog
-          connection={deleting}
-          onClose={() => setDeleting(null)}
-        />
-      </DialogContent>
+      <WindowContent
+        title={strings.connections.title}
+        description={text.description}
+        className="h-[520px] sm:max-w-[760px]"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          search.current?.focus()
+        }}
+      >
+        <ConnectionList searchRef={search} onClose={() => setOpen(false)} />
+      </WindowContent>
     </Dialog>
+  )
+}
+
+// Mounted when the window opens, so that it starts on the connection in use.
+function ConnectionList({
+  searchRef,
+  onClose,
+}: {
+  searchRef: React.RefObject<HTMLInputElement | null>
+  onClose: () => void
+}) {
+  const { data } = useConnections()
+  const connections = data ?? noConnections
+  const activeKey = useConnectionStore((s) => s.activeKey)
+  const activatedKey = useConnectionStore((s) => s.activatedKey)
+  const open = useConnectionStore((s) => s.open)
+  const [picked, setPicked] = useState(activeKey)
+  const [needle, setNeedle] = useState("")
+  const [deleting, setDeleting] = useState<model.Connection | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+
+  const q = needle.trim().toLowerCase()
+  const groups = environments.map((name) => ({
+    name,
+    members: connections.filter(
+      (c) =>
+        environment(c) === name &&
+        [c.name, c.host, c.database].some((v) => v.toLowerCase().includes(q)),
+    ),
+  }))
+  const shown = groups.flatMap((g) => g.members)
+  const byKey = (key: string | null) =>
+    shown.find((c) => connectionKey(c) === key)
+  const current = byKey(picked) ?? byKey(activeKey) ?? shown.at(0)
+
+  // The same path as the switcher: the app activates the selected connection.
+  const connect = (c: model.Connection) => {
+    open(connectionKey(c))
+    onClose()
+  }
+
+  // In the search box and in the list: the arrows pick, Enter connects.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!current) return
+    if (e.key === "Enter") {
+      e.preventDefault()
+      connect(current)
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault()
+      const by = e.key === "ArrowDown" ? 1 : -1
+      const at = Math.min(
+        Math.max(shown.indexOf(current) + by, 0),
+        shown.length - 1,
+      )
+      setPicked(connectionKey(shown[at]))
+      const row = list.current?.querySelectorAll("button")[at]
+      row?.scrollIntoView?.({ block: "nearest" })
+      if (e.target !== searchRef.current) row?.focus()
+    }
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 border-t border-ps-line">
+      <div className="flex w-66 flex-none flex-col gap-2 border-r border-ps-line p-3">
+        <Input
+          ref={searchRef}
+          value={needle}
+          onChange={(e) => setNeedle(e.target.value)}
+          onKeyDown={onKeyDown}
+          aria-label={text.search}
+          placeholder={text.search}
+        />
+        <div
+          ref={list}
+          className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
+          onKeyDown={onKeyDown}
+        >
+          {groups.map(
+            ({ name, members }) =>
+              members.length > 0 && (
+                <div
+                  key={name}
+                  role="group"
+                  aria-label={text.groups[name]}
+                  className="flex flex-col gap-1"
+                >
+                  <p className="px-3 pt-2 pb-1 text-xs text-ps-muted">
+                    {text.groups[name]}
+                  </p>
+                  {members.map((c) => (
+                    <WindowNavItem
+                      key={connectionKey(c)}
+                      current={c === current}
+                      className="h-9"
+                      onClick={() => setPicked(connectionKey(c))}
+                      onDoubleClick={() => connect(c)}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                      {connectionKey(c) === activatedKey &&
+                        activatedKey === activeKey && (
+                          <span className="flex-none text-xs text-ps-ok">
+                            {text.connected}
+                          </span>
+                        )}
+                    </WindowNavItem>
+                  ))}
+                </div>
+              ),
+          )}
+          {shown.length === 0 && connections.length > 0 && (
+            <p role="status" className="px-3 py-2 text-sm text-ps-muted">
+              {text.noMatch}
+            </p>
+          )}
+        </div>
+        <ConnectionAddDialog
+          dialogTrigger={
+            <Button type="button" variant="outline">
+              {strings.connections.newConnection}
+            </Button>
+          }
+        />
+      </div>
+      {current ? (
+        <ConnectionDetails
+          key={connectionKey(current)}
+          connection={current}
+          onConnect={() => connect(current)}
+          onDuplicated={(copy) => {
+            setNeedle("")
+            setPicked(connectionKey(copy))
+          }}
+          onDelete={() => setDeleting(current)}
+        />
+      ) : (
+        <p className="flex-1 px-6 py-5 text-sm text-ps-text2">
+          {connections.length === 0 && text.empty}
+        </p>
+      )}
+      <ConnectionDeleteDialog
+        connection={deleting}
+        onClose={() => setDeleting(null)}
+      />
+    </div>
   )
 }

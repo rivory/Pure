@@ -22,6 +22,7 @@ import (
 	"pureSQL/internal/query"
 	"pureSQL/internal/schema"
 	"pureSQL/internal/secrets"
+	"pureSQL/internal/sshtunnel"
 	"pureSQL/internal/store"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -243,6 +244,7 @@ func (a *App) openServices(ctx context.Context) (*conn.Service, *store.Store, er
 	}
 
 	svc := conn.New(st, a.detectSecrets())
+	svc.UseHostKeys(sshtunnel.NewHostKeys(a.paths.KnownHosts, a.paths.UserKnownHosts))
 	svc.Start(ctx)
 
 	return svc, st, nil
@@ -286,6 +288,10 @@ const tabsTimeout = 10 * time.Second
 // up. The first-run screen tells the user that it stops after 10 seconds, so the
 // two must agree.
 const addConnectionTestTimeout = 10 * time.Second
+
+// addSSHConnectionTestTimeout is the same for a connection through an SSH
+// server. The first-run screen says 20 seconds then.
+const addSSHConnectionTestTimeout = 20 * time.Second
 
 // withTimeout derives the context of a call.
 func withTimeout(base context.Context, d time.Duration) (context.Context, context.CancelFunc) {
