@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest"
+import type { DeletedQuery } from "@/api"
 import { useTabsStore } from "./tabs-store"
 
 const { getState, setState } = useTabsStore
@@ -242,5 +243,59 @@ describe("the structure tab of a table", () => {
     const { tabs, activeTabId } = useTabsStore.getState()
     expect(tabs).toHaveLength(2)
     expect(tabs.find((t) => t.id === activeTabId)).toMatchObject(target)
+  })
+})
+
+describe("the tabs of a saved query", () => {
+  const deletion = (name: string) =>
+    ({ query: { id: 7, name } }) as unknown as DeletedQuery
+  const links = () =>
+    [...getState().tabs, ...getState().closed].map((t) =>
+      t.kind === "query" ? [t.title, t.savedId] : [],
+    )
+  const open = (title: string) =>
+    getState().openTab({ database: "", queryText: "x", title, savedId: 7 })
+
+  it("take its new name, also when they are closed", () => {
+    const id = open("Late")
+    getState().closeTab(id)
+    open("Late")
+
+    getState().renameSaved(7, "Overdue")
+
+    expect(links()).toEqual([
+      ["Query 1", undefined],
+      ["Overdue", 7],
+      ["Overdue", 7],
+    ])
+  })
+
+  it("come back to it with that deletion, and not with another of the same id", () => {
+    const first = deletion("Late")
+    const second = deletion("New")
+    open("Late")
+    getState().forgetSaved(7, first)
+    open("New")
+    getState().forgetSaved(7, second)
+
+    getState().restoreSaved(second, 7, "New")
+    expect(links()).toEqual([
+      ["Query 1", undefined],
+      ["Late", undefined],
+      ["New", 7],
+    ])
+    getState().restoreSaved(first, 8, "Late")
+    expect(links()[1]).toEqual(["Late", 8])
+  })
+
+  it("stay with what they were saved as since", () => {
+    const gone = deletion("Late")
+    const id = open("Late")
+    getState().forgetSaved(7, gone)
+    getState().setSaved(id, 9, "Mine")
+
+    getState().restoreSaved(gone, 7, "Late")
+
+    expect(links()[1]).toEqual(["Mine", 9])
   })
 })

@@ -22,6 +22,8 @@ export const queryKeys = {
   // The pg_dump for a database.
   dumpTools: (connectionKey: string, database: string) =>
     ["dump-tools", connectionKey, database] as const,
-  saved: (connectionKey: string | null, needle: string) =>
-    ["saved", connectionKey, needle] as const,
+  // The saved queries that hold a text. `changes` counts the changes made to
+  // them, so that an open list is read anew after each.
+  saved: (connectionKey: string | null, needle: string, changes: number) =>
+    ["saved", connectionKey, needle, changes] as const,
 }
