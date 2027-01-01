@@ -1,4 +1,5 @@
 import { create } from "zustand"
+import type { DeletedQuery } from "@/api"
 import { strings } from "@/shared/strings"
 
 // A tab of the content area. `kind` tells which view it shows. Only query tabs
@@ -17,6 +18,9 @@ export type Tab = { id: string; title: string } &
         connectionGone?: boolean
         // The saved query it came from; its title is that query's name.
         savedId?: number
+        // It came from a saved query that was deleted: undoing that deletion
+        // ties it to the query again.
+        deletion?: DeletedQuery
       }
     | {
         kind: "table"
@@ -55,8 +59,12 @@ interface TabsState {
   }) => void
   // The tab holds this saved query, under its name.
   setSaved: (id: string, savedId: number, title: string) => void
+  // A saved query has another name: so do its tabs, also the closed ones.
+  renameSaved: (savedId: number, title: string) => void
   // A saved query was deleted: no tab saves over its id any more.
-  forgetSaved: (savedId: number) => void
+  forgetSaved: (savedId: number, deletion: DeletedQuery) => void
+  // That deletion was undone. The query can have come back under another id.
+  restoreSaved: (deletion: DeletedQuery, savedId: number, title: string) => void
   // Closing the active tab activates the last that remains. The last of all is
   // replaced by an empty one.
   closeTab: (id: string) => void
@@ -125,6 +133,18 @@ const remember = (closed: QueryTab[], tabs: Tab[]) =>
 function nextTitle(tabs: Tab[]): string {
   const used = tabs.map((t) => Number(/^Query (\d+)$/.exec(t.title)?.[1] ?? 0))
   return strings.sql.queryTabTitle(String(Math.max(...used, 0) + 1))
+}
+
+// Changes the query tabs that match, open or closed.
+function changeQueryTabs(
+  { tabs, closed }: TabsState,
+  matches: (tab: QueryTab) => boolean,
+  change: Partial<QueryTab>,
+) {
+  const apply = <T extends Tab>(tab: T): T =>
+    tab.kind === "query" && matches(tab) ? { ...tab, ...change } : tab
+
+  return { tabs: tabs.map(apply), closed: closed.map(apply) }
 }
 
 export const useTabsStore = create<TabsState>((set) => ({
@@ -229,19 +249,34 @@ export const useTabsStore = create<TabsState>((set) => ({
     set(({ tabs }) => ({
       tabs: tabs.map((tab) =>
         tab.id === id && tab.kind === "query"
-          ? { ...tab, savedId, title }
+          ? { ...tab, savedId, title, deletion: undefined }
           : tab,
       ),
     })),
 
-  forgetSaved: (savedId) =>
-    set(({ tabs, closed }) => {
-      const forget = <T extends Tab>(tab: T): T =>
-        tab.kind === "query" && tab.savedId === savedId
-          ? { ...tab, savedId: undefined }
-          : tab
-      return { tabs: tabs.map(forget), closed: closed.map(forget) }
-    }),
+  renameSaved: (savedId, title) =>
+    set((state) =>
+      changeQueryTabs(state, (tab) => tab.savedId === savedId, { title }),
+    ),
+
+  forgetSaved: (savedId, deletion) =>
+    set((state) =>
+      changeQueryTabs(state, (tab) => tab.savedId === savedId, {
+        savedId: undefined,
+        deletion,
+      }),
+    ),
+
+  // By the deletion and not by the old id, which SQLite can have given to
+  // another query since.
+  restoreSaved: (deletion, savedId, title) =>
+    set((state) =>
+      changeQueryTabs(state, (tab) => tab.deletion === deletion, {
+        savedId,
+        title,
+        deletion: undefined,
+      }),
+    ),
 
   setConnection: (id, connectionId) =>
     set(({ tabs }) => ({

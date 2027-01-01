@@ -20,6 +20,7 @@ export const shortcuts: {
       { name: text.complete, keys: keys("⌥esc", "Alt esc") },
       { name: text.save, keys: keys("⌘S", "Ctrl S") },
       { name: text.saveAs, keys: keys("⇧⌘S", "Ctrl Shift S") },
+      { name: text.renameSaved, keys: "F2" },
     ],
   },
   {
