@@ -283,3 +283,33 @@ func TestProductionAndReadOnlyHoldForNewRows(t *testing.T) {
 		t.Errorf("confirmed = %+v, %v", res, err)
 	}
 }
+
+// The review shows what is typed; the history does not keep a secret.
+func TestHistoryDoesNotKeepSecretCells(t *testing.T) {
+	s := newFixture(t, DefaultBudget).open()
+	must(t, s, `create table t (id int primary key, name text, "passwordHash" text, api_key text);
+		insert into t values (1, 'ana', 'old-hash', 'old-key')`)
+	set := read(t, s, "select * from t")
+	r, err := s.Preview(ChangeSet{Changes: []Change{
+		{ResultID: set.ID, Row: 0, Kind: ChangeUpdate, Set: []CellChange{{1, ptr("bea")}, {3, ptr("new-key")}}},
+		insert(set, CellChange{0, ptr("2")}, CellChange{1, ptr("cy")}, CellChange{2, ptr("new-hash")}, CellChange{3, nil}),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, shown := range []string{"'bea'", "'new-key'", "'cy'", "'new-hash'"} {
+		if !strings.Contains(r.SQL, shown) {
+			t.Errorf("the review misses %s:\n%s", shown, r.SQL)
+		}
+	}
+	for _, secret := range []string{"old-key", "new-key", "new-hash"} {
+		if strings.Contains(r.Recorded, secret) {
+			t.Errorf("the history keeps %s:\n%s", secret, r.Recorded)
+		}
+	}
+	for _, kept := range []string{"SET name = 'bea', api_key = '***'", "VALUES (2, 'cy', '***', NULL)"} {
+		if !strings.Contains(r.Recorded, kept) {
+			t.Errorf("the history misses %s:\n%s", kept, r.Recorded)
+		}
+	}
+}

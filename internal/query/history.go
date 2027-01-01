@@ -9,6 +9,10 @@ var secretLiteral = regexp.MustCompile(`(?is)(\bpassword\b\s*(?:=\s*)?)(E?'(?:[^
 // secretSetting matches password=... inside a connection string.
 var secretSetting = regexp.MustCompile(`(?i)(\bpassword=)('(?:[^']|'')*'|[^\s'"]+)`)
 
+// secretName matches the name of a column that holds something secret: a value
+// typed in a cell is not kept in the history under such a name.
+var secretName = regexp.MustCompile(`(?i)pass(word|wd|phrase|code)|secret|token|api_?key|private_?key|credential`)
+
 // MaskSecrets hides the passwords written in a script, before it is kept. It
 // finds the usual ways of writing one (CREATE ROLE ... PASSWORD, a connection
 // string); a password inserted into a table as data is not recognised.

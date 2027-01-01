@@ -722,7 +722,7 @@ func (a *QueryAPI) Apply(sessionID string, runID string, changes query.ChangeSet
 	res, err := s.Apply(ctx, changes, confirmed)
 	if a.history != nil {
 		connUUID, database := s.Connection()
-		a.history.recordChanges(connUUID, database, review.SQL, started, res, err)
+		a.history.recordChanges(connUUID, database, review.Recorded, started, res, err)
 	}
 	if err != nil {
 		return nil, fail("Apply", err)
