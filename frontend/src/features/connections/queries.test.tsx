@@ -164,6 +164,21 @@ describe("useActivateConnection", () => {
     expect(connections.setActive).toHaveBeenLastCalledWith(second)
   })
 
+  it("tries a failed connection again when it is opened again", async () => {
+    vi.mocked(connections.setActive).mockRejectedValueOnce(new Error("refused"))
+    const { result } = renderHookWithProviders(useFlow)
+    await waitFor(() => expect(toastError).toHaveBeenCalled())
+    expect(result.current.connected).toBe(false)
+
+    act(() => useConnectionStore.getState().open("uuid-1"))
+
+    await waitFor(() => expect(result.current.connected).toBe(true))
+    expect(connections.setActive).toHaveBeenCalledTimes(2)
+    // Opening the one in use does nothing.
+    act(() => useConnectionStore.getState().open("uuid-1"))
+    expect(connections.setActive).toHaveBeenCalledTimes(2)
+  })
+
   it("is not connected and shows a toast when the activation fails", async () => {
     const error = new Error("refused")
     vi.mocked(connections.setActive).mockRejectedValue(error)

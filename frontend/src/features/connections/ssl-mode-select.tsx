@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/ui/select"
-import { Field, type FormLayout } from "./form-field"
+import { Field } from "./form-field"
 
 // The values the backend accepts. The empty one means "automatic": prefer for a
 // local host, require otherwise.
@@ -40,18 +40,19 @@ const options: { value: SSLMode; label: string }[] = [
   { value: "disable", label: strings.connections.sslModes.disable },
 ]
 
+export const sslModeLabel = (mode: string): string =>
+  options.find((o) => o.value === mode)?.label ?? mode
+
 // A row of the connection form: the label and the select.
 export function SSLModeSelect({
   value,
   onChange,
-  layout,
 }: {
   value: SSLMode
   onChange: (value: SSLMode) => void
-  layout: FormLayout
 }) {
   return (
-    <Field id="sslMode" label={strings.connections.fields.ssl} layout={layout}>
+    <Field id="sslMode" label={strings.connections.fields.ssl}>
       <Select
         value={value === "" ? AUTO : value}
         onValueChange={(v) =>

@@ -33,6 +33,7 @@ type connectionService interface {
 	Delete(ctx context.Context, id string) error
 	Duplicate(ctx context.Context, id string) (model.Connection, error)
 	TestSaved(ctx context.Context, id string) error
+	TestSettings(ctx context.Context, conn model.Connection, creds model.Credentials) error
 	TrustSSHHost(address, fingerprint string) error
 	KeychainAvailable() bool
 }
@@ -199,26 +200,48 @@ func (a *ConnectionsAPI) ListConnections() ([]model.Connection, error) {
 // ListConnections would (no password; SavePassword is false on a computer
 // without a keychain, whatever was asked).
 func (a *ConnectionsAPI) AddConnection(conn model.Connection, creds model.Credentials) (model.Connection, error) {
-	timeout := addConnectionTestTimeout
-	if conn.SSH.Enabled {
-		timeout = addSSHConnectionTestTimeout
-	}
+	timeout := testTimeout(conn)
 	ctx, cancel := withTimeout(a.base(), timeout)
 	defer cancel()
 
 	saved, err := a.svc().Add(ctx, conn, creds)
 	if err != nil {
-		var tunnel *sshtunnel.Error // says itself what did not answer
-		if errors.Is(err, context.DeadlineExceeded) && !errors.As(err, &tunnel) {
-			// "context deadline exceeded" tells the user nothing.
-			e := apperr.New(apperr.CodeConnRefused, fmt.Sprintf("The server did not answer within %d seconds. Check the host and the port.", int(timeout.Seconds())))
-			e.Retryable = true
-			err = e
-		}
-		return model.Connection{}, fail("AddConnection", err)
+		return model.Connection{}, fail("AddConnection", explainTimeout(err, timeout))
 	}
 
 	return saved, nil
+}
+
+// TestSettings checks that the server accepts the settings of the form, new or
+// edited, and saves nothing. For a connection that exists (it has a UUID), an
+// empty secret means the one Go knows.
+func (a *ConnectionsAPI) TestSettings(conn model.Connection, creds model.Credentials) error {
+	timeout := testTimeout(conn)
+	ctx, cancel := withTimeout(a.base(), timeout)
+	defer cancel()
+
+	return fail("TestSettings", explainTimeout(a.svc().TestSettings(ctx, conn, creds), timeout))
+}
+
+func testTimeout(conn model.Connection) time.Duration {
+	if conn.SSH.Enabled {
+		return addSSHConnectionTestTimeout
+	}
+
+	return addConnectionTestTimeout
+}
+
+// explainTimeout says which server did not answer: "context deadline exceeded"
+// tells the user nothing. A tunnel says it itself.
+func explainTimeout(err error, timeout time.Duration) error {
+	var tunnel *sshtunnel.Error
+	if !errors.Is(err, context.DeadlineExceeded) || errors.As(err, &tunnel) {
+		return err
+	}
+	e := apperr.New(apperr.CodeConnRefused, fmt.Sprintf("The server did not answer within %d seconds. Check the host and the port.", int(timeout.Seconds())))
+	e.Retryable = true
+
+	return e
 }
 
 // UpdateConnection tests and saves the new settings of a connection. An empty

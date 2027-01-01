@@ -2,14 +2,8 @@ import { useState, type JSX } from "react"
 import { toastSuccess } from "@/shared/toast"
 import { strings } from "@/shared/strings"
 import type { Credentials, model } from "@/api"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/shared/ui/dialog"
+import { Dialog, DialogTrigger } from "@/shared/ui/dialog"
+import { WindowContent } from "@/shared/ui/window"
 import { ConnectionForm } from "./connection-form"
 import { useUpdateConnection } from "./queries"
 
@@ -43,21 +37,21 @@ export function ConnectionEditDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
-        <DialogHeader>
-          <DialogTitle>{strings.connections.edit.title}</DialogTitle>
-          <DialogDescription>
-            {strings.connections.edit.description}
-          </DialogDescription>
-        </DialogHeader>
+      <WindowContent
+        title={strings.connections.edit.title}
+        description={strings.connections.edit.description}
+        closable={false}
+        className="h-[640px] sm:max-w-[640px]"
+      >
         <ConnectionForm
           mode="edit"
           connection={connection}
           submitLabel={strings.connections.edit.submit}
           pending={updateConnection.isPending}
           onSubmit={save}
+          onCancel={() => setOpen(false)}
         />
-      </DialogContent>
+      </WindowContent>
     </Dialog>
   )
 }

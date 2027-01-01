@@ -42,6 +42,10 @@ export function TestConnection(arg1) {
   return window['go']['app']['ConnectionsAPI']['TestConnection'](arg1);
 }
 
+export function TestSettings(arg1, arg2) {
+  return window['go']['app']['ConnectionsAPI']['TestSettings'](arg1, arg2);
+}
+
 export function TrustSSHHost(arg1, arg2) {
   return window['go']['app']['ConnectionsAPI']['TrustSSHHost'](arg1, arg2);
 }

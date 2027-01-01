@@ -1,9 +1,16 @@
-import { useEffect, useImperativeHandle, useState, type Ref } from "react"
+import {
+  useEffect,
+  useImperativeHandle,
+  useState,
+  type ComponentProps,
+  type KeyboardEvent,
+  type Ref,
+} from "react"
+import { flushSync } from "react-dom"
 import { useQuery } from "@tanstack/react-query"
-import { ChevronRight } from "lucide-react"
-import { Controller, useForm } from "react-hook-form"
+import { Controller, useForm, type FieldErrors } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { connections, model, type Credentials } from "@/api"
+import { connections, model, toAppError, type Credentials } from "@/api"
 import { cn } from "@/shared/lib/utils"
 import { isLocalHost } from "@/shared/lib/is-local-host"
 import { queryKeys } from "@/shared/lib/query-keys"
@@ -15,20 +22,21 @@ import {
   CollapsibleTrigger,
 } from "@/shared/ui/collapsible"
 import { Input } from "@/shared/ui/input"
-import { CertificateField } from "./certificate-field"
+import { CERTIFICATE_BUTTON, CertificateField } from "./certificate-field"
 import {
   connectionFormSchema,
   type ConnectionFormInput,
   type ConnectionFormValues,
 } from "./connection-form-schema"
-import { Field, type FormLayout } from "./form-field"
+import { Field } from "./form-field"
 import {
   looksLikeConnectionUrl,
   looksLikeKeyValueString,
   parseConnectionUrl,
   type UrlNote,
 } from "./parse-connection-url"
-import { SSLModeSelect, isVerifyMode } from "./ssl-mode-select"
+import { useTestSettings } from "./queries"
+import { SSLModeSelect, isVerifyMode, sslModeLabel } from "./ssl-mode-select"
 import { SSHFields } from "./ssh-fields"
 import { sshDefaults, sshSettings } from "./ssh-schema"
 
@@ -73,6 +81,21 @@ function defaultValues(
   }
 }
 
+// The tabs of the window. The first run has one page, with the second under
+// Advanced.
+const formTabs = ["general", "security"] as const
+type FormTab = (typeof formTabs)[number]
+
+// The tabs that hold a field with an error.
+function tabsWithErrors(errors: FieldErrors<ConnectionFormInput>): FormTab[] {
+  const security =
+    errors.sslRootCert ?? errors.statementTimeout ?? errors.ssh ?? null
+  const general = errors.host ?? errors.port ?? errors.username ?? null
+  return formTabs.filter((t) =>
+    t === "general" ? general !== null : security !== null,
+  )
+}
+
 // What a parent can ask of the form.
 export interface ConnectionFormHandle {
   // Fills the fields with the sample connection of the design.
@@ -89,7 +112,8 @@ const EXAMPLE = {
   name: "local-dev",
 }
 
-// The form of a connection, for both the add and the edit dialog. It checks its
+// The form of a connection, for the add and edit windows, and for the first run
+// (stacked). It checks its
 // values with a schema and shows each error next to its field. The wrapper says
 // what to do with a valid one.
 export function ConnectionForm({
@@ -100,6 +124,7 @@ export function ConnectionForm({
   onSubmit,
   layout = "dialog",
   onBack,
+  onCancel,
   onFilledChange,
   passwordError,
   ref,
@@ -110,9 +135,11 @@ export function ConnectionForm({
   submitLabel: string
   pending: boolean
   onSubmit: (connection: model.Connection, creds: Credentials) => void
-  layout?: FormLayout
+  layout?: "dialog" | "stacked"
   // The stacked layout has a Back button when this is given.
   onBack?: () => void
+  // The dialog layout has a Cancel button when this is given.
+  onCancel?: () => void
   // Called with how many of host, user name, password and database are filled
   // (0 to 4): the first run's figure follows it.
   onFilledChange?: (filled: number) => void
@@ -162,7 +189,8 @@ export function ConnectionForm({
 
   const [url, setUrl] = useState("")
   const [urlError, setUrlError] = useState<string | null>(null)
-  const [urlNotes, setUrlNotes] = useState<UrlNote[]>([])
+  const [urlNotes, setUrlNotes] = useState<string[]>([])
+  const [tab, setTab] = useState<FormTab>("general")
 
   const sslMode = watch("sslMode")
   const sshOn = watch("ssh.enabled")
@@ -173,7 +201,8 @@ export function ConnectionForm({
   // The Advanced section starts open when its settings are not the defaults,
   // and opens by itself when one of its fields has an error.
   const [advancedOpen, setAdvancedOpen] = useState(
-    mode === "edit" &&
+    stacked &&
+      mode === "edit" &&
       (sslMode !== "" ||
         connection?.savePassword === false ||
         connection?.ssh?.enabled === true),
@@ -209,7 +238,13 @@ export function ConnectionForm({
     if (values.sslMode !== undefined)
       setValue("sslMode", values.sslMode, options)
     setUrlError(null)
-    setUrlNotes(result.notes)
+    const notes = result.notes.map((note) =>
+      noteText(note, stacked ? text.advanced : text.tabs.security),
+    )
+    // The stacked layout opens Advanced instead.
+    if (values.sslMode !== undefined && !stacked)
+      notes.push(text.urlNotes.sslMode(sslModeLabel(values.sslMode)))
+    setUrlNotes(notes)
     if (values.sslMode !== undefined) setAdvancedOpen(true)
     return true
   }
@@ -227,7 +262,7 @@ export function ConnectionForm({
     setUrlNotes([])
   }
 
-  const submit = handleSubmit((values) => {
+  function read(values: ConnectionFormValues) {
     const { ssh, sshSecret } = sshSettings(values.ssh)
     const verifies = isVerifyMode(values.sslMode)
     const saved = new model.Connection({
@@ -248,16 +283,43 @@ export function ConnectionForm({
       statementTimeout: values.statementTimeout,
       ssh,
     })
-    onSubmit(saved, { password: values.password, sshSecret })
-  })
+    return {
+      connection: saved,
+      creds: { password: values.password, sshSecret },
+    }
+  }
+
+  // An error must be in sight: its tab opens, and react-hook-form then puts the
+  // focus on the first field that has one.
+  function onInvalid(invalid: FieldErrors<ConnectionFormInput>) {
+    const [first] = tabsWithErrors(invalid)
+    if (stacked || !first) return
+    flushSync(() => setTab(first))
+    if (first === "security" && invalid.sslRootCert)
+      document.getElementById(CERTIFICATE_BUTTON)?.focus()
+  }
+
+  const submit = handleSubmit((values) => {
+    const { connection: saved, creds } = read(values)
+    onSubmit(saved, creds)
+  }, onInvalid)
+
+  const test = useTestSettings()
+  const startTest = handleSubmit(
+    (values) => test.mutate(read(values)),
+    onInvalid,
+  )
+  // The result is about what was tested: a change takes it away.
+  const { reset: forgetTest } = test
+  useEffect(() => {
+    const { unsubscribe } = watch((_values, { type }) => {
+      if (type === "change") forgetTest()
+    })
+    return unsubscribe
+  }, [watch, forgetTest])
 
   const urlField = (
-    <Field
-      id="url"
-      label={text.url}
-      error={urlError ?? undefined}
-      layout={layout}
-    >
+    <Field id="url" label={text.url} error={urlError ?? undefined}>
       <Input
         id="url"
         value={url}
@@ -276,7 +338,7 @@ export function ConnectionForm({
       {urlNotes.length > 0 && (
         <ul className="grid gap-1 text-sm text-ps-text2">
           {urlNotes.map((note, i) => (
-            <li key={i}>{noteText(note)}</li>
+            <li key={i}>{note}</li>
           ))}
         </ul>
       )}
@@ -290,8 +352,7 @@ export function ConnectionForm({
       <Field
         id="name"
         label={strings.connections.fields.name}
-        layout={layout}
-        className={stacked ? "order-last col-span-2" : undefined}
+        className={cn("col-span-2", stacked && "order-last")}
       >
         <Input
           id="name"
@@ -303,7 +364,6 @@ export function ConnectionForm({
         id="host"
         label={strings.connections.fields.host}
         error={errors.host?.message}
-        layout={layout}
       >
         <Input
           id="host"
@@ -322,7 +382,6 @@ export function ConnectionForm({
         id="port"
         label={strings.connections.fields.port}
         error={errors.port?.message}
-        layout={layout}
       >
         <Input
           id="port"
@@ -335,7 +394,6 @@ export function ConnectionForm({
         id="username"
         label={strings.connections.fields.username}
         error={errors.username?.message}
-        layout={layout}
       >
         <Input
           id="username"
@@ -348,7 +406,6 @@ export function ConnectionForm({
         id="password"
         label={strings.connections.fields.password}
         error={passwordError}
-        layout={layout}
       >
         <Input
           id="password"
@@ -363,11 +420,7 @@ export function ConnectionForm({
           {...register("password")}
         />
       </Field>
-      <Field
-        id="database"
-        label={strings.connections.fields.database}
-        layout={layout}
-      >
+      <Field id="database" label={strings.connections.fields.database}>
         <Input
           id="database"
           placeholder={strings.connections.placeholders.database}
@@ -383,11 +436,7 @@ export function ConnectionForm({
         control={control}
         name="sslMode"
         render={({ field }) => (
-          <SSLModeSelect
-            value={field.value}
-            onChange={field.onChange}
-            layout={layout}
-          />
+          <SSLModeSelect value={field.value} onChange={field.onChange} />
         )}
       />
       {remote && (sslMode === "disable" || sslMode === "require") && (
@@ -428,22 +477,17 @@ export function ConnectionForm({
           )}
         />
       )}
-      <SSHFields form={form} saved={connection?.ssh} layout={layout} />
+      <SSHFields form={form} saved={connection?.ssh} />
       {keychain && (
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4 flex-none accent-ps-accent"
-            {...register("savePassword")}
-          />
-          <span>
-            {text.savePassword}
-            <span className="block text-ps-text2">
-              {text.savePasswordHint}
-              {sshOn && ` ${strings.connections.ssh.savedToo}`}
-            </span>
-          </span>
-        </label>
+        <Check
+          label={text.savePassword}
+          hint={
+            sshOn
+              ? `${text.savePasswordHint} ${strings.connections.ssh.savedToo}`
+              : text.savePasswordHint
+          }
+          {...register("savePassword")}
+        />
       )}
       <label className="flex items-center gap-2 text-sm">
         <span>{text.statementTimeout}</span>
@@ -466,32 +510,19 @@ export function ConnectionForm({
     </div>
   )
 
-  // What protects a database, in sight rather than under Advanced.
-  const safety = (
-    <div className={cn("grid gap-3", stacked && "col-span-2")}>
-      <label className="flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-0.5 size-4 flex-none accent-ps-accent"
-          {...register("production")}
-        />
-        <span>
-          {text.production}
-          <span className="block text-ps-text2">{text.productionHint}</span>
-        </span>
-      </label>
-      <label className="flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-0.5 size-4 flex-none accent-ps-accent"
-          {...register("readOnly")}
-        />
-        <span>
-          {text.readOnly}
-          <span className="block text-ps-text2">{text.readOnlyHint}</span>
-        </span>
-      </label>
-    </div>
+  const production = (
+    <Check
+      hint={text.productionHint}
+      label={text.production}
+      {...register("production")}
+    />
+  )
+  const readOnly = (
+    <Check
+      hint={text.readOnlyHint}
+      label={text.readOnly}
+      {...register("readOnly")}
+    />
   )
 
   if (stacked) {
@@ -502,7 +533,10 @@ export function ConnectionForm({
         {urlField}
         <div className="grid grid-cols-2 gap-x-4 gap-y-3">
           {fields}
-          {safety}
+          <div className="col-span-2 grid gap-3">
+            {production}
+            {readOnly}
+          </div>
         </div>
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
           <CollapsibleContent>
@@ -547,36 +581,93 @@ export function ConnectionForm({
     )
   }
 
-  return (
-    <form onSubmit={submit} noValidate>
-      <div className="grid gap-4 py-4">
-        {urlField}
-        {fields}
-        {safety}
+  const failed = tabsWithErrors(errors)
+  // The arrows move between the tabs, as in any list of tabs.
+  const onTabKey = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
+    e.preventDefault()
+    const next = tab === "general" ? "security" : "general"
+    setTab(next)
+    document.getElementById(`form-tab-${next}`)?.focus()
+  }
+  const panel = (name: FormTab) => ({
+    role: "tabpanel",
+    id: `form-panel-${name}`,
+    "aria-labelledby": `form-tab-${name}`,
+    // Both stay, with what was typed in them.
+    hidden: tab !== name,
+  })
 
-        <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
-          <CollapsibleTrigger asChild>
-            <Button
+  return (
+    <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pt-1 pb-5">
+        {urlField}
+        <div
+          role="tablist"
+          aria-label={text.tabsLabel}
+          onKeyDown={onTabKey}
+          className="inline-flex flex-none gap-0.5 self-start rounded-md border border-ps-line p-0.5"
+        >
+          {formTabs.map((name) => (
+            <button
+              key={name}
               type="button"
-              variant="ghost"
-              size="sm"
-              className="group -ml-2"
+              role="tab"
+              id={`form-tab-${name}`}
+              aria-selected={tab === name}
+              aria-controls={`form-panel-${name}`}
+              tabIndex={tab === name ? 0 : -1}
+              onClick={() => setTab(name)}
+              className="flex h-6.5 items-center gap-1.5 rounded-sm px-3 text-sm text-ps-text2 outline-none transition-colors hover:text-ps-text focus-visible:ring-2 focus-visible:ring-ps-link aria-selected:bg-ps-raise aria-selected:text-ps-text"
             >
-              <ChevronRight
-                className={cn(
-                  "transition-transform",
-                  advancedOpen && "rotate-90",
-                )}
-              />
-              {text.advanced}
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="pt-3">{advanced}</div>
-          </CollapsibleContent>
-        </Collapsible>
+              {text.tabs[name]}
+              {failed.includes(name) && (
+                <>
+                  <i aria-hidden className="size-1.5 rounded-full bg-ps-err" />
+                  <span className="sr-only">, {text.hasErrors}</span>
+                </>
+              )}
+            </button>
+          ))}
+        </div>
+        <div {...panel("general")} className="grid gap-4">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3">{fields}</div>
+          {production}
+        </div>
+        <div {...panel("security")} className="grid gap-4">
+          {advanced}
+          {readOnly}
+        </div>
       </div>
-      <div className="flex justify-end">
+      <div
+        role="status"
+        className="max-h-24 flex-none overflow-y-auto px-6 text-sm break-words not-empty:border-t not-empty:border-ps-line not-empty:py-2"
+      >
+        {test.isPending && (
+          <p className="text-ps-text2">{strings.connections.manage.testing}</p>
+        )}
+        {test.isSuccess && (
+          <p className="text-ps-ok">{strings.connections.manage.works}</p>
+        )}
+        {test.isError && (
+          <p className="text-ps-err">{toAppError(test.error).message}</p>
+        )}
+      </div>
+      <div className="flex flex-none items-center gap-2 border-t border-ps-line bg-ps-side px-6 py-3">
+        <Button
+          type="button"
+          variant="outline"
+          className="mr-auto"
+          disabled={test.isPending || pending}
+          onClick={() => void startTest()}
+        >
+          {text.test}
+        </Button>
+        {onCancel && (
+          <Button type="button" variant="ghost" onClick={onCancel}>
+            {text.cancel}
+          </Button>
+        )}
         <Button type="submit" disabled={pending}>
           {submitLabel}
         </Button>
@@ -585,7 +676,28 @@ export function ConnectionForm({
   )
 }
 
-function noteText(note: UrlNote): string {
+// A checkbox with a line under its label.
+function Check({
+  label,
+  hint,
+  ...input
+}: { label: string; hint: string } & ComponentProps<"input">) {
+  return (
+    <label className="flex items-start gap-2 text-sm">
+      <input
+        type="checkbox"
+        className="mt-0.5 size-4 flex-none accent-ps-accent"
+        {...input}
+      />
+      <span>
+        {label}
+        <span className="block text-ps-text2">{hint}</span>
+      </span>
+    </label>
+  )
+}
+
+function noteText(note: UrlNote, section: string): string {
   const notes = text.urlNotes
   switch (note.kind) {
     case "allowMapped":
@@ -593,7 +705,7 @@ function noteText(note: UrlNote): string {
     case "unknownSslMode":
       return notes.unknownSslMode(note.value)
     case "rootCertFile":
-      return notes.rootCertFile
+      return notes.rootCertFile(section)
     case "ignored":
       return notes.ignored(note.names)
   }

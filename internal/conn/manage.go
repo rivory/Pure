@@ -101,6 +101,50 @@ func copyName(name string, taken map[string]bool) string {
 	return next
 }
 
+// TestSettings checks that the server accepts settings that are not saved, and
+// saves nothing. For a connection that exists, an empty secret means the one
+// known, under the same rules as Update.
+func (c *Service) TestSettings(ctx context.Context, conn model.Connection, creds model.Credentials) error {
+	if err := c.ready(); err != nil {
+		return err
+	}
+	conn.Type = model.Postgres
+	conn.SSH = conn.SSH.Normalized()
+	conn.Password = creds.Password
+	conn.SSHSecret = ""
+	if conn.SSH.UsesSecret() {
+		conn.SSHSecret = creds.SSHSecret
+	}
+
+	if conn.Uuid != uuid.Nil {
+		id := conn.Uuid.String()
+		existing, _, err := c.find(ctx, id)
+		if err != nil {
+			return err
+		}
+		if conn.Password == "" {
+			// One that is not known is tried empty, as Update does.
+			conn.Password, err = c.password(id, existing.SavePassword)
+			if err != nil && !errors.Is(err, ErrPasswordRequired) {
+				return err
+			}
+		}
+		// The secret of one SSH server is never sent to another.
+		if conn.SSHSecret == "" && conn.SSH == model.SSH(existing.SSH) {
+			conn.SSHSecret, err = c.sshSecret(id, conn.SSH, existing.SavePassword)
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	if err := conn.Validate(); err != nil {
+		return err
+	}
+
+	return c.testConn(ctx, conn)
+}
+
 // TestSaved checks that the server accepts a saved connection, with a
 // connection of its own. It changes nothing: neither the active connection nor
 // what is saved. A password that is not known is ErrPasswordRequired.

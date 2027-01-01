@@ -135,3 +135,60 @@ func TestTestSaved(t *testing.T) {
 		t.Errorf("err = %v, want ErrConnectionNotFound", err)
 	}
 }
+
+func TestTestSettings(t *testing.T) {
+	svc, sec, tested := offlineService(t, t.TempDir())
+	last := func() model.Connection { return (*tested)[len(*tested)-1] }
+
+	if err := svc.TestSettings(bg, newConn("new", ""), creds("typed")); err != nil {
+		t.Fatal(err)
+	}
+	if last().Password != "typed" {
+		t.Errorf("tested with %q, want the typed password", last().Password)
+	}
+	if conns, _ := svc.List(bg); len(conns) != 0 {
+		t.Errorf("%d connections saved, want none", len(conns))
+	}
+
+	saved, err := svc.Add(bg, newConn("c", ""), creds("old"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := saved
+	edit.Host = "other.example.com"
+	if err := svc.TestSettings(bg, edit, creds("")); err != nil {
+		t.Fatal(err)
+	}
+	if last().Password != "old" || last().Host != "other.example.com" {
+		t.Errorf("tested %q on %s, want the known password on the new host", last().Password, last().Host)
+	}
+	if err := svc.TestSettings(bg, edit, creds("new")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := sec.Get(saved.Uuid.String()); got != "old" {
+		t.Errorf("secret = %q, want old: a test saves nothing", got)
+	}
+	if conns, _ := svc.List(bg); conns[0].Host != saved.Host {
+		t.Errorf("host = %q, want %q: a test saves nothing", conns[0].Host, saved.Host)
+	}
+
+	// The secret of an SSH server does not follow to another one.
+	tunneled := saved
+	tunneled.SSH = model.SSH{Enabled: true, Host: "one.example.com", Port: 22, User: "me", Auth: "password"}
+	if err := svc.Update(bg, tunneled, model.Credentials{SSHSecret: "ssh"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.TestSettings(bg, tunneled, creds("")); err != nil || last().SSHSecret != "ssh" {
+		t.Errorf("err = %v, SSH secret %q, want the known one", err, last().SSHSecret)
+	}
+	tunneled.SSH.Host = "two.example.com"
+	if err := svc.TestSettings(bg, tunneled, creds("")); err != nil || last().SSHSecret != "" {
+		t.Errorf("err = %v, SSH secret %q, want none for another server", err, last().SSHSecret)
+	}
+
+	refused := errors.New("refused")
+	svc.testConn = func(context.Context, model.Connection) error { return refused }
+	if err := svc.TestSettings(bg, newConn("new", ""), creds("")); !errors.Is(err, refused) {
+		t.Errorf("err = %v, want the server's", err)
+	}
+}

@@ -22,6 +22,8 @@ export function SetActiveConnection(arg1:model.Connection):Promise<void>;
 
 export function TestConnection(arg1:string):Promise<void>;
 
+export function TestSettings(arg1:model.Connection,arg2:model.Credentials):Promise<void>;
+
 export function TrustSSHHost(arg1:string,arg2:string):Promise<void>;
 
 export function UpdateConnection(arg1:model.Connection,arg2:model.Credentials):Promise<void>;

@@ -62,6 +62,11 @@ func (f *fakeConns) Duplicate(ctx context.Context, _ string) (model.Connection, 
 	f.ctx = ctx
 	return model.Connection{Name: "a copy"}, f.err
 }
+func (f *fakeConns) TestSettings(ctx context.Context, _ model.Connection, _ model.Credentials) error {
+	f.ctx = ctx
+	return f.err
+}
+
 func (f *fakeConns) TestSaved(ctx context.Context, _ string) error {
 	f.ctx = ctx
 	return f.err

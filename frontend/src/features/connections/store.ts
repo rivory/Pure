@@ -20,6 +20,11 @@ interface ConnectionState {
   // Whether the password prompt is showing.
   passwordOpen: boolean
   select: (key: string) => void
+  // Selects it, and tries again when it is the selected one and is not open: the
+  // last attempt failed, or its password was not given.
+  open: (key: string) => void
+  // Changes when the selected connection is to be activated again.
+  attempt: number
   markActivated: (key: string) => void
   // Asks for the password of the connection, and opens the prompt.
   requestPassword: (key: string, missing?: Missing) => void
@@ -28,7 +33,8 @@ interface ConnectionState {
   clear: () => void
 }
 
-export const useConnectionStore = create<ConnectionState>((set) => ({
+export const useConnectionStore = create<ConnectionState>((set, get) => ({
+  attempt: 0,
   activeKey: null,
   activatedKey: null,
   passwordKey: null,
@@ -42,6 +48,12 @@ export const useConnectionStore = create<ConnectionState>((set) => ({
         ? {}
         : { passwordKey: null, passwordOpen: false }),
     })),
+  open: (key) => {
+    const { activeKey, activatedKey, passwordKey, attempt, select } = get()
+    if (activeKey !== key) select(key)
+    else if (passwordKey === key) set({ passwordOpen: true })
+    else if (activatedKey !== key) set({ attempt: attempt + 1 })
+  },
   markActivated: (key) =>
     set((s) => ({
       activatedKey: key,

@@ -59,6 +59,10 @@ export function useActivateConnection(): { connected: boolean } {
   // The key last sent, so that StrictMode's second effect run (and a new copy
   // of the same connection after an edit) does not send it again.
   const requestedKey = useRef<string | null>(null)
+  const attempt = useConnectionStore((s) => s.attempt)
+  const requestedAttempt = useRef(attempt)
+  // The key being activated: trying again waits for the answer.
+  const pendingKey = useRef<string | null>(null)
 
   const requestPassword = useConnectionStore((s) => s.requestPassword)
 
@@ -82,6 +86,9 @@ export function useActivateConnection(): { connected: boolean } {
       }
     },
     meta: { errorTitle: strings.connections.setActiveFailedTitle },
+    onSettled: (_data, _error, c) => {
+      if (pendingKey.current === connectionKey(c)) pendingKey.current = null
+    },
     onSuccess: ({ missing }, c) => {
       // An answer for a connection the user has left since is stale.
       const key = connectionKey(c)
@@ -94,12 +101,16 @@ export function useActivateConnection(): { connected: boolean } {
   useEffect(() => {
     if (!active) return
     const key = connectionKey(active)
-    if (requestedKey.current === key) return
+    const again = requestedAttempt.current !== attempt
+    requestedAttempt.current = attempt
+    if (requestedKey.current === key && (!again || pendingKey.current === key))
+      return
     requestedKey.current = key
     // The first-run flow has activated it already, before the app opened.
     if (useConnectionStore.getState().activatedKey === key) return
+    pendingKey.current = key
     mutate(active)
-  }, [active, mutate])
+  }, [active, attempt, mutate])
 
   return { connected }
 }
@@ -185,7 +196,16 @@ export function useDuplicateConnection() {
   })
 }
 
-// The row that starts the test shows its result, so there is no toast.
+// Checks the settings of a form without saving them. The form shows the result.
+export function useTestSettings() {
+  return useMutation({
+    mutationFn: ({ connection, creds }: ConnectionInput) =>
+      withTrust(() => connections.testSettings(connection, creds)),
+    meta: { silent: true },
+  })
+}
+
+// Whoever starts the test shows its result, so there is no toast.
 export function useTestConnection() {
   return useMutation({
     mutationFn: (connection: model.Connection) =>

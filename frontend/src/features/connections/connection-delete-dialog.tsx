@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useRef, useState } from "react"
 import type { model } from "@/api"
 import { Button } from "@/shared/ui/button"
 import {
@@ -24,6 +24,9 @@ export function ConnectionDeleteDialog({
 }) {
   const cancel = useRef<HTMLButtonElement>(null)
   const { mutate, isPending } = useDeleteConnection()
+  // Kept while the dialog closes.
+  const [name, setName] = useState("")
+  if (connection && connection.name !== name) setName(connection.name)
 
   return (
     <Dialog
@@ -40,9 +43,9 @@ export function ConnectionDeleteDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{strings.connections.delete.title}</DialogTitle>
+          <DialogTitle>{strings.connections.delete.title(name)}</DialogTitle>
           <DialogDescription>
-            {strings.connections.delete.description(connection?.name ?? "")}
+            {strings.connections.delete.description}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2 sm:gap-0">

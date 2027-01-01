@@ -9,6 +9,7 @@ import {
   ListConnections,
   SetActiveConnection,
   TestConnection,
+  TestSettings,
   TrustSSHHost,
   UpdateConnection,
 } from "../../wailsjs/go/app/ConnectionsAPI"
@@ -73,6 +74,15 @@ export function duplicate(uuid: string): Promise<model.Connection> {
 // Checks that the server accepts a saved connection, without activating it.
 export function test(uuid: string): Promise<void> {
   return call(() => TestConnection(uuid))
+}
+
+// Checks that the server accepts settings that are not saved, and saves nothing.
+// For a connection with a uuid, an empty secret means: the one Go knows.
+export function testSettings(
+  c: model.Connection,
+  creds: model.Credentials,
+): Promise<void> {
+  return call(() => TestSettings(c, creds))
 }
 
 // Saves the key of an SSH server, after SSH_HOST_UNKNOWN and once the user has

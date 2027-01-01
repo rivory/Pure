@@ -57,7 +57,7 @@ Welcome opens when no connection is saved. Paste a `postgres://` URL, or fill in
 
 - **Connect through an SSH tunnel** (under Advanced): host, port and user of the SSH server, and how to sign in: the SSH agent (macOS and Linux), a private key with or without a passphrase, or a password.
 
-A saved connection whose password is unknown asks for it when activated. The list of connections can test and duplicate one; the copy keeps the saved secrets.
+A saved connection whose password is unknown asks for it when activated. The Connections window can search, test, edit and duplicate them; a copy keeps the saved secrets. The form can test what is typed before you save it.
 
 About the SSH tunnel:
 

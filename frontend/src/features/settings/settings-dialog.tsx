@@ -1,16 +1,24 @@
+import { useId, useRef, useState, type RefObject } from "react"
 import { useMotionStore, type Motion } from "@/features/settings/motion-store"
 import { useThemeStore, type Theme } from "@/features/settings/theme-store"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/ui/dialog"
 import { strings } from "@/shared/strings"
+import { Dialog } from "@/shared/ui/dialog"
+import { Kbd } from "@/shared/ui/kbd"
+import { Label } from "@/shared/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/ui/select"
+import { WindowContent, WindowNavItem } from "@/shared/ui/window"
+import { shortcuts } from "./shortcuts"
 
+const text = strings.settings
 const themes: readonly Theme[] = ["dark", "light"]
 const motions: readonly Motion[] = ["system", "full", "calm", "off"]
+const sections = ["general", "shortcuts"] as const
 
 // The settings of the app. It has no trigger: the caller says when it is open.
 export function SettingsDialog({
@@ -20,86 +28,123 @@ export function SettingsDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const theme = useThemeStore((s) => s.theme)
-  const setTheme = useThemeStore((s) => s.setTheme)
-  const motion = useMotionStore((s) => s.motion)
-  const setMotion = useMotionStore((s) => s.setMotion)
+  const first = useRef<HTMLButtonElement>(null)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="sm:max-w-[440px]"
-        // The focus starts on the current theme, not on the first radio button:
-        // a Space there would change the theme.
+      <WindowContent
+        title={text.title}
+        description={text.description}
+        className="h-[520px] sm:max-w-[760px]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          const dialog = event.currentTarget as HTMLElement
-          dialog.querySelector<HTMLInputElement>("input:checked")?.focus()
+          first.current?.focus()
         }}
       >
-        <DialogHeader>
-          <DialogTitle>{strings.settings.title}</DialogTitle>
-          <DialogDescription>{strings.settings.description}</DialogDescription>
-        </DialogHeader>
-        <ChoiceGroup
-          name="theme"
-          legend={strings.settings.theme}
-          options={themes}
-          labels={strings.settings.themes}
-          value={theme}
-          onChange={setTheme}
-        />
-        <ChoiceGroup
-          name="motion"
-          legend={strings.settings.motion}
-          options={motions}
-          labels={strings.settings.motions}
-          value={motion}
-          onChange={setMotion}
-        />
-      </DialogContent>
+        <Sections first={first} />
+      </WindowContent>
     </Dialog>
   )
 }
 
-// A segmented control made of native radio buttons, so that the arrow keys and
-// screen readers work as they do for any radio group.
-function ChoiceGroup<T extends string>({
-  name,
-  legend,
-  options,
-  labels,
-  value,
-  onChange,
-}: {
-  name: string
-  legend: string
-  options: readonly T[]
-  labels: Record<T, string>
-  value: T
-  onChange: (value: T) => void
-}) {
+// Mounted when the window opens, so that it starts on the first section.
+function Sections({ first }: { first: RefObject<HTMLButtonElement | null> }) {
+  const [section, setSection] = useState<(typeof sections)[number]>("general")
+
   return (
-    <fieldset>
-      <legend className="mb-2 font-medium">{legend}</legend>
-      <div className="flex gap-1 rounded-lg border border-ps-line p-1">
-        {options.map((option) => (
-          <label
-            key={option}
-            className="flex-1 cursor-pointer rounded-md px-3 py-1 text-center text-ps-text2 transition-colors hover:text-ps-text has-checked:bg-ps-raise has-checked:text-ps-text has-focus-visible:outline-2 has-focus-visible:outline-ps-link"
+    <div className="flex min-h-0 flex-1 border-t border-ps-line">
+      <nav
+        aria-label={text.sectionsLabel}
+        className="flex w-46 flex-none flex-col gap-1 border-r border-ps-line p-3"
+      >
+        {sections.map((name, i) => (
+          <WindowNavItem
+            key={name}
+            ref={i === 0 ? first : undefined}
+            current={name === section}
+            onClick={() => setSection(name)}
           >
+            {text.sections[name]}
+          </WindowNavItem>
+        ))}
+      </nav>
+      <div
+        // A new one per section, so that it starts at its top.
+        key={section}
+        className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-4"
+      >
+        {section === "general" ? <General /> : <Shortcuts />}
+      </div>
+    </div>
+  )
+}
+
+function General() {
+  const theme = useThemeStore((s) => s.theme)
+  const setTheme = useThemeStore((s) => s.setTheme)
+  const motion = useMotionStore((s) => s.motion)
+  const setMotion = useMotionStore((s) => s.setMotion)
+  const id = useId()
+
+  return (
+    <div className="grid gap-5">
+      <div className="grid gap-1.5">
+        <Label htmlFor={id}>{text.theme}</Label>
+        <Select value={theme} onValueChange={(v) => setTheme(v as Theme)}>
+          <SelectTrigger id={id}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {themes.map((t) => (
+              <SelectItem key={t} value={t}>
+                {text.themes[t]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <fieldset className="grid gap-3">
+        <legend className="mb-3 text-sm font-medium">{text.motion}</legend>
+        {motions.map((option) => (
+          <label key={option} className="flex items-center gap-3 text-sm">
             <input
               type="radio"
-              name={name}
+              name="motion"
               value={option}
-              checked={option === value}
-              onChange={() => onChange(option)}
-              className="sr-only"
+              checked={option === motion}
+              onChange={() => setMotion(option)}
+              className="size-4 flex-none accent-ps-accent"
             />
-            {labels[option]}
+            {text.motions[option]}
           </label>
         ))}
-      </div>
-    </fieldset>
+        <p className="text-xs text-ps-muted">{text.motionHint}</p>
+      </fieldset>
+    </div>
+  )
+}
+
+function Shortcuts() {
+  return (
+    <div className="grid gap-5">
+      {shortcuts.map(({ title, rows }) => (
+        <section key={title} aria-label={title}>
+          <h3 className="mb-1 text-sm font-medium">{title}</h3>
+          <dl>
+            {rows.map(({ name, keys }) => (
+              <div
+                key={name}
+                className="flex h-8 items-center justify-between gap-4 border-b border-ps-line text-sm last:border-b-0"
+              >
+                <dt className="text-ps-text2">{name}</dt>
+                <dd>
+                  <Kbd>{keys}</Kbd>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </div>
   )
 }
