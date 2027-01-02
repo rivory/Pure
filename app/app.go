@@ -18,6 +18,7 @@ import (
 	"pureSQL/internal/config"
 	"pureSQL/internal/conn"
 	"pureSQL/internal/csvimport"
+	"pureSQL/internal/dump"
 	"pureSQL/internal/jobs"
 	"pureSQL/internal/logx"
 	"pureSQL/internal/query"
@@ -49,6 +50,7 @@ type App struct {
 	Window      *WindowAPI
 	Settings    *SettingsAPI
 	Import      *ImportAPI
+	Dump        *DumpAPI
 
 	paths config.Paths
 	jobs  *jobs.Registry
@@ -71,10 +73,11 @@ type services struct {
 	schema *schema.Service
 	query  *query.Engine
 	csv    *csvimport.Service
+	dump   *dump.Service
 }
 
 func newServices(c *conn.Service) services {
-	return services{conns: c, schema: schema.New(c), query: query.NewEngine(c, query.DefaultBudget), csv: csvimport.New(c)}
+	return services{conns: c, schema: schema.New(c), query: query.NewEngine(c, query.DefaultBudget), csv: csvimport.New(c), dump: dump.New(c)}
 }
 
 // New returns an app that keeps its files in paths. Nothing is opened until
@@ -115,6 +118,7 @@ func newApp(paths config.Paths) *App {
 	a.Window = &WindowAPI{base: a.baseContext, rt: wailsWindow{}}
 	a.Settings = &SettingsAPI{}
 	a.Import = &ImportAPI{base: a.baseContext, svc: func() importService { return a.current().csv }, runs: a.jobs, files: wailsFiles{}}
+	a.Dump = &DumpAPI{base: a.baseContext, svc: func() dumpService { return dumps{a.current().dump} }, settings: a.settingStore, runs: a.jobs, files: wailsFiles{}, now: time.Now}
 
 	return a
 }
@@ -143,6 +147,21 @@ func (a *App) tabStore() (tabStore, error) {
 
 // savedStore is the local storage, or why there is none.
 func (a *App) savedStore() (savedStore, error) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	switch {
+	case a.store != nil:
+		return a.store, nil
+	case a.startErr != nil:
+		return nil, a.startErr
+	}
+
+	return nil, errNotStarted
+}
+
+// settingStore is the local storage, or why there is none.
+func (a *App) settingStore() (settingStore, error) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 

@@ -1,5 +1,19 @@
 export namespace app {
 	
+	export class DumpStarted {
+	    path: string;
+	    restore: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DumpStarted(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.restore = source["restore"];
+	    }
+	}
 	export class ImportFile {
 	    token: string;
 	    name: string;
@@ -184,6 +198,126 @@ export namespace csvimport {
 		}
 	}
 	
+
+}
+
+export namespace dump {
+	
+	export class Table {
+	    schema: string;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Table(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.schema = source["schema"];
+	        this.name = source["name"];
+	    }
+	}
+	export class Spec {
+	    connUuid: string;
+	    database: string;
+	    scope: string;
+	    schemas: string[];
+	    tables: Table[];
+	    content: string;
+	    format: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Spec(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.connUuid = source["connUuid"];
+	        this.database = source["database"];
+	        this.scope = source["scope"];
+	        this.schemas = source["schemas"];
+	        this.tables = this.convertValues(source["tables"], Table);
+	        this.content = source["content"];
+	        this.format = source["format"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class Tool {
+	    path: string;
+	    version: string;
+	    major: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Tool(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.version = source["version"];
+	        this.major = source["major"];
+	    }
+	}
+	export class Tools {
+	    server: string;
+	    needed: number;
+	    systemRoots: boolean;
+	    tool?: Tool;
+	    safeFrom: string;
+	    found: Tool[];
+	    install: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Tools(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.server = source["server"];
+	        this.needed = source["needed"];
+	        this.systemRoots = source["systemRoots"];
+	        this.tool = this.convertValues(source["tool"], Tool);
+	        this.safeFrom = source["safeFrom"];
+	        this.found = this.convertValues(source["found"], Tool);
+	        this.install = source["install"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 
 }
 

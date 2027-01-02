@@ -19,6 +19,8 @@ export type {
 } from "./csv-import"
 export type { DeletedQuery, QueryToSave, SavedQuery } from "./saved"
 export type { ExportProgress, ExportSpec } from "./query"
+export * as dump from "./dump"
+export type { DumpProgress, DumpSpec, DumpTool, DumpTools } from "./dump"
 export * as appWindow from "./window"
 export * as clipboard from "./clipboard"
 export { AppError, toAppError } from "./errors"

@@ -29,6 +29,9 @@ export const queryKeys = {
     ["history", connectionKey, needle, "all"] as const,
   // The first lines of an export, by what is asked.
   exportPreview: (spec: object) => ["export-preview", spec] as const,
+  // The pg_dump for a database.
+  dumpTools: (connectionKey: string, database: string) =>
+    ["dump-tools", connectionKey, database] as const,
   // The saved queries that hold a text. `changes` counts the changes made to
   // them, so that an open list is read anew after each.
   saved: (connectionKey: string | null, needle: string, changes: number) =>

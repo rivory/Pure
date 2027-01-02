@@ -120,6 +120,19 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - Not possible: a read-only connection, a view, and a table whose row-level security applies to your user. A production connection asks first.
 - Not built: creating a table from a file, and skipping rows that are there already.
 
+### Dumping a database
+
+**Connection > Dump Database…** in the macOS menu bar, or **Dump database** in the commands (Cmd/Ctrl+Shift+P), writes the database of the tab on screen to a file: the whole of it, some schemas or some tables, with the structure, the data or both, as SQL or as a compressed archive for `pg_restore`. The end of the dump shows the command that restores the file; add `--host` and `--username` to it for a server that is not the local one.
+
+- **It runs your own `pg_dump`**, which has to be at least as new as the server. pureSQL looks in the `PATH`, Homebrew, Postgres.app and the usual places of Linux and Windows, and takes the one of the server's version first. Without one it says which version is needed and how to install it; **Choose…** picks another.
+- **SQL needs a `pg_dump` with the latest security fixes**: 18.7, 17.11, 16.15, 15.19, 14.24, or any 19. `psql` runs more than SQL, and with older versions a hostile server could hide commands for your computer in a dump ([CVE-2025-8714](https://www.postgresql.org/support/security/CVE-2025-8714/), [CVE-2026-18408](https://www.postgresql.org/support/security/CVE-2026-18408/), and [CVE-2026-116318](https://www.postgresql.org/support/security/CVE-2026-116318/) for version 18). pureSQL takes a fixed one before any other, and without one it says how to install it and offers the archive, which `pg_restore` reads without `psql`. An old `pg_dump` has other holes ([CVE-2026-19385](https://www.postgresql.org/support/security/CVE-2026-19385/)), so use it only on servers you trust. In any format, a restore runs the SQL of the dump: restore only what you trust.
+- The restore command uses the programs next to that `pg_dump`. There is none when the `psql` there is too old or, on Windows, when the path of the file has a character that a terminal would act on, such as `$` or `%`. In PowerShell, put `&` before a command that starts with a quote.
+- The dump goes through the SSH tunnel and checks the certificate like any other use of the connection. With verify-full and no root certificate, `pg_dump` 16 or newer is needed; with verify-ca, a root certificate is.
+- The password is never in the arguments of `pg_dump`: it is in a file that only you can read, deleted when the dump ends. While a dump goes through an SSH tunnel, a port of this computer leads to the database, which still asks for the password.
+- A dump only reads, so read-only and production connections can be dumped. Only you can read the file. A dump that fails or is cancelled leaves no file, and a file it was to replace stays as it was.
+- A dump of some tables does not hold what they depend on: types, functions, linked tables. Partitions come with their table.
+- Restoring from the app is not supported yet.
+
 ### Keyboard shortcuts
 
 Cmd is the modifier on macOS, Ctrl elsewhere.
@@ -229,6 +242,7 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Editing with review: staged cell edits, new rows and row deletes, applied in one transaction
 - [x] Export of a result to a file, with every row of a result that was cut short
 - [x] Import of a CSV file into a table that exists
+- [x] Dump of a database, its schemas or its tables to a file, with the user's own `pg_dump`
 - [x] A plan viewer for EXPLAIN and EXPLAIN ANALYZE
 - [x] Relations from the foreign keys: a drawn map, one table with what it links to, a list, and the `JOIN` of a link or of the path between two tables
 - [x] Connect through an SSH tunnel; test and duplicate a connection from the list
