@@ -38,8 +38,8 @@ type token struct {
 	depth int    // parentheses open around it; a "(" has the depth outside it
 }
 
-// tokens splits a statement into words and parentheses, skipping what
-// topLevelWords skips.
+// tokens splits a statement into words and parentheses, without what is inside
+// strings, quoted names, dollar quotes and comments.
 func tokens(sql string) []token {
 	var out []token
 	depth := 0

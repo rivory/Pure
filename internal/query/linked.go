@@ -90,13 +90,7 @@ func (s *Session) linked(ctx context.Context, deletes []planned) ([]LinkedTable,
 		return nil, invalid(msgOpenTx)
 	}
 	out, err := s.readLinked(ctx, deletes)
-	if !s.cs.Conn.IsClosed() && s.cs.Conn.PgConn().TxStatus() != 'I' {
-		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
-		defer cancel()
-		if _, rerr := s.cs.Conn.Exec(rctx, "ROLLBACK"); rerr != nil {
-			_ = s.cs.Conn.Close(rctx)
-		}
-	}
+	s.rollback(ctx)
 	if err != nil && s.cs.Conn.IsClosed() {
 		return nil, s.readFailed(err)
 	}

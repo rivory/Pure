@@ -47,19 +47,10 @@ func New(emit EmitFunc) *Registry {
 	return &Registry{emit: emit, jobs: make(map[string]*job)}
 }
 
-// Start runs fn in its own goroutine and returns the job ID. The job stops
-// when parent is cancelled, or on Cancel.
-func (r *Registry) Start(parent context.Context, fn Func) string {
-	id := uuid.NewString()
-	// A new UUID is valid and not in use.
-	_ = r.StartAs(parent, id, fn)
-
-	return id
-}
-
-// StartAs is Start with an ID the caller chose, so that it can listen to the
-// events before the job begins. An id that is not a UUID, or that is in use, is
-// a VALIDATION error.
+// StartAs runs fn in its own goroutine. The job stops when parent is cancelled,
+// or on Cancel. The caller chooses the id, so that it can listen to the events
+// before the job begins. An id that is not a UUID, or that is in use, is a
+// VALIDATION error.
 func (r *Registry) StartAs(parent context.Context, id string, fn Func) error {
 	ctx, release, err := r.add(parent, id)
 	if err != nil {

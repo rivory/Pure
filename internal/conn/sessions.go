@@ -2,9 +2,12 @@ package conn
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"sync"
 	"time"
+
+	"pureSQL/internal/apperr"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -15,6 +18,10 @@ import (
 // cancelDelay is how long a cancelled request waits for the server to answer
 // the cancel before the connection is given up on.
 const cancelDelay = 5 * time.Second
+
+// ErrChanged says that the saved connection of a session is not what it was when
+// the session was opened.
+var ErrChanged = apperr.New(apperr.CodeConnRefused, "This connection was changed or removed. Open the tab again.")
 
 // Session is one dedicated connection to a database, for a SQL tab. A
 // transaction, a search_path or any other setting of a session lives as long as
@@ -84,10 +91,11 @@ func (c *Service) OpenSession(ctx context.Context, id, database string, onNotice
 	if database == "" {
 		database = conn.EffectiveDatabase()
 	}
-	config, err := connConfig(conn, database)
+	pool, err := pgxConfig(conn, database)
 	if err != nil {
 		return nil, err
 	}
+	config := pool.ConnConfig
 	// Only query tabs: reading the schema is not to be cut short.
 	if conn.StatementTimeout > 0 {
 		config.RuntimeParams["statement_timeout"] = strconv.Itoa(conn.StatementTimeout) + "s"
@@ -140,7 +148,33 @@ func (c *Service) OpenSession(ctx context.Context, id, database string, onNotice
 	c.sessions[s.id][s] = struct{}{}
 	c.sessionsMu.Unlock()
 
+	if err := c.checkCurrent(ctx, s); err != nil {
+		_ = s.Close(ctx)
+		return nil, err
+	}
+
 	return s, nil
+}
+
+// checkCurrent returns an error when the connection of a session was edited or
+// deleted while the session was being opened: it has the old settings then, and
+// could write to a connection that is read only now.
+//
+// The session must be registered already. Update and Delete change what Resolve
+// reads first and retire the registered sessions last, so a change that comes
+// too late to be seen here finds the session.
+func (c *Service) checkCurrent(ctx context.Context, s *Session) error {
+	now, err := c.Resolve(ctx, s.id.String())
+	if errors.Is(err, ErrConnectionNotFound) {
+		return ErrChanged
+	}
+	if err != nil {
+		return err
+	}
+	if s.settings != poolSettings(now, s.database) {
+		return ErrChanged
+	}
+	return nil
 }
 
 // closeSessionsWhere tells the owners of the sessions of a connection that match
