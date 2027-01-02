@@ -3,9 +3,9 @@ import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
 import { toastFailure, toastSuccess } from "@/shared/toast"
 import { Button } from "@/shared/ui/button"
+import { Segments } from "@/shared/ui/segments"
 import type { TabPlan } from "../session-store"
 import { ErrorCard, type GoToError } from "./error-card"
-import { ResultTabs } from "./result-tabs"
 
 const text = strings.sql.plan
 
@@ -65,19 +65,11 @@ export function PlanView({
     <>
       <div className="flex flex-none flex-wrap items-center gap-2 border-b border-ps-line px-4 py-2">
         {hasRows && (
-          <ResultTabs
-            tabs={[
-              {
-                label: strings.sql.tabRows,
-                on: false,
-                onSelect: () => onShow("rows"),
-              },
-              {
-                label: text.tab,
-                on: true,
-                onSelect: () => undefined,
-              },
-            ]}
+          <Segments<"rows" | "plan">
+            label={strings.sql.messagesLabel}
+            options={{ rows: strings.sql.tabRows, plan: text.tab }}
+            value="plan"
+            onChange={(v) => v === "rows" && onShow("rows")}
           />
         )}
         <span role="status" className="text-xs text-ps-muted">

@@ -1,8 +1,8 @@
-import type { ReactNode } from "react"
+import type { ComponentProps, ReactNode } from "react"
 import { copy } from "@/shared/lib/copy"
-import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
+import { Segments } from "@/shared/ui/segments"
 
 // The part of the window that scrolls.
 export function Body({ children }: { children: ReactNode }) {
@@ -22,43 +22,16 @@ export function Footer({ children }: { children: ReactNode }) {
   )
 }
 
-// A choice of one in a few.
-export function Segments<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string
-  options: Record<T, string>
-  value: T
-  onChange: (value: T) => void
-}) {
+// A choice of one in a few, with its name over it.
+export function Choice<T extends string>(
+  props: ComponentProps<typeof Segments<T>>,
+) {
   return (
     <div className="grid justify-items-start gap-1.5">
       <span aria-hidden className="text-sm font-medium">
-        {label}
+        {props.label}
       </span>
-      <div
-        role="group"
-        aria-label={label}
-        className="inline-flex gap-0.5 rounded-lg border border-ps-line p-0.5 text-sm"
-      >
-        {(Object.keys(options) as T[]).map((name) => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={value === name}
-            onClick={() => onChange(name)}
-            className={cn(
-              "rounded-md px-3 leading-6 text-ps-text2",
-              value === name && "bg-ps-raise text-ps-text",
-            )}
-          >
-            {options[name]}
-          </button>
-        ))}
-      </div>
+      <Segments {...props} />
     </div>
   )
 }

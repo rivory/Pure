@@ -1,5 +1,5 @@
 import type { Relation, Snapshot } from "@/api"
-import { sqlIdent } from "@/features/structure/ddl"
+import { sqlIdent } from "@/shared/lib/sql-ident"
 
 // The tables of a database and the foreign keys between them, built from the
 // snapshot. Pure functions: the components only draw what they return.

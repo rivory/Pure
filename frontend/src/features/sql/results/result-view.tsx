@@ -1,7 +1,9 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useSlow } from "@/shared/hooks/use-slow"
 import { isMac } from "@/shared/lib/platform"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
+import { Segments } from "@/shared/ui/segments"
 import { Skeleton } from "@/shared/ui/skeleton"
 import {
   select,
@@ -33,30 +35,11 @@ import {
   statementSummary,
 } from "./statement-list"
 import { PlanView } from "./plan-view"
-import { ResultTabs } from "./result-tabs"
 import { TxLog } from "./tx-log"
 
 const text = strings.sql
 
 export const cancelKey = isMac ? text.cancelKeyMac : text.cancelKeyOther
-
-// How long a run goes before the running state shows. A query that answers
-// faster than this goes straight to its result, with no flash in between.
-export const SLOW_RUN_MS = 400
-
-// True once `active` has lasted SLOW_RUN_MS.
-export function useSlow(active: boolean): boolean {
-  const [slow, setSlow] = useState(false)
-  useEffect(() => {
-    if (!active) {
-      setSlow(false)
-      return
-    }
-    const timer = setTimeout(() => setSlow(true), SLOW_RUN_MS)
-    return () => clearTimeout(timer)
-  }, [active])
-  return active && slow
-}
 
 // Seconds since a run started, updated once a second while it runs.
 function useElapsed(startedAt: number | null, active: boolean): number {
@@ -233,26 +216,15 @@ function ResultHeader({
   return (
     <div className="flex flex-none items-center gap-3 px-4 py-2">
       {(noticeCount > 0 || onPlan) && (
-        <ResultTabs
-          tabs={[
-            {
-              label: text.tabRows,
-              on: view === "rows",
-              onSelect: () => onView("rows"),
-            },
-            ...(onPlan
-              ? [{ label: text.plan.tab, on: false, onSelect: onPlan }]
-              : []),
-            ...(noticeCount > 0
-              ? [
-                  {
-                    label: text.tabMessages(noticeCount),
-                    on: view === "messages",
-                    onSelect: () => onView("messages"),
-                  },
-                ]
-              : []),
-          ]}
+        <Segments<"rows" | "plan" | "messages">
+          label={text.messagesLabel}
+          options={{
+            rows: text.tabRows,
+            ...(onPlan && { plan: text.plan.tab }),
+            ...(noticeCount > 0 && { messages: text.tabMessages(noticeCount) }),
+          }}
+          value={view}
+          onChange={(v) => (v === "plan" ? onPlan?.() : onView(v))}
         />
       )}
       <span className="text-xs text-ps-muted">{hint}</span>

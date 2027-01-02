@@ -30,6 +30,21 @@ export function importTables(snapshot: Snapshot | undefined): ImportTable[] {
     )
 }
 
+// The tables whose name holds a text, those whose name starts with it first.
+export function findTables(
+  tables: readonly ImportTable[],
+  typed: string,
+): ImportTable[] {
+  const q = typed.trim().toLowerCase()
+  const rank = (t: ImportTable) =>
+    t.table.toLowerCase().startsWith(q) || t.label.toLowerCase().startsWith(q)
+      ? 0
+      : 1
+  return tables
+    .filter((t) => t.label.toLowerCase().includes(q))
+    .sort((a, b) => rank(a) - rank(b))
+}
+
 // The table the tab on screen shows: its structure, or the rows of a query that
 // reads one table. Null for anything else.
 export function useShownTable(

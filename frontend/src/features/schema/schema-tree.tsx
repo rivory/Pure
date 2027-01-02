@@ -12,10 +12,10 @@ import { useConnectionStore } from "@/features/connections/store"
 import { hasRelations } from "@/features/relations/graph"
 import { useRelationsStore } from "@/features/relations/store"
 import { runTab } from "@/features/sql/run-controller"
-import { needsQuotes } from "@/features/sql/schema-namespace"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import { useVisibleRows } from "@/shared/hooks/use-visible-rows"
 import { copy } from "@/shared/lib/copy"
+import { sqlIdent } from "@/shared/lib/sql-ident"
 import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
@@ -71,12 +71,8 @@ export function browseTable(
 // A row's name as it is typed in SQL: a table or an object outside public with
 // its schema, a function without its argument types.
 function sqlName(row: TreeRow): string {
-  const quoted = (name: string) =>
-    needsQuotes(name) ? `"${name.replaceAll('"', '""')}"` : name
-  const name = row.name ?? row.label
-  return row.schema !== "public"
-    ? `${quoted(row.schema)}.${quoted(name)}`
-    : quoted(name)
+  const name = sqlIdent(row.name ?? row.label)
+  return row.schema !== "public" ? `${sqlIdent(row.schema)}.${name}` : name
 }
 
 // The tables and objects of one database, with a filter and a menu for Refresh

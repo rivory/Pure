@@ -11,6 +11,7 @@ import {
   type CsvTarget,
 } from "@/api"
 import { activeTarget } from "@/features/relations/store"
+import { cancelJob } from "@/shared/lib/job"
 import { strings } from "@/shared/strings"
 import { toastFailure, toastInfo, toastSuccess } from "@/shared/toast"
 
@@ -199,17 +200,6 @@ function finish(id: string, error: AppError | null): void {
   }
 }
 
-// cancelImport asks the import to stop. It ends with its CANCELLED error, or done
-// when the rows were being saved already.
-export async function cancelImport(): Promise<void> {
-  const { job } = get()
-  if (!job || job.cancelling) return
-  patchJob(job.id, { cancelling: true })
-  try {
-    await csvImport.cancel(job.id)
-  } catch (e) {
-    if (toAppError(e).code === "NOT_FOUND") return
-    patchJob(job.id, { cancelling: false })
-    toastFailure(text.failed, toAppError(e).message)
-  }
-}
+// It can still end done, when the rows were being saved already.
+export const cancelImport = () =>
+  cancelJob(get().job, patchJob, text.failed, csvImport.cancel)

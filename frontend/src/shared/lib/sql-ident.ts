@@ -12,5 +12,13 @@ const RESERVED = new Set(
   union unique user using variadic verbose when where window with`.split(/\s+/),
 )
 
+// Whether a name is not itself in SQL without quotes.
 export const needsQuotes = (name: string) =>
   !/^[a-z_][a-z0-9_$]*$/.test(name) || RESERVED.has(name)
+
+// A name in double quotes.
+export const quoteIdent = (name: string) => `"${name.replaceAll('"', '""')}"`
+
+// A name as one writes it: quoted only when it must be.
+export const sqlIdent = (name: string) =>
+  needsQuotes(name) ? quoteIdent(name) : name

@@ -1,12 +1,7 @@
 import { create } from "zustand"
-import {
-  jobEvents,
-  query,
-  toAppError,
-  type AppError,
-  type ExportProgress,
-  type ExportSpec,
-} from "@/api"
+import { query, toAppError, type ExportProgress, type ExportSpec } from "@/api"
+import { splitPath } from "@/shared/lib/files"
+import { cancelJob, followJob } from "@/shared/lib/job"
 import { strings } from "@/shared/strings"
 import { toastFailure, toastInfo, toastSuccess } from "@/shared/toast"
 
@@ -57,12 +52,6 @@ export const setExportOptions = (patch: Partial<ExportOptions>) =>
     options: { ...options, ...patch },
   }))
 
-// The last part of a path and the folder it is in, on any system.
-function splitPath(path: string): { file: string; folder: string } {
-  const parts = path.split(/[/\\]/)
-  return { file: parts.at(-1) ?? path, folder: parts.at(-2) ?? "" }
-}
-
 // startExport asks where to save and begins to write. It resolves with whether
 // it began: not when the user closed the save dialog, or when another export is
 // going on.
@@ -77,29 +66,22 @@ export async function startExport(
 
   const id = query.newRunId()
   let progress: ExportProgress = { rows: 0, total: 0, bytes: 0, cut: 0 }
-  let end: (error: AppError | null) => void = () => undefined
-  const ended = new Promise<AppError | null>((resolve) => (end = resolve))
-  // Before the call: a short export ends before the path is back.
-  const stop = jobEvents<ExportProgress>(id, {
-    onProgress: (p) => {
-      progress = p
-      patchJob(id, { progress })
-    },
-    onDone: () => end(null),
-    onError: (error) => end(error),
+  const { ended, end } = followJob<ExportProgress>(id, (p) => {
+    progress = p
+    patchJob(id, { progress })
   })
 
   let path: string
   try {
     path = await query.exportResult(id, spec, suggestedName)
   } catch (e) {
-    stop()
+    end()
     useExportStore.setState({ saving: false })
     toastFailure(text.failed, toAppError(e).message)
     return false
   }
   if (!path) {
-    stop()
+    end()
     useExportStore.setState({ saving: false })
     return false
   }
@@ -119,7 +101,6 @@ export async function startExport(
     },
   })
   void ended.then((error) => {
-    stop()
     useExportStore.setState({ job: null })
     if (error?.code === "CANCELLED") toastInfo(text.cancelled)
     else if (error) toastFailure(text.failed, error.message)
@@ -141,18 +122,5 @@ export function showExport(): void {
   if (job) patchJob(job.id, { hidden: false })
 }
 
-// cancelExport asks the export to stop. It ends with its CANCELLED error, so the
-// job stays until then.
-export async function cancelExport(): Promise<void> {
-  const { job } = useExportStore.getState()
-  if (!job || job.cancelling) return
-  patchJob(job.id, { cancelling: true })
-  try {
-    await query.cancel(job.id)
-  } catch (e) {
-    // It ended before the cancel arrived.
-    if (toAppError(e).code === "NOT_FOUND") return
-    patchJob(job.id, { cancelling: false })
-    toastFailure(text.failed, toAppError(e).message)
-  }
-}
+export const cancelExport = () =>
+  cancelJob(useExportStore.getState().job, patchJob, text.failed)

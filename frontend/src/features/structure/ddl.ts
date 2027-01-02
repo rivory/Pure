@@ -1,9 +1,5 @@
 import type { Definitions, Relation } from "@/api"
-import { quoteIdent } from "@/features/schema/tree-rows"
-import { needsQuotes } from "@/features/sql/schema-namespace"
-
-export const sqlIdent = (name: string) =>
-  needsQuotes(name) ? quoteIdent(name) : name
+import { sqlIdent } from "@/shared/lib/sql-ident"
 
 // A table or view with what the server writes for it in SQL.
 export type Described = Omit<Relation, "constraints" | "convertValues"> &

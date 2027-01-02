@@ -1,6 +1,7 @@
-import { size } from "@/features/sql/results/format-cell"
+import { size } from "@/shared/lib/files"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
+import { ProgressBar } from "@/shared/ui/progress-bar"
 import { backToDraft, cancelDump, closeDump, type DumpJob } from "./dump-store"
 import { Body, CommandLine, Footer } from "./parts"
 
@@ -45,11 +46,7 @@ function Running({ job }: { job: DumpJob }) {
         <p className="text-sm break-words text-ps-text2">
           {text.writing(job.file, job.folder)} {text.keepWorking}
         </p>
-        <div
-          role="progressbar"
-          aria-label={text.progress}
-          className="ps-prog h-2 rounded"
-        />
+        <ProgressBar label={text.progress} percent={null} />
         <div className="flex gap-4 text-sm text-ps-muted">
           <span className="min-w-0 flex-1 truncate" title={table || undefined}>
             {table ? text.table(table) : text.readingStructure}

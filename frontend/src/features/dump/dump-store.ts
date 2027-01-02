@@ -1,13 +1,14 @@
 import { create } from "zustand"
 import {
   dump,
-  jobEvents,
   query,
   toAppError,
   type AppError,
   type DumpProgress,
   type DumpSpec,
 } from "@/api"
+import { splitPath } from "@/shared/lib/files"
+import { cancelJob, followJob } from "@/shared/lib/job"
 import { strings } from "@/shared/strings"
 import { toastFailure, toastInfo, toastSuccess } from "@/shared/toast"
 
@@ -106,16 +107,9 @@ export async function startDump(name: string): Promise<void> {
 
   const id = query.newRunId()
   let progress: DumpProgress = { table: "", tables: 0, bytes: 0, warnings: "" }
-  let end: (error: AppError | null) => void = () => undefined
-  const ended = new Promise<AppError | null>((resolve) => (end = resolve))
-  // Before the call: a short dump ends before the path is back.
-  const stop = jobEvents<DumpProgress>(id, {
-    onProgress: (p) => {
-      progress = p
-      patchJob(id, { progress })
-    },
-    onDone: () => end(null),
-    onError: (error) => end(error),
+  const { ended, end } = followJob<DumpProgress>(id, (p) => {
+    progress = p
+    patchJob(id, { progress })
   })
 
   let path = ""
@@ -132,13 +126,12 @@ export async function startDump(name: string): Promise<void> {
     toastFailure(text.failedToStart, toAppError(e).message)
   }
   if (!path) {
-    stop()
+    end()
     set({ starting: false })
     return
   }
 
-  const parts = path.split(/[/\\]/)
-  const file = parts.at(-1) ?? path
+  const { file, folder } = splitPath(path)
   set({
     starting: false,
     job: {
@@ -146,7 +139,7 @@ export async function startDump(name: string): Promise<void> {
       name,
       path,
       file,
-      folder: parts.at(-2) ?? "",
+      folder,
       restore,
       draft,
       progress,
@@ -156,7 +149,6 @@ export async function startDump(name: string): Promise<void> {
     },
   })
   const error = await ended
-  stop()
   const cancelled = error?.code === "CANCELLED"
   patchJob(id, {
     error,
@@ -170,17 +162,7 @@ export async function startDump(name: string): Promise<void> {
   else toastSuccess(text.done(file), text.doneHidden)
 }
 
-// cancelDump asks the dump to stop. It ends with its CANCELLED error.
 export async function cancelDump(): Promise<void> {
   const { job } = get()
-  if (job?.status !== "running" || job.cancelling) return
-  patchJob(job.id, { cancelling: true })
-  try {
-    await query.cancel(job.id)
-  } catch (e) {
-    // It ended before the cancel arrived.
-    if (toAppError(e).code === "NOT_FOUND") return
-    patchJob(job.id, { cancelling: false })
-    toastFailure(text.stopFailed, toAppError(e).message)
-  }
+  if (job?.status === "running") await cancelJob(job, patchJob, text.stopFailed)
 }

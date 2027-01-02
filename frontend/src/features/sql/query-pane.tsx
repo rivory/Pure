@@ -11,6 +11,7 @@ import { connectionKey } from "@/features/connections/connection-key"
 import { useConnections } from "@/features/connections/queries"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import { useTheme } from "@/features/settings/theme-store"
+import { useSlow } from "@/shared/hooks/use-slow"
 import { isMac } from "@/shared/lib/platform"
 import { cn } from "@/shared/lib/utils"
 import {
@@ -35,7 +36,7 @@ import {
   reconnect,
   runTab,
 } from "./run-controller"
-import { cancelKey, ResultView, useSlow } from "./results/result-view"
+import { cancelKey, ResultView } from "./results/result-view"
 import { currentStatement, type Part } from "./script-part"
 import { useSessionStore, useTabRun } from "./session-store"
 import { useSqlLanguage } from "./use-sql-language"

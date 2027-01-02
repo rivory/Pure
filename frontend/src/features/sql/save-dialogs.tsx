@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react"
 import { toAppError } from "@/api"
 import { Button } from "@/shared/ui/button"
+import { ConfirmDialog } from "@/shared/ui/confirm-dialog"
 import {
   Dialog,
   DialogContent,
@@ -87,35 +88,16 @@ export function SaveDialogs() {
           <NameForm />
         </DialogContent>
       </Dialog>
-      <Dialog
+      <ConfirmDialog
         open={deleting !== null}
-        onOpenChange={(open) => {
-          if (!open) useSaveStore.setState({ deleting: null })
-        }}
-      >
-        <DialogContent role="alertdialog" className="sm:max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle>{text.deleteTitle(deleting?.name ?? "")}</DialogTitle>
-            <DialogDescription>{text.deleteBody}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => useSaveStore.setState({ deleting: null })}
-            >
-              {text.cancel}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => deleting && void deleteSaved(deleting)}
-            >
-              {text.delete}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        title={text.deleteTitle(deleting?.name ?? "")}
+        description={text.deleteBody}
+        cancel={text.cancel}
+        confirm={text.delete}
+        className="sm:max-w-[440px]"
+        onCancel={() => useSaveStore.setState({ deleting: null })}
+        onConfirm={() => deleting && void deleteSaved(deleting)}
+      />
     </>
   )
 }

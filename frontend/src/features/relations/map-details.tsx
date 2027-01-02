@@ -3,7 +3,9 @@ import { X } from "lucide-react"
 import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
+import { Combobox } from "@/shared/ui/combobox"
 import {
+  findTables,
   neighbours,
   pathSql,
   type Graph,
@@ -11,7 +13,6 @@ import {
   type OnLink,
 } from "./graph"
 import type { Path } from "./paths"
-import { TablePicker } from "./table-picker"
 
 const text = strings.relations
 
@@ -189,6 +190,13 @@ export function PathPanel({
 
   const both = from && to
   const path = paths[picked]
+  const picker = {
+    source: graph,
+    find: findTables,
+    placeholder: text.pathPlaceholder,
+    none: text.findNone,
+    more: text.findMore,
+  }
 
   return (
     <>
@@ -215,18 +223,18 @@ export function PathPanel({
           <h4 className="text-xs text-ps-muted">{text.pathGroup}</h4>
         </>
       )}
-      <TablePicker
+      <Combobox
+        {...picker}
         key="from"
-        graph={graph}
         label={text.pathFrom}
-        value={from}
+        value={from?.label ?? ""}
         onPick={onFrom}
       />
-      <TablePicker
+      <Combobox
+        {...picker}
         key="to"
-        graph={graph}
         label={text.pathTo}
-        value={to}
+        value={to?.label ?? ""}
         input={toInput}
         onPick={onTo}
       />

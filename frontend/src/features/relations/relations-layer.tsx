@@ -14,6 +14,7 @@ import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { DialogOverlay } from "@/shared/ui/dialog"
 import { Kbd } from "@/shared/ui/kbd"
+import { Segments } from "@/shared/ui/segments"
 import { Skeleton } from "@/shared/ui/skeleton"
 import { LinkDetails, TableDetails } from "./details"
 import {
@@ -260,29 +261,16 @@ function Relations({
           {text.title}
         </DialogPrimitive.Title>
         {ready && (
-          <div
-            role="group"
-            aria-label={text.viewLabel}
-            className="flex gap-0.5 rounded-lg border border-ps-line p-0.5"
-          >
-            {(["map", "table", "list"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => {
-                  setView(v)
-                  setLinkId(null)
-                }}
-                className={cn(
-                  "rounded-md px-3 py-0.5",
-                  view === v ? "bg-ps-raise text-ps-text" : "text-ps-text2",
-                )}
-              >
-                {text.views[v]}
-              </button>
-            ))}
-          </div>
+          <Segments
+            label={text.viewLabel}
+            options={text.views}
+            value={view}
+            className="text-body"
+            onChange={(v) => {
+              setView(v)
+              setLinkId(null)
+            }}
+          />
         )}
         <DialogPrimitive.Close asChild>
           <Button type="button" size="sm" variant="outline" className="ml-auto">
