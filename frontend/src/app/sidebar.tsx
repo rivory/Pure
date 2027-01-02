@@ -36,7 +36,7 @@ export function AppSidebar() {
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         <SidebarHeader>
-          <ConnectionSwitcher />
+          <ConnectionSwitcher onOpen={() => setConnectionsDialog("list")} />
         </SidebarHeader>
         <SidebarContent>
           <SidebarTabs />

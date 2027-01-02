@@ -1,33 +1,22 @@
-import { ChevronsUpDown, Plus, Database, Edit3 } from "lucide-react"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/shared/ui/dropdown-menu"
+import { ChevronsUpDown, Database, Plus } from "lucide-react"
+import { cn } from "@/shared/lib/utils"
 import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  useSidebar,
 } from "@/shared/ui/sidebar"
 import { Button } from "@/shared/ui/button"
 import { strings } from "@/shared/strings"
 import { ConnectionAddDialog } from "./connection-add-dialog"
-import { ConnectionEditDialog } from "./connection-edit-dialog"
-import { connectionKey } from "./connection-key"
 import { noConnections, useActiveConnection, useConnections } from "./queries"
 import { useConnectionStore, useNeedsPassword } from "./store"
 
-export function ConnectionSwitcher() {
+// The connection in use. It opens the window with all of them.
+export function ConnectionSwitcher({ onOpen }: { onOpen: () => void }) {
   // Every hook runs on every render, before any early return.
-  const { isMobile } = useSidebar()
   const { data } = useConnections()
   const connections = data ?? noConnections
   const activeConnection = useActiveConnection()
-  const select = useConnectionStore((s) => s.select)
   const needsPassword = useNeedsPassword()
   const passwordOpen = useConnectionStore((s) => s.passwordOpen)
   const setPasswordOpen = useConnectionStore((s) => s.setPasswordOpen)
@@ -53,86 +42,44 @@ export function ConnectionSwitcher() {
   // which is the one that gets selected.
   const shown = activeConnection ?? connections[0]
 
-  const trigger = (
-    <DropdownMenuItem
-      onSelect={(e) => e.preventDefault()}
-      className="gap-2 p-2"
-    >
-      <div className="flex size-6 items-center justify-center rounded-md border bg-background">
-        <Plus className="size-4" />
-      </div>
-      <div className="font-medium text-muted-foreground">
-        {strings.connections.addConnection}
-      </div>
-    </DropdownMenuItem>
-  )
+  const badge = shown.production
+    ? strings.connections.list.groups.production
+    : shown.readOnly && strings.connections.manage.readOnly
 
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <SidebarMenuButton
-              size="lg"
-              className="h-13 px-3 border border-sidebar-border group-data-[collapsible=icon]:justify-center data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-            >
-              <Database className="hidden size-4 group-data-[collapsible=icon]:block" />
-              <span className="grid min-w-0 flex-1 text-left group-data-[collapsible=icon]:hidden">
-                <span className="truncate font-medium text-ps-text">
-                  {shown.name}
-                </span>
-                <span className="truncate text-xs leading-4 text-ps-muted">
-                  {strings.connections.databaseOn(shown.database, shown.host)}
-                </span>
+        <SidebarMenuButton
+          size="lg"
+          aria-haspopup="dialog"
+          className="h-13 px-3 border border-sidebar-border group-data-[collapsible=icon]:justify-center"
+          onClick={onOpen}
+        >
+          <Database className="hidden size-4 group-data-[collapsible=icon]:block" />
+          <span className="grid min-w-0 flex-1 text-left group-data-[collapsible=icon]:hidden">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate font-medium text-ps-text">
+                {shown.name}
               </span>
-              <ChevronsUpDown className="ml-auto group-data-[collapsible=icon]:hidden" />
-            </SidebarMenuButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            className="w-[--radix-dropdown-menu-trigger-width] min-w-56 rounded-lg"
-            align="start"
-            side={isMobile ? "bottom" : "right"}
-            sideOffset={4}
-          >
-            <DropdownMenuLabel className="text-xs text-muted-foreground">
-              {strings.connections.title}
-            </DropdownMenuLabel>
-            {connections.map((connection) => (
-              <div key={connectionKey(connection)} className="flex">
-                <DropdownMenuItem
-                  onClick={() => select(connectionKey(connection))}
-                  className="flex-1 gap-2 p-2"
+              {badge && (
+                <span
+                  className={cn(
+                    "flex-none rounded-full border px-2 text-xs leading-5",
+                    shown.production
+                      ? "border-ps-err text-ps-err"
+                      : "border-ps-line text-ps-text2",
+                  )}
                 >
-                  <div className="flex size-6 items-center justify-center rounded-sm border">
-                    <Database className="size-4 shrink-0" />
-                  </div>
-                  {connection.name}
-                </DropdownMenuItem>
-                <ConnectionEditDialog
-                  connection={connection}
-                  onUpdated={(updated) => select(connectionKey(updated))}
-                  dialogTrigger={
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={strings.connections.manage.editName(
-                        connection.name,
-                      )}
-                      className="h-8 w-8 mr-1 my-auto"
-                      onClick={(e) => {
-                        e.stopPropagation() // Prevent triggering dropdown item click
-                      }}
-                    >
-                      <Edit3 className="size-4" />
-                    </Button>
-                  }
-                />
-              </div>
-            ))}
-            <DropdownMenuSeparator />
-            <ConnectionAddDialog dialogTrigger={trigger} />
-          </DropdownMenuContent>
-        </DropdownMenu>
+                  {badge}
+                </span>
+              )}
+            </span>
+            <span className="truncate text-xs leading-4 text-ps-muted">
+              {strings.connections.databaseOn(shown.database, shown.host)}
+            </span>
+          </span>
+          <ChevronsUpDown className="ml-auto group-data-[collapsible=icon]:hidden" />
+        </SidebarMenuButton>
         {needsPassword && !passwordOpen && (
           <Button
             variant="outline"

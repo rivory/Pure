@@ -29,6 +29,8 @@ export function ConnectionListDialog({
 }) {
   const [open, setOpen] = useControllableOpen(openProp, onOpenChange)
   const search = useRef<HTMLInputElement>(null)
+  // Where the focus was: not always on the trigger, see connection-switcher.tsx.
+  const opener = useRef<Element | null>(null)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -39,7 +41,15 @@ export function ConnectionListDialog({
         className="h-[520px] sm:max-w-[760px]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
+          opener.current = document.activeElement
           search.current?.focus()
+        }}
+        onCloseAutoFocus={(event) => {
+          const from = opener.current
+          if (!(from instanceof HTMLElement) || from === document.body) return
+          if (!from.isConnected) return
+          event.preventDefault()
+          from.focus()
         }}
       >
         <ConnectionList searchRef={search} onClose={() => setOpen(false)} />

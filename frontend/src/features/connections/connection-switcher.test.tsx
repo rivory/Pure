@@ -30,9 +30,12 @@ beforeEach(() => {
 
 describe("ConnectionSwitcher", () => {
   it("keeps its hooks in the same order when the first connection appears", async () => {
-    const { queryClient } = renderWithProviders(<ConnectionSwitcher />, {
-      wrapper: SidebarProvider,
-    })
+    const { queryClient } = renderWithProviders(
+      <ConnectionSwitcher onOpen={() => {}} />,
+      {
+        wrapper: SidebarProvider,
+      },
+    )
     await waitFor(() =>
       expect(screen.getByText("Add Database")).toBeInTheDocument(),
     )
@@ -56,9 +59,12 @@ describe("ConnectionSwitcher", () => {
     useConnectionStore.getState().select("uuid-2")
     vi.mocked(connections.list).mockResolvedValue([first, second])
 
-    const { queryClient } = renderWithProviders(<ConnectionSwitcher />, {
-      wrapper: SidebarProvider,
-    })
+    const { queryClient } = renderWithProviders(
+      <ConnectionSwitcher onOpen={() => {}} />,
+      {
+        wrapper: SidebarProvider,
+      },
+    )
     await waitFor(() =>
       expect(screen.getAllByText("Second").length).toBeGreaterThan(0),
     )
@@ -76,19 +82,30 @@ describe("ConnectionSwitcher", () => {
     expect(screen.queryByText("Second")).not.toBeInTheDocument()
   })
 
-  it("names the button that edits each connection", async () => {
+  it("opens the connections, and not a menu of its own", async () => {
     vi.mocked(connections.list).mockResolvedValue([
-      makeConnection({ uuid: "uuid-1", name: "First" }),
-      makeConnection({ id: 2, uuid: "uuid-2", name: "Second" }),
+      makeConnection({ name: "First" }),
     ])
-    const user = userEvent.setup()
-    renderWithProviders(<ConnectionSwitcher />, { wrapper: SidebarProvider })
+    const onOpen = vi.fn()
+    renderWithProviders(<ConnectionSwitcher onOpen={onOpen} />, {
+      wrapper: SidebarProvider,
+    })
 
-    await user.click(await screen.findByRole("button", { name: /First/ }))
+    await userEvent.click(await screen.findByRole("button", { name: /First/ }))
 
-    await user.click(screen.getByRole("button", { name: "Edit Second" }))
-    expect(
-      await screen.findByRole("dialog", { name: "Edit connection" }),
-    ).toBeInTheDocument()
+    expect(onOpen).toHaveBeenCalledOnce()
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [{ production: true, readOnly: true }, "Production"],
+    [{ readOnly: true }, "Read only"],
+  ])("says when care is needed: %o", async (settings, badge) => {
+    vi.mocked(connections.list).mockResolvedValue([makeConnection(settings)])
+    renderWithProviders(<ConnectionSwitcher onOpen={() => {}} />, {
+      wrapper: SidebarProvider,
+    })
+
+    expect(await screen.findByText(badge)).toBeInTheDocument()
   })
 })

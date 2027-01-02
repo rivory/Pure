@@ -4,10 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AppError, connections } from "@/api"
 import { queryKeys } from "@/shared/lib/query-keys"
-import { SidebarProvider } from "@/shared/ui/sidebar"
 import { makeConnection } from "@/test/fixtures"
 import { createTestQueryClient, renderWithProviders } from "@/test/render"
-import { ConnectionSwitcher } from "./connection-switcher"
+import { ConnectionListDialog } from "./connection-list-dialog"
 import { useTrustStore, withTrust } from "./ssh-trust"
 import { SSHTrustDialog } from "./ssh-trust-dialog"
 
@@ -139,8 +138,8 @@ describe("withTrust", () => {
   })
 })
 
-// The form is in a dialog, which is in the menu of the sidebar: the question must
-// close neither.
+// The form is over the window of the connections: the question must close
+// neither.
 it("leaves the form under it open, with what was typed", async () => {
   vi.mocked(connections.keychainAvailable).mockResolvedValue(true)
   vi.mocked(connections.list).mockResolvedValue([makeConnection()])
@@ -150,15 +149,15 @@ it("leaves the form under it open, with what was typed", async () => {
   const user = userEvent.setup()
   renderWithProviders(
     <>
-      <SidebarProvider>
-        <ConnectionSwitcher />
-      </SidebarProvider>
+      <ConnectionListDialog dialogTrigger={<button>Connections</button>} />
       <SSHTrustDialog />
     </>,
     { queryClient },
   )
-  await user.click(screen.getByRole("button", { name: /Local/ }))
-  await user.click(await screen.findByText("Add Connection"))
+  await user.click(screen.getByRole("button", { name: "Connections" }))
+  await user.click(
+    await screen.findByRole("button", { name: "New connection" }),
+  )
   await user.type(await screen.findByLabelText("Host"), "db.internal")
   await user.type(screen.getByLabelText("Username"), "app")
   await user.click(screen.getByRole("button", { name: "Add" }))
