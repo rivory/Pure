@@ -55,6 +55,8 @@ type foreignKey struct {
 	partitioned bool
 	columns     []string // quoted, as are those they refer to
 	refers      []string
+	// equal compares them, as the foreign key does: refers, operator, columns.
+	equal []string
 }
 
 // Review is Preview, with the tables that the deletes change as well. That they
@@ -161,6 +163,9 @@ func (s *Session) readLinked(ctx context.Context, deletes []planned) ([]LinkedTa
 // A foreign key of a partitioned table is in the catalog once more for each
 // partition, with conparentid set. Only the one that was declared is taken; it is
 // found from a partition through the tables above it.
+//
+// It runs with the search_path of the user, see pgEqual: two values of different
+// types, or a function that takes any type, need their schema or a cast here.
 func readForeignKeys(ctx context.Context, c *pgx.Conn, tables []uint32) ([]foreignKey, error) {
 	// UNION drops a table that was met before, so a cycle ends.
 	rows, err := c.Query(ctx, `
@@ -175,16 +180,16 @@ func readForeignKeys(ctx context.Context, c *pgx.Conn, tables []uint32) ([]forei
 				union select a.relid from pg_catalog.pg_partition_ancestors(hit.relid) a
 			) near(relid)
 			join pg_catalog.pg_constraint k on k.confrelid = near.relid
-			where k.contype = 'f' and k.conparentid = 0 and k.confdeltype = 'c'
+			where k.contype = 'f' and k.conparentid = '0' and k.confdeltype = 'c'
 		),
 		near(relid, below) as (
 			select hit.relid, false from hit
-			union select t.relid, t.relid <> hit.relid from hit, pg_catalog.pg_partition_tree(hit.relid) t
+			union select t.relid, t.relid::pg_catalog.oid <> hit.relid from hit, pg_catalog.pg_partition_tree(hit.relid) t
 			union select a.relid, false from hit, pg_catalog.pg_partition_ancestors(hit.relid) a
 		),
 		roots(relid, below) as (
 			select r, false from pg_catalog.unnest($1::pg_catalog.oid[]) r
-			union select t.relid, t.relid <> r from pg_catalog.unnest($1::pg_catalog.oid[]) r, pg_catalog.pg_partition_tree(r) t
+			union select t.relid, t.relid::pg_catalog.oid <> r from pg_catalog.unnest($1::pg_catalog.oid[]) r, pg_catalog.pg_partition_tree(r) t
 			union select a.relid, false from pg_catalog.unnest($1::pg_catalog.oid[]) r, pg_catalog.pg_partition_ancestors(r) a
 		)
 		select pg_catalog.quote_ident(n.nspname) || '.' || pg_catalog.quote_ident(c.relname),
@@ -200,11 +205,15 @@ func readForeignKeys(ctx context.Context, c *pgx.Conn, tables []uint32) ([]forei
 		        join pg_catalog.pg_attribute a on a.attrelid = k.conrelid and a.attnum = u.num),
 		       (select pg_catalog.array_agg(pg_catalog.quote_ident(a.attname) order by u.n)
 		        from pg_catalog.unnest(k.confkey) with ordinality u(num, n)
-		        join pg_catalog.pg_attribute a on a.attrelid = k.confrelid and a.attnum = u.num)
+		        join pg_catalog.pg_attribute a on a.attrelid = k.confrelid and a.attnum = u.num),
+		       (select pg_catalog.array_agg('OPERATOR(' || pg_catalog.quote_ident(ns.nspname) || '.' || o.oprname::pg_catalog.text || ')' order by u.n)
+		        from pg_catalog.unnest(k.conpfeqop) with ordinality u(op, n)
+		        join pg_catalog.pg_operator o on o.oid = u.op
+		        join pg_catalog.pg_namespace ns on ns.oid = o.oprnamespace)
 		from pg_catalog.pg_constraint k
 		join pg_catalog.pg_class c on c.oid = k.conrelid
 		join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-		where k.contype = 'f' and k.conparentid = 0 and k.confdeltype in ('c', 'n', 'd')
+		where k.contype = 'f' and k.conparentid = '0' and k.confdeltype in ('c', 'n', 'd')
 		  and k.confrelid in (select relid from near)
 		order by k.confrelid in (select relid from roots) desc, 2 desc, 1, k.oid`, tables)
 	if err != nil {
@@ -212,7 +221,7 @@ func readForeignKeys(ctx context.Context, c *pgx.Conn, tables []uint32) ([]forei
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (foreignKey, error) {
 		var k foreignKey
-		err := row.Scan(&k.table, &k.action, &k.countable, &k.loops, &k.partitioned, &k.columns, &k.refers)
+		err := row.Scan(&k.table, &k.action, &k.countable, &k.loops, &k.partitioned, &k.columns, &k.refers, &k.equal)
 		return k, err
 	})
 }
@@ -229,17 +238,13 @@ func countLinked(ctx context.Context, c *pgx.Conn, k foreignKey, deletes []plann
 			texts[j] = deletes[j].keyText(deletes[j].info.key[i])
 		}
 		args[i] = texts
-		arrays[i] = fmt.Sprintf("$%d::text[]", i+1)
+		arrays[i] = fmt.Sprintf("pg_catalog.unnest($%d::pg_catalog.text[])", i+1)
 		names[i] = fmt.Sprintf("k%d", i+1)
-		on[i] = fmt.Sprintf("p.%s = d.k%d::%s", info.columns[column].name, i+1, info.columns[column].base)
+		on[i] = fmt.Sprintf("p.%s %s d.k%d::%s", info.columns[column].name, info.equal[i], i+1, info.columns[column].base)
 	}
-	refers := make([]string, len(k.refers))
-	for i, name := range k.refers {
-		refers[i] = "p." + name
-	}
-	columns := make([]string, len(k.columns))
+	links := make([]string, len(k.columns))
 	for i, name := range k.columns {
-		columns[i] = "c." + name
+		links[i] = fmt.Sprintf("p.%s %s c.%s", k.refers[i], k.equal[i], name)
 	}
 	table := k.table
 	if !k.partitioned {
@@ -248,8 +253,8 @@ func countLinked(ctx context.Context, c *pgx.Conn, k foreignKey, deletes []plann
 
 	var n int
 	err := c.QueryRow(ctx, fmt.Sprintf(
-		"SELECT count(*) FROM (SELECT FROM %s c WHERE (%s) IN (SELECT %s FROM %s p JOIN unnest(%s) d(%s) ON %s) LIMIT %d) x",
-		table, strings.Join(columns, ", "), strings.Join(refers, ", "), info.name,
-		strings.Join(arrays, ", "), strings.Join(names, ", "), strings.Join(on, " AND "), maxLinked+1), args...).Scan(&n)
+		"SELECT pg_catalog.count(*) FROM (SELECT FROM %s c WHERE EXISTS (SELECT FROM %s p JOIN ROWS FROM (%s) d(%s) ON %s WHERE %s) LIMIT %d) x",
+		table, info.name, strings.Join(arrays, ", "), strings.Join(names, ", "),
+		strings.Join(on, " AND "), strings.Join(links, " AND "), maxLinked+1), args...).Scan(&n)
 	return n, err
 }

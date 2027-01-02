@@ -35,7 +35,9 @@ type EditColumn struct {
 type editInfo struct {
 	name string // schema and table, quoted where needed
 	// key holds the columns of the result that make the primary key, in its order.
-	key     []int
+	key []int
+	// equal holds the operator that compares each of them, with its schema.
+	equal   []string
 	columns []editColumn // by column of the result
 	edit    Edit
 }
@@ -153,6 +155,11 @@ func resolveEdit(ctx context.Context, c *pgx.Conn, columns []Column) (Edit, *edi
 			e, i := readOnly("The primary key has a type that cannot be used to find a row here.")
 			return e, i, nil
 		}
+		equal, err := equalOf(ctx, c, oid, k, columns[at].TypeName)
+		if err != nil {
+			return Edit{}, nil, err
+		}
+		info.equal = append(info.equal, equal)
 		info.key = append(info.key, at)
 	}
 
@@ -261,7 +268,7 @@ func readAttributes(ctx context.Context, c *pgx.Conn, oid uint32) (map[int16]att
 	rows, err := c.Query(ctx, `
 		select a.attnum, a.attname::text, pg_catalog.quote_ident(a.attname),
 		       pg_catalog.format_type(u.type, -1),
-		       case when u.type in ('pg_catalog.varchar'::pg_catalog.regtype, 'pg_catalog.bpchar'::pg_catalog.regtype)
+		       case when u.type in ('pg_catalog.varchar'::pg_catalog.regtype::pg_catalog.oid, 'pg_catalog.bpchar'::pg_catalog.regtype::pg_catalog.oid)
 		                 and u.typmod > 4 then u.typmod - 4 else 0 end,
 		       u.not_null, a.attgenerated <> '', a.attidentity = 'a',
 		       pg_catalog.has_column_privilege(a.attrelid, a.attnum, 'UPDATE')
