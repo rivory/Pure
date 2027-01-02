@@ -129,7 +129,12 @@ export function start(context: CompletionContext): Node | null {
   // The editor reads the SQL for 20 ms at a time, so what follows pos may not be
   // read yet: the FROM that says which columns there are.
   const upto = Math.min(state.doc.length, pos + READ_AHEAD)
-  const tree = ensureSyntaxTree(state, upto, 100) ?? syntaxTree(state)
+  // In five short turns, so that a pause of the computer uses up only one.
+  let tree: ReturnType<typeof ensureSyntaxTree> = null
+  for (let turn = 0; turn < 5 && !tree; turn++) {
+    tree = ensureSyntaxTree(state, upto, 20)
+  }
+  tree ??= syntaxTree(state)
   const node = tree.resolveInner(pos, -1)
   if (node.parent) return node
   const before = tree.topNode.childBefore(pos)
