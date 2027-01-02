@@ -1,8 +1,5 @@
 import type { ResultSet, Snapshot } from "@/api"
-import { needsQuotes } from "../schema-namespace"
-
-const quoted = (name: string) =>
-  needsQuotes(name) ? `"${name.replaceAll('"', '""')}"` : name
+import { sqlIdent } from "@/shared/lib/sql-ident"
 
 // The name, as SQL, of the table all the columns of a result were read from, or
 // "" when there is none: several tables, an expression, or a column renamed,
@@ -19,7 +16,7 @@ export function sourceTable(
     if (!table) continue
     const names = new Set(table.columns.map((c) => c.name))
     return columns.every((c) => names.has(c.name))
-      ? `${quoted(schema.name)}.${quoted(table.name)}`
+      ? `${sqlIdent(schema.name)}.${sqlIdent(table.name)}`
       : ""
   }
   return ""

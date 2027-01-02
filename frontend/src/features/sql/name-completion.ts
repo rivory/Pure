@@ -4,9 +4,8 @@ import type {
   CompletionResult,
 } from "@codemirror/autocomplete"
 import type { Relation, Snapshot } from "@/api"
-import { quoteIdent } from "@/features/schema/tree-rows"
+import { needsQuotes, quoteIdent } from "@/shared/lib/sql-ident"
 import { findRelation, readName, sourcesAt, start } from "./column-completion"
-import { needsQuotes } from "./schema-namespace"
 
 // The names the editor completes: the schemas, the tables of the schema the
 // sidebar shows, the aliases of the statement, and what comes after a dot.

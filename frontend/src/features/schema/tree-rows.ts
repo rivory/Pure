@@ -1,4 +1,5 @@
 import type { Relation, SchemaNode, Snapshot } from "@/api"
+import { quoteIdent } from "@/shared/lib/sql-ident"
 import { strings } from "@/shared/strings"
 
 const objectKinds = strings.schema.objectKinds
@@ -241,11 +242,6 @@ export function relationNames(snapshot: Snapshot): string[] {
     }
   }
   return names
-}
-
-// A name quoted for SQL: every identifier in double quotes.
-export function quoteIdent(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`
 }
 
 // The query that shows the first rows of a table.

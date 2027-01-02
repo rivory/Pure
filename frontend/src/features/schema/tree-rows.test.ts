@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest"
 import type { Relation, SchemaNode, Snapshot } from "@/api"
+import { quoteIdent } from "@/shared/lib/sql-ident"
 import {
   browseSql,
   flattenTree,
   matchesElsewhere,
-  quoteIdent,
   relationId,
   relationNames,
   schemaOptions,

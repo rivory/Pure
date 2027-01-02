@@ -6,8 +6,7 @@ import type {
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language"
 import type { Text } from "@codemirror/state"
 import type { Relation, Snapshot } from "@/api"
-import { quoteIdent } from "@/features/schema/tree-rows"
-import { needsQuotes } from "./schema-namespace"
+import { sqlIdent } from "@/shared/lib/sql-ident"
 
 // The columns of the tables a statement names, offered without a prefix:
 // lang-sql only offers them after "table.".
@@ -158,8 +157,6 @@ export function sourcesAt(
   return sources
 }
 
-const ident = (name: string) => (needsQuotes(name) ? quoteIdent(name) : name)
-
 export function completeColumns(snapshot: Snapshot, shown: string) {
   return (context: CompletionContext): CompletionResult | null => {
     const { doc } = context.state
@@ -189,7 +186,9 @@ export function completeColumns(snapshot: Snapshot, shown: string) {
       relation.columns.map(({ name, type }): Completion => {
         // PostgreSQL refuses a bare name that two of the tables have.
         const shared = (times.get(name) ?? 0) > 1
-        const apply = shared ? `${ident(ref)}.${ident(name)}` : ident(name)
+        const apply = shared
+          ? `${sqlIdent(ref)}.${sqlIdent(name)}`
+          : sqlIdent(name)
         return {
           label: name,
           type: "property",
