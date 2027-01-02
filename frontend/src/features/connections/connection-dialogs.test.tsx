@@ -312,7 +312,7 @@ describe("deleting a connection from the list", () => {
   it("asks first, with the focus on Cancel", async () => {
     await openList()
 
-    const dialog = await screen.findByRole("dialog", {
+    const dialog = await screen.findByRole("alertdialog", {
       name: "Delete Staging?",
     })
     expect(dialog).toHaveTextContent("Delete Staging?")
@@ -328,7 +328,7 @@ describe("deleting a connection from the list", () => {
     expect(connections.remove).not.toHaveBeenCalled()
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Delete Staging?" }),
+        screen.queryByRole("alertdialog", { name: "Delete Staging?" }),
       ).toBeNull(),
     )
   })
@@ -347,7 +347,7 @@ describe("deleting a connection from the list", () => {
     )
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Delete Staging?" }),
+        screen.queryByRole("alertdialog", { name: "Delete Staging?" }),
       ).toBeNull(),
     )
     expect(screen.queryByText("Staging")).toBeNull()
