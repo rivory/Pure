@@ -61,6 +61,21 @@ describe("createTable", () => {
       "-- A partition of s.everything",
     )
   })
+
+  it("keeps a name with line breaks inside its comment", () => {
+    const sql = createTable(
+      "s",
+      relation({
+        parentSchema: "a\rDROP TABLE x; --",
+        parent: "b\r\nDROP TABLE y; --",
+      }),
+    )
+
+    expect(sql.split(/[\r\n]/)[0]).toBe(
+      '-- A partition of "a DROP TABLE x; --"."b DROP TABLE y; --"',
+    )
+    expect(sql.split(/[\r\n]/)[1]).toBe("CREATE TABLE s.orders (")
+  })
 })
 
 describe("createView", () => {

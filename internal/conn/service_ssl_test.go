@@ -89,7 +89,7 @@ func TestUpdateChangesDatabaseAndSSLMode(t *testing.T) {
 	edit := conns[0]
 	edit.Database, edit.SSLMode = "other", "disable"
 
-	if err := svc.Update(bg, edit, creds("")); err != nil {
+	if err := svc.Update(bg, edit, creds("pw")); err != nil {
 		t.Fatal(err)
 	}
 	if last := (*tested)[len(*tested)-1]; last.Database != "other" || last.SSLMode != "disable" {

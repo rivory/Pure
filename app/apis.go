@@ -60,6 +60,7 @@ type queryService interface {
 	Find(resultID, needle string, column int, desc bool) (query.Found, error)
 	Copy(resultID, format, table string, column int, desc bool, spans []query.Span) (query.Copied, error)
 	RowIDs(resultID string, column int, desc bool, spans []query.Span) ([]int, error)
+	Locate(resultID string, added []string, column int, desc bool) ([]int, error)
 	Hold(resultID string, held bool) error
 	Export(ctx context.Context, spec query.ExportSpec, path string, report func(query.ExportProgress)) error
 	ExportPreview(spec query.ExportSpec) (string, error)
@@ -246,8 +247,9 @@ func explainTimeout(err error, timeout time.Duration) error {
 }
 
 // UpdateConnection tests and saves the new settings of a connection. An empty
-// password keeps the stored one; so does an empty SSH secret, unless the SSH
-// settings changed.
+// password keeps the stored one, and is PASSWORD_REQUIRED when the address, the
+// user, the SSH settings or the encryption changed so that it would go elsewhere.
+// An empty SSH secret keeps the stored one, unless the SSH settings changed.
 func (a *ConnectionsAPI) UpdateConnection(conn model.Connection, creds model.Credentials) error {
 	ctx, cancel := withTimeout(a.base(), connectionsTimeout)
 	defer cancel()
@@ -592,6 +594,18 @@ func (a *QueryAPI) RowIDs(resultID string, column int, desc bool, spans []query.
 	return ids, nil
 }
 
+// Locate returns the places of the rows that Apply added in a result set that was
+// read after it. added is from its result; column and desc are as in CopyResult.
+// A row that the query does not return has no place.
+func (a *QueryAPI) Locate(resultID string, added []string, column int, desc bool) ([]int, error) {
+	places, err := a.svc().Locate(resultID, added, column, desc)
+	if err != nil {
+		return nil, fail("Locate", err)
+	}
+
+	return places, nil
+}
+
 // Hold keeps a result set in memory while it has changes waiting, or lets it go.
 func (a *QueryAPI) Hold(resultID string, held bool) error {
 	return fail("Hold", a.svc().Hold(resultID, held))
@@ -616,6 +630,25 @@ func (a *QueryAPI) CellText(sessionID string, resultID string, row int, column i
 	}
 
 	return text, nil
+}
+
+// RowValues returns the values of a row for a copy of it to start from, without its
+// primary key and the columns the database fills in. A row changed since it was
+// read is a CONFLICT.
+func (a *QueryAPI) RowValues(sessionID string, resultID string, row int) ([]query.CellChange, error) {
+	s, err := a.session(sessionID)
+	if err != nil {
+		return nil, fail("RowValues", err)
+	}
+	ctx, cancel := withTimeout(a.base(), cellTimeout)
+	defer cancel()
+
+	values, err := s.RowValues(ctx, resultID, row)
+	if err != nil {
+		return nil, fail("RowValues", err)
+	}
+
+	return values, nil
 }
 
 // ExportResult asks where to save, then writes a result to that file in the

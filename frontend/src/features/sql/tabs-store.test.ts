@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import type { DeletedQuery } from "@/api"
+import { useConnectionStore } from "@/features/connections/store"
 import { useTabsStore } from "./tabs-store"
 
 const { getState, setState } = useTabsStore
@@ -101,6 +103,44 @@ describe("tabs store", () => {
       expect(getState().tabs[1].title).toBe("Query 2")
       getState().reopenTab()
       expect(getState().tabs[2]).toMatchObject({ queryText: "select 1" })
+    })
+  })
+
+  describe("the database of a new tab", () => {
+    const shop = { connectionId: "a", database: "shop" }
+    const active = () =>
+      getState().tabs.find((t) => t.id === getState().activeTabId)
+    beforeEach(() => useConnectionStore.setState({ activeKey: "a" }))
+    afterEach(() => useConnectionStore.setState({ activeKey: null }))
+
+    it("is the one of the query tab on screen", () => {
+      getState().openTab(shop)
+      getState().addTab()
+      expect(active()).toMatchObject({ ...shop, queryText: "" })
+      getState().addTab()
+      expect(active()).toMatchObject(shop)
+    })
+
+    it("is the one of the table on screen", () => {
+      getState().openTable({ ...shop, schema: "public", table: "orders" })
+      getState().addTab()
+      expect(active()).toMatchObject({ kind: "query", ...shop })
+    })
+
+    it("is kept when the last tab is closed", () => {
+      const id = getState().openTab(shop)
+      getState().closeTab("1")
+      getState().closeTab(id)
+      expect(getState().tabs).toHaveLength(1)
+      expect(active()).toMatchObject({ ...shop, queryText: "" })
+    })
+
+    it("is the connection's own when the tab is on another connection", () => {
+      getState().openTab(shop)
+      useConnectionStore.setState({ activeKey: "b" })
+      getState().addTab()
+      expect(active()).toMatchObject({ database: "" })
+      expect(active()).not.toHaveProperty("connectionId")
     })
   })
 
@@ -242,5 +282,59 @@ describe("the structure tab of a table", () => {
     const { tabs, activeTabId } = useTabsStore.getState()
     expect(tabs).toHaveLength(2)
     expect(tabs.find((t) => t.id === activeTabId)).toMatchObject(target)
+  })
+})
+
+describe("the tabs of a saved query", () => {
+  const deletion = (name: string) =>
+    ({ query: { id: 7, name } }) as unknown as DeletedQuery
+  const links = () =>
+    [...getState().tabs, ...getState().closed].map((t) =>
+      t.kind === "query" ? [t.title, t.savedId] : [],
+    )
+  const open = (title: string) =>
+    getState().openTab({ database: "", queryText: "x", title, savedId: 7 })
+
+  it("take its new name, also when they are closed", () => {
+    const id = open("Late")
+    getState().closeTab(id)
+    open("Late")
+
+    getState().renameSaved(7, "Overdue")
+
+    expect(links()).toEqual([
+      ["Query 1", undefined],
+      ["Overdue", 7],
+      ["Overdue", 7],
+    ])
+  })
+
+  it("come back to it with that deletion, and not with another of the same id", () => {
+    const first = deletion("Late")
+    const second = deletion("New")
+    open("Late")
+    getState().forgetSaved(7, first)
+    open("New")
+    getState().forgetSaved(7, second)
+
+    getState().restoreSaved(second, 7, "New")
+    expect(links()).toEqual([
+      ["Query 1", undefined],
+      ["Late", undefined],
+      ["New", 7],
+    ])
+    getState().restoreSaved(first, 8, "Late")
+    expect(links()[1]).toEqual(["Late", 8])
+  })
+
+  it("stay with what they were saved as since", () => {
+    const gone = deletion("Late")
+    const id = open("Late")
+    getState().forgetSaved(7, gone)
+    getState().setSaved(id, 9, "Mine")
+
+    getState().restoreSaved(gone, 7, "Late")
+
+    expect(links()[1]).toEqual(["Mine", 9])
   })
 })

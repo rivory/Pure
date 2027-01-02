@@ -21,6 +21,7 @@ import {
   type Width,
 } from "./column-widths"
 import { copyText, describeCell, isNumericType, typeLabel } from "./format-cell"
+import { NewRowItems, NewRows, useNewRows } from "./new-rows"
 import { ResizeHandle } from "./resize-handle"
 import type { CopyFormat } from "./copy-result-menu"
 import {
@@ -71,6 +72,7 @@ export function RowsTable({
   onSort,
   mark,
   selection,
+  reveal: revealed,
   onSelect,
   onGoTo,
   onCopy,
@@ -89,6 +91,8 @@ export function RowsTable({
   mark?: (row: number, column: number) => Mark | undefined
   // The rows selected, by their number among all of them.
   selection?: Selection
+  // The row to bring into sight once it is on screen.
+  reveal?: number
   onSelect: (selection: Selection | null) => void
   // Turns to the page of a row.
   onGoTo: (row: number) => void
@@ -106,6 +110,8 @@ export function RowsTable({
     at?: number
     // What names it in a change.
     id?: number
+    // It is a new row, named by id.
+    isNew?: boolean
   } | null>(null)
   // The cell being edited, by the number that names its row.
   const [open, setOpen] = useState<{
@@ -119,6 +125,15 @@ export function RowsTable({
   const column = target && set.columns[target.column]
 
   const count = selectedCount(selection)
+  const focusTable = () => region.current?.focus({ preventScroll: true })
+  const fresh = useNewRows({
+    setId: set.id,
+    editing,
+    selection,
+    lastColumn,
+    onOpen: (row, column) => setOpen({ setId: set.id, row, column }),
+    onPick: () => onSelect(null),
+  })
 
   // Opens the editor on a cell of the page, or says why it cannot be.
   const edit = (r: number, column: number) => {
@@ -166,7 +181,7 @@ export function RowsTable({
         }
         onClose={(keyboard) => {
           setOpen(null)
-          if (keyboard) region.current?.focus({ preventScroll: true })
+          if (keyboard) focusTable()
         }}
         onTab={(by) => tab(r, c, by)}
       />
@@ -196,7 +211,13 @@ export function RowsTable({
     if (e.target !== e.currentTarget) return
     const command = e.metaKey || e.ctrlKey
     const key = e.key.toLowerCase()
-    if (command && key === "a") {
+    const atEnd = (selection?.lead ?? -1) === set.rowCount - 1
+    const onNew = command || e.shiftKey ? null : fresh.onKey(key, atEnd)
+    if (onNew === "above") {
+      if (rows.length > 0) onSelect(only(firstRow + rows.length - 1))
+    } else if (onNew) {
+      // Done with it.
+    } else if (command && key === "a") {
       onSelect(all(set.rowCount, selection?.lead ?? firstRow))
     } else if (command && key === "c" && selection) {
       // Text selected by dragging is copied as usual.
@@ -343,7 +364,10 @@ export function RowsTable({
                   <tr
                     key={r}
                     aria-selected={isSelected(selection, firstRow + r)}
-                    className="group/row aria-selected:bg-ps-link/15"
+                    // The whole row, so that it does not scroll sideways. The
+                    // margin is for the names of the columns, which stay on top.
+                    ref={firstRow + r === revealed ? reveal : undefined}
+                    className="group/row scroll-mt-10 aria-selected:bg-ps-link/15"
                     onClick={(e) => click(e, firstRow + r)}
                     // Shift and Cmd pick rows, not text.
                     onMouseDown={(e) => {
@@ -439,6 +463,28 @@ export function RowsTable({
                     <td aria-hidden className="border-b border-ps-line" />
                   </tr>
                 ))}
+                {editing && (
+                  <NewRows
+                    set={set}
+                    editing={editing}
+                    rows={fresh}
+                    open={open?.setId === set.id ? open : null}
+                    box={box}
+                    onClick={(id, column) => {
+                      if (column !== null) lastColumn.current = column
+                      fresh.pick(id)
+                      focusTable()
+                    }}
+                    onClose={(keyboard) => {
+                      setOpen(null)
+                      if (keyboard) focusTable()
+                    }}
+                    onExpand={setExpanded}
+                    onMenu={(id, column) =>
+                      setTarget({ column, id, isNew: true })
+                    }
+                  />
+                )}
               </tbody>
             </table>
             <ValueDialog
@@ -502,15 +548,25 @@ export function RowsTable({
               ))}
             </>
           )}
-          {editing && !editing.edit.reason && target?.id !== undefined && (
-            <EditItems
+          {editing && target?.isNew && target.id !== undefined && (
+            <NewRowItems
               editing={editing}
               id={target.id}
               column={target.column}
-              value={target.row?.[target.column]}
-              selected={count > 1 ? selection : undefined}
             />
           )}
+          {editing &&
+            target?.row &&
+            target.id !== undefined &&
+            !editing.edit.reason && (
+              <EditItems
+                editing={editing}
+                id={target.id}
+                column={target.column}
+                value={target.row?.[target.column]}
+                selected={count > 1 ? selection : undefined}
+              />
+            )}
           {column && (
             <ContextMenuItem
               onSelect={() => void copy(column.name, text.copiedName)}
@@ -570,6 +626,11 @@ function EditItems({
       {(cell || change?.deleted) && (
         <ContextMenuItem onSelect={() => editing.undo(id, column)}>
           {change?.deleted ? editText.undoDelete : editText.undoCell}
+        </ContextMenuItem>
+      )}
+      {!selected && edit.canInsert && (
+        <ContextMenuItem onSelect={() => void editing.duplicate(id)}>
+          {editText.duplicateRow}
         </ContextMenuItem>
       )}
       <ContextMenuItem

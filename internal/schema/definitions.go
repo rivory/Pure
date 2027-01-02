@@ -80,7 +80,13 @@ func (s *Service) Definitions(ctx context.Context, connUUID, database string, oi
 			return err
 		})
 
-		return pool.SendBatch(ctx, &batch).Close()
+		tx, err := pool.BeginTx(ctx, readTx)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // read only
+
+		return tx.SendBatch(ctx, &batch).Close()
 	})
 	if err != nil {
 		return nil, err

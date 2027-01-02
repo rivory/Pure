@@ -1,6 +1,8 @@
 package query
 
 import (
+	"strconv"
+	"strings"
 	"sync"
 
 	"pureSQL/internal/apperr"
@@ -230,6 +232,56 @@ func (s *resultStore) rowIDs(id string, column int, desc bool, spans []Span) ([]
 		}
 	}
 	return picks, nil
+}
+
+// rowName names a row by the hashes of its key. It means nothing outside this run
+// of the application.
+func rowName(hashes []uint64) string {
+	parts := make([]string, len(hashes))
+	for i, h := range hashes {
+		parts[i] = strconv.FormatUint(h, 36)
+	}
+	return strings.Join(parts, "-")
+}
+
+// locate finds rows by their names (see ApplyResult.Added): their places in the
+// order of one column, from the first. Those the set does not have are left out.
+func (s *resultStore) locate(id string, names []string, column int, desc bool) ([]int, error) {
+	rows, order, err := s.ordered(id, column, desc)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	e := s.sets[id]
+	if e == nil {
+		s.mu.Unlock()
+		return nil, discarded()
+	}
+	hashes, info, n := e.hashes, e.edit, len(e.columns)
+	s.mu.Unlock()
+
+	out := []int{}
+	if info == nil || len(hashes) != len(rows)*n {
+		return out, nil
+	}
+	wanted := make(map[string]bool, len(names))
+	for _, name := range names {
+		wanted[name] = true
+	}
+	key := make([]uint64, len(info.key))
+	for at := range rows {
+		row := at
+		if order != nil {
+			row = order[at]
+		}
+		for i, k := range info.key {
+			key[i] = hashes[row*n+k]
+		}
+		if wanted[rowName(key)] {
+			out = append(out, at)
+		}
+	}
+	return out, nil
 }
 
 // editing returns a set of a session, to write to its table. The rows, hashes

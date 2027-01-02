@@ -54,6 +54,10 @@ export function Hold(arg1, arg2) {
   return window['go']['app']['QueryAPI']['Hold'](arg1, arg2);
 }
 
+export function Locate(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['QueryAPI']['Locate'](arg1, arg2, arg3, arg4);
+}
+
 export function OpenSession(arg1, arg2) {
   return window['go']['app']['QueryAPI']['OpenSession'](arg1, arg2);
 }
@@ -64,6 +68,10 @@ export function Preview(arg1, arg2) {
 
 export function RowIDs(arg1, arg2, arg3, arg4) {
   return window['go']['app']['QueryAPI']['RowIDs'](arg1, arg2, arg3, arg4);
+}
+
+export function RowValues(arg1, arg2, arg3) {
+  return window['go']['app']['QueryAPI']['RowValues'](arg1, arg2, arg3);
 }
 
 export function Run(arg1, arg2, arg3) {

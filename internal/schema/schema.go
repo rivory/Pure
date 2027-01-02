@@ -58,8 +58,9 @@ func (s *Service) DatabaseNames(ctx context.Context, connUUID string) ([]string,
 	return names, err
 }
 
-// databaseNamesSQL lists the databases the role may connect to.
+// databaseNamesSQL lists the databases the role may connect to. It runs outside
+// readTx, so it names the schema of what it calls.
 const databaseNamesSQL = `
-	SELECT datname FROM pg_database
-	WHERE datallowconn AND NOT datistemplate AND has_database_privilege(oid, 'CONNECT')
+	SELECT datname FROM pg_catalog.pg_database
+	WHERE datallowconn AND NOT datistemplate AND pg_catalog.has_database_privilege(oid, 'CONNECT')
 	ORDER BY datname`

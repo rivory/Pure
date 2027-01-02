@@ -125,6 +125,31 @@ describe("ConnectionEditDialog", () => {
     expect(toastSuccess).not.toHaveBeenCalled()
     expect(onUpdated).not.toHaveBeenCalled()
   })
+
+  it("says under the password why it has to be typed again", async () => {
+    const reason = "The address changed. Enter the password."
+    vi.mocked(connections.update).mockRejectedValueOnce(
+      new AppError("PASSWORD_REQUIRED", reason),
+    )
+    const user = await openEditDialog()
+
+    await user.click(screen.getByRole("tab", { name: "Security" }))
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+
+    expect(await screen.findByText(reason)).toBeVisible()
+    const password = screen.getByLabelText("Password")
+    expect(password).toHaveFocus()
+    expect(password).toBeInvalid()
+    expect(toastError).not.toHaveBeenCalled()
+
+    await user.type(password, "s3cret")
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalled())
+    expect(connections.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ uuid: local.uuid }),
+      { password: "s3cret", sshSecret: "" },
+    )
+  })
 })
 
 describe("ConnectionAddDialog", () => {

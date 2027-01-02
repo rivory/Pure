@@ -35,7 +35,7 @@ func TestDefinitionsOfARelation(t *testing.T) {
 	orders := definitions("orders")
 	wantConstraints := []NamedDefinition{
 		{"orders_total_check", "CHECK ((total > (0)::numeric))"},
-		{"to_customer", "FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE"},
+		{"to_customer", "FOREIGN KEY (customer_id) REFERENCES public.customers(id) ON DELETE CASCADE"},
 		{"orders_pkey", "PRIMARY KEY (id)"},
 	}
 	if !slices.Equal(orders.Constraints, wantConstraints) {

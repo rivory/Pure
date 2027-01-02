@@ -30,7 +30,7 @@ func TestDeleteRemovesTheRowThePasswordAndThePools(t *testing.T) {
 	if len(list) != 1 || list[0].Uuid != other.Uuid {
 		t.Errorf("list = %+v, want only the other connection", list)
 	}
-	if _, err := svc.Active(bg); err == nil {
+	if _, err := svc.Active(); err == nil {
 		t.Error("the deleted connection is still active")
 	}
 	if svc.hasPool(saved.Uuid, saved.EffectiveDatabase()) {
@@ -60,7 +60,7 @@ func TestDeleteOfAnotherConnectionKeepsTheActiveOne(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got, err := svc.Active(bg); err != nil || got.Uuid != active.Uuid {
+	if got, err := svc.Active(); err != nil || got.Uuid != active.Uuid {
 		t.Errorf("active = %v, %v", got.Uuid, err)
 	}
 }
@@ -140,7 +140,7 @@ func TestDeleteAndConnectAtOnceDoNotDeadlock(t *testing.T) {
 		t.Fatal("Delete and Connect deadlocked")
 	}
 	// Whatever the order, a deleted connection must not stay active.
-	if got, err := svc.Active(bg); err == nil {
+	if got, err := svc.Active(); err == nil {
 		t.Errorf("the deleted connection %v is active", got.Uuid)
 	}
 	if list, _ := svc.List(bg); len(list) != 0 {

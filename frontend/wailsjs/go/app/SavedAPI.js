@@ -6,6 +6,14 @@ export function Delete(arg1) {
   return window['go']['app']['SavedAPI']['Delete'](arg1);
 }
 
+export function Rename(arg1, arg2) {
+  return window['go']['app']['SavedAPI']['Rename'](arg1, arg2);
+}
+
+export function Restore(arg1) {
+  return window['go']['app']['SavedAPI']['Restore'](arg1);
+}
+
 export function Save(arg1) {
   return window['go']['app']['SavedAPI']['Save'](arg1);
 }

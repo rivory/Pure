@@ -1,10 +1,10 @@
-import { useState, type JSX } from "react"
-import { toastSuccess } from "@/shared/toast"
+import { useRef, useState, type JSX } from "react"
+import { toastError, toastSuccess } from "@/shared/toast"
 import { strings } from "@/shared/strings"
-import type { Credentials, model } from "@/api"
+import { toAppError, type Credentials, type model } from "@/api"
 import { Dialog, DialogTrigger } from "@/shared/ui/dialog"
 import { WindowContent } from "@/shared/ui/window"
-import { ConnectionForm } from "./connection-form"
+import { ConnectionForm, type ConnectionFormHandle } from "./connection-form"
 import { useUpdateConnection } from "./queries"
 
 export function ConnectionEditDialog({
@@ -18,24 +18,39 @@ export function ConnectionEditDialog({
   onUpdated?: (connection: model.Connection) => void
 }) {
   const [open, setOpen] = useState(false)
+  // Why the saved password is not used with the new settings.
+  const [passwordError, setPasswordError] = useState<string>()
+  const form = useRef<ConnectionFormHandle>(null)
   const updateConnection = useUpdateConnection()
 
+  function changeOpen(next: boolean) {
+    setPasswordError(undefined)
+    setOpen(next)
+  }
+
   async function save(updated: model.Connection, creds: Credentials) {
+    setPasswordError(undefined)
     try {
       await updateConnection.mutateAsync({ connection: updated, creds })
       toastSuccess(
         strings.connections.edit.updatedTitle,
         strings.connections.edit.updatedDescription,
       )
-      setOpen(false)
+      changeOpen(false)
       onUpdated?.(updated)
-    } catch {
-      // The query client shows the error toast (see useUpdateConnection).
+    } catch (error) {
+      const { code, message } = toAppError(error)
+      if (code !== "PASSWORD_REQUIRED") {
+        toastError(error, strings.connections.connectionErrorTitle)
+        return
+      }
+      setPasswordError(message)
+      form.current?.focusPassword()
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>
       <WindowContent
         title={strings.connections.edit.title}
@@ -44,12 +59,14 @@ export function ConnectionEditDialog({
         className="h-[640px] sm:max-w-[640px]"
       >
         <ConnectionForm
+          ref={form}
           mode="edit"
           connection={connection}
           submitLabel={strings.connections.edit.submit}
           pending={updateConnection.isPending}
           onSubmit={save}
-          onCancel={() => setOpen(false)}
+          onCancel={() => changeOpen(false)}
+          passwordError={passwordError}
         />
       </WindowContent>
     </Dialog>

@@ -1,7 +1,16 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { connections, history, query, saved as savedApi, schema } from "@/api"
+import {
+  AppError,
+  connections,
+  history,
+  query,
+  saved as savedApi,
+  schema,
+  type DeletedQuery,
+} from "@/api"
 import App from "@/App"
 import { useUiStore } from "@/app/ui-store"
 import { connectionKey } from "@/features/connections/connection-key"
@@ -22,7 +31,13 @@ vi.mock("@/api", async (importOriginal) => ({
   },
   schema: { getSnapshot: vi.fn(), listDatabaseNames: vi.fn() },
   history: { search: vi.fn() },
-  saved: { search: vi.fn(), save: vi.fn(), remove: vi.fn() },
+  saved: {
+    search: vi.fn(),
+    save: vi.fn(),
+    rename: vi.fn(),
+    remove: vi.fn(),
+    restore: vi.fn(),
+  },
   query: {
     run: vi.fn(),
     newRunId: () => "run",
@@ -38,6 +53,8 @@ vi.mock("@/api", async (importOriginal) => ({
 
 beforeEach(() => {
   vi.resetAllMocks()
+  // sonner shows those of the last test again.
+  toast.dismiss()
   vi.mocked(connections.list).mockResolvedValue([])
   vi.mocked(schema.getSnapshot).mockResolvedValue(makeSnapshot())
   vi.mocked(schema.listDatabaseNames).mockResolvedValue([])
@@ -424,6 +441,14 @@ describe("saved queries", () => {
     sql: "select * from orders",
   })
 
+  const deletion = () =>
+    ({
+      query: report(),
+      origin: "user",
+      createdAt: "c",
+      updatedAt: "u",
+    }) as DeletedQuery
+
   async function app() {
     vi.mocked(connections.list).mockResolvedValue([saved])
     vi.mocked(savedApi.search).mockResolvedValue([report()])
@@ -477,7 +502,7 @@ describe("saved queries", () => {
 
   it("is deleted after a confirmation, and its tab no longer saves over it", async () => {
     const user = await app()
-    vi.mocked(savedApi.remove).mockResolvedValue(undefined)
+    vi.mocked(savedApi.remove).mockResolvedValue(deletion())
     useTabsStore.getState().setSaved("1", 7, "Late orders")
 
     await openWithKeys(user)
@@ -488,6 +513,116 @@ describe("saved queries", () => {
 
     await waitFor(() => expect(savedApi.remove).toHaveBeenCalledWith(7))
     await waitFor(() => expect(active()).not.toHaveProperty("savedId", 7))
+  })
+
+  // Deletes the query of the active tab, up to the toast.
+  async function deleteIt() {
+    const user = await app()
+    vi.mocked(savedApi.remove).mockResolvedValue(deletion())
+    useTabsStore.getState().setSaved("1", 7, "Late orders")
+    await openWithKeys(user)
+    await user.click(
+      await screen.findByRole("button", { name: "Delete Late orders" }),
+    )
+    await user.click(await screen.findByRole("button", { name: "Delete" }))
+    await screen.findByText('Deleted "Late orders".')
+    return user
+  }
+
+  it("comes back with Undo, and its tab saves to it again", async () => {
+    const user = await deleteIt()
+    // Under another id, when a newer query has the old one.
+    vi.mocked(savedApi.restore).mockResolvedValue({ ...report(), id: 9 })
+
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+
+    await screen.findByText('"Late orders" is back.')
+    expect(savedApi.restore).toHaveBeenCalledWith(deletion())
+    expect(active()).toMatchObject({ savedId: 9, title: "Late orders" })
+  })
+
+  it("stays within reach when its name was taken before Undo", async () => {
+    const user = await deleteIt()
+    vi.mocked(savedApi.restore)
+      .mockRejectedValueOnce(new AppError("VALIDATION", "That name is used."))
+      .mockResolvedValueOnce(report())
+
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+    await screen.findByText('Could not bring back "Late orders"')
+    expect(screen.getByText("That name is used.")).toBeInTheDocument()
+    expect(active()).not.toHaveProperty("savedId", 7)
+    await user.click(screen.getByRole("button", { name: "Try again" }))
+
+    await waitFor(() => expect(active()).toHaveProperty("savedId", 7))
+  })
+
+  const field = () => screen.getByRole("textbox", { name: "New name" })
+
+  it("is renamed with F2, and so is its tab", async () => {
+    const user = await app()
+    useTabsStore.getState().setSaved("1", 7, "Late orders")
+    vi.mocked(savedApi.rename).mockResolvedValue(undefined)
+    await openWithKeys(user)
+    await screen.findByRole("option", { name: /Late orders/ })
+
+    await user.keyboard("{F2}")
+    expect(field()).toHaveFocus()
+    // The whole name is selected: typing replaces it.
+    vi.mocked(savedApi.search).mockResolvedValue([
+      { ...report(), name: "Overdue" },
+    ])
+    await user.keyboard("Overdue{Enter}")
+
+    await waitFor(() => expect(input()).toHaveFocus())
+    expect(savedApi.rename).toHaveBeenCalledWith(7, "Overdue")
+    expect(active().title).toBe("Overdue")
+    await waitFor(() => expect(selected()).toHaveTextContent("Overdue"))
+
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+    await waitFor(() =>
+      expect(savedApi.rename).toHaveBeenLastCalledWith(7, "Late orders"),
+    )
+    await waitFor(() => expect(active().title).toBe("Late orders"))
+  })
+
+  it("is renamed with its button, which says why a name is refused", async () => {
+    const user = await app()
+    vi.mocked(savedApi.rename).mockRejectedValue(
+      new AppError("VALIDATION", "A saved query is already called that."),
+    )
+    await openWithKeys(user)
+    await user.click(
+      await screen.findByRole("button", { name: "Rename Late orders" }),
+    )
+
+    await user.clear(field())
+    await user.keyboard("{Enter}")
+    expect(screen.getByRole("alert")).toHaveTextContent("Type a name.")
+    expect(savedApi.rename).not.toHaveBeenCalled()
+
+    await user.type(field(), "Taken")
+    expect(screen.queryByRole("alert")).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Rename" }))
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("already called"),
+    )
+    expect(field()).toHaveFocus()
+    expect(field()).toHaveAccessibleDescription(/already called/)
+  })
+
+  it("keeps its name on Escape, which leaves the palette open", async () => {
+    const user = await app()
+    await openWithKeys(user)
+    await screen.findByRole("option", { name: /Late orders/ })
+    await user.keyboard("{F2}x{Escape}")
+
+    expect(screen.queryByRole("textbox", { name: "New name" })).toBeNull()
+    expect(palette()).not.toBeNull()
+    expect(input()).toHaveFocus()
+    expect(savedApi.rename).not.toHaveBeenCalled()
+
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(palette()).toBeNull())
   })
 })
 

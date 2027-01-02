@@ -155,12 +155,12 @@ func TestTestSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	edit := saved
-	edit.Host = "other.example.com"
+	edit.Database = "other"
 	if err := svc.TestSettings(bg, edit, creds("")); err != nil {
 		t.Fatal(err)
 	}
-	if last().Password != "old" || last().Host != "other.example.com" {
-		t.Errorf("tested %q on %s, want the known password on the new host", last().Password, last().Host)
+	if last().Password != "old" || last().Database != "other" {
+		t.Errorf("tested %q on %s, want the known password on the new database", last().Password, last().Database)
 	}
 	if err := svc.TestSettings(bg, edit, creds("new")); err != nil {
 		t.Fatal(err)
@@ -168,21 +168,21 @@ func TestTestSettings(t *testing.T) {
 	if got, _ := sec.Get(saved.Uuid.String()); got != "old" {
 		t.Errorf("secret = %q, want old: a test saves nothing", got)
 	}
-	if conns, _ := svc.List(bg); conns[0].Host != saved.Host {
-		t.Errorf("host = %q, want %q: a test saves nothing", conns[0].Host, saved.Host)
+	if conns, _ := svc.List(bg); conns[0].Database != saved.Database {
+		t.Errorf("database = %q, want %q: a test saves nothing", conns[0].Database, saved.Database)
 	}
 
 	// The secret of an SSH server does not follow to another one.
 	tunneled := saved
 	tunneled.SSH = model.SSH{Enabled: true, Host: "one.example.com", Port: 22, User: "me", Auth: "password"}
-	if err := svc.Update(bg, tunneled, model.Credentials{SSHSecret: "ssh"}); err != nil {
+	if err := svc.Update(bg, tunneled, model.Credentials{Password: "old", SSHSecret: "ssh"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.TestSettings(bg, tunneled, creds("")); err != nil || last().SSHSecret != "ssh" {
 		t.Errorf("err = %v, SSH secret %q, want the known one", err, last().SSHSecret)
 	}
 	tunneled.SSH.Host = "two.example.com"
-	if err := svc.TestSettings(bg, tunneled, creds("")); err != nil || last().SSHSecret != "" {
+	if err := svc.TestSettings(bg, tunneled, creds("old")); err != nil || last().SSHSecret != "" {
 		t.Errorf("err = %v, SSH secret %q, want none for another server", err, last().SSHSecret)
 	}
 

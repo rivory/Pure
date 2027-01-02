@@ -33,7 +33,7 @@ const sshHostSchema = z.object({
 })
 export type SSHHost = z.infer<typeof sshHostSchema>
 
-// The JSON encoding of apperr.Error (see apperr.WireJSON).
+// The JSON encoding of apperr.Error (see apperr.Format).
 const wireSchema = z.object({
   code: z.enum(APP_ERROR_CODES),
   message: z.string(),
