@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import type { DeletedQuery } from "@/api"
+import { useConnectionStore } from "@/features/connections/store"
 import { strings } from "@/shared/strings"
 
 // A tab of the content area. `kind` tells which view it shows. Only query tabs
@@ -39,7 +40,8 @@ interface TabsState {
   // The tab just opened, whose editor takes the focus when it mounts.
   focusTabId: string | null
   clearFocusRequest: () => void
-  // Opens a new, empty query tab and makes it the active one.
+  // Opens a new, empty query tab on the database of the active one, and makes it
+  // the active one.
   addTab: () => void
   // Opens a query tab on a database, with some text, and makes it the active
   // one. It returns the id of the tab.
@@ -117,6 +119,16 @@ function nextId(tabs: Tab[]): string {
   return String(Math.max(...used, ...ids, 0) + 1)
 }
 
+// The database a new tab takes over from the one on screen. Not when that one is
+// on another connection than the sidebar: the database may not exist there.
+function sameDatabase(tab: Tab | undefined) {
+  if (!tab?.database) return {}
+  const { activeKey } = useConnectionStore.getState()
+  return tab.connectionId && tab.connectionId === activeKey
+    ? { database: tab.database, connectionId: tab.connectionId }
+    : {}
+}
+
 // How many closed tabs can be reopened.
 const MAX_CLOSED = 10
 
@@ -154,11 +166,15 @@ export const useTabsStore = create<TabsState>((set) => ({
   clearFocusRequest: () => set({ focusTabId: null }),
 
   addTab: () =>
-    set(({ tabs }) => {
+    set(({ tabs, activeTabId }) => {
       const id = nextId(tabs)
+      const active = tabs.find((t) => t.id === activeTabId)
 
       return {
-        tabs: [...tabs, newQueryTab(id, { title: nextTitle(tabs) })],
+        tabs: [
+          ...tabs,
+          newQueryTab(id, { title: nextTitle(tabs), ...sameDatabase(active) }),
+        ],
         activeTabId: id,
         focusTabId: id,
       }
@@ -208,7 +224,12 @@ export const useTabsStore = create<TabsState>((set) => ({
       const remaining =
         left.length > 0
           ? left
-          : [newQueryTab(nextId(tabs), { title: nextTitle([]) })]
+          : [
+              newQueryTab(nextId(tabs), {
+                title: nextTitle([]),
+                ...sameDatabase(tabs[0]),
+              }),
+            ]
       const next = remaining[remaining.length - 1]
 
       return {
