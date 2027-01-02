@@ -38,6 +38,7 @@ func TestSplit(t *testing.T) {
 		{"parameter is not a dollar quote", "select $1; select $2", []string{"select $1", "select $2"}},
 		{"dollar inside a name", "select a$b$c; select 2", []string{"select a$b$c", "select 2"}},
 		{"line comment", "select 1 -- a; b\n; select 2", []string{"select 1 -- a; b", "select 2"}},
+		{"line comment that a carriage return ends", "select 1 -- a; b\r; select 2", []string{"select 1 -- a; b", "select 2"}},
 		{"block comment", "select 1 /* a; b */; select 2", []string{"select 1 /* a; b */", "select 2"}},
 		{"nested block comment", "select 1 /* a /* b; */ c; */; select 2", []string{"select 1 /* a /* b; */ c; */", "select 2"}},
 		{"comment-only piece is dropped", "-- note\n; /* x */ ; select 1", []string{"select 1"}},

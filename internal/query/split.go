@@ -110,8 +110,10 @@ func escapedString(s string, i int) bool {
 	return i < 2 || !isIdentPart(s[i-2])
 }
 
+// skipLineComment skips a -- .. comment. PostgreSQL ends one at a carriage return
+// too: going on to the line feed would hide what the server runs from the checks.
 func skipLineComment(s string, i int) int {
-	for i < len(s) && s[i] != '\n' {
+	for i < len(s) && s[i] != '\n' && s[i] != '\r' {
 		i++
 	}
 	return i

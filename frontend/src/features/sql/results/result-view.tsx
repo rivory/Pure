@@ -19,6 +19,7 @@ import { ExportButton } from "./export-dialog"
 import { selectedCount } from "./selection"
 import { RowsFooter } from "./rows-footer"
 import { RowsTable, type Mark } from "./rows-table"
+import { AddRowButton } from "./new-rows"
 import { StagedBar } from "./staged-bar"
 import { useStagedStore } from "./staged-store"
 import { useEditing } from "./use-editing"
@@ -335,6 +336,7 @@ function SetView({
         sort={sort}
         mark={mark}
         selection={run.selection[set.id]}
+        reveal={run.reveal[set.id]}
         onSelect={(rows) => select(tabId, set.id, rows)}
         onGoTo={(row) => {
           const to = Math.floor(row / size)
@@ -390,11 +392,23 @@ function Done({
   const find = useFind(tabId, shownSet)
   const selected = selectedCount(shownSet && run.selection[shownSet.id])
   const selectedHint = selected > 0 ? ` · ${text.rowsSelected(selected)}` : ""
-  const tools = shownSet && shownSet.rowCount > 0 && (
+  const hasRows = !!shownSet && shownSet.rowCount > 0
+  const tools = shownSet && (
     <>
-      <FindBar find={find} />
-      <CopyResultMenu tabId={tabId} set={shownSet} />
-      <ExportButton key={shownSet.id} tabId={tabId} set={shownSet} />
+      {hasRows && <FindBar find={find} />}
+      {/* A table without rows needs it the most. */}
+      <AddRowButton
+        tabId={tabId}
+        set={shownSet}
+        disabled={run.phase === "running"}
+        alone={!hasRows}
+      />
+      {hasRows && (
+        <>
+          <CopyResultMenu tabId={tabId} set={shownSet} />
+          <ExportButton key={shownSet.id} tabId={tabId} set={shownSet} />
+        </>
+      )}
     </>
   )
   if (!result) return null

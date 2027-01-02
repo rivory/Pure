@@ -2,6 +2,7 @@ package conn
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -72,11 +73,22 @@ func save(t *testing.T, svc *Service, conn model.Connection) model.Connection {
 	return conn
 }
 
+// Active returns the settings of the active connection, password included.
+func (c *Service) Active() (model.Connection, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	if c.active == nil {
+		return model.Connection{}, errors.New("no active connection")
+	}
+	return *c.active, nil
+}
+
 // ping reaches the server through the pool of the active connection, the way
 // the schema and query services do.
 func ping(svc *Service) error {
 	ctx := context.Background()
-	c, err := svc.Active(ctx)
+	c, err := svc.Active()
 	if err != nil {
 		return err
 	}

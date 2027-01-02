@@ -7,6 +7,16 @@ export * as tabs from "./tabs"
 export * as history from "./history"
 export type { PastRun } from "./history"
 export * as saved from "./saved"
+export * as csvImport from "./csv-import"
+export type {
+  CsvFile,
+  CsvOptions,
+  CsvPreview,
+  CsvProgress,
+  CsvSpec,
+  CsvTable,
+  CsvTarget,
+} from "./csv-import"
 export type { DeletedQuery, QueryToSave, SavedQuery } from "./saved"
 export type { ExportProgress, ExportSpec } from "./query"
 export * as appWindow from "./window"

@@ -146,7 +146,7 @@ describe("toAppError", () => {
   })
 })
 
-// The exact strings Go sends since apperr.WireJSON is on, copied from
+// The exact strings Go sends (apperr.Format), copied from
 // TestWireFormatLiterals in internal/apperr/apperr_test.go. Change both
 // together: a renamed field breaks one side.
 describe("the JSON Go sends (internal/apperr)", () => {

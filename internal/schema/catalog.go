@@ -156,7 +156,7 @@ func read(ctx context.Context, pool *pgxpool.Pool, database string) (*Snapshot, 
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	tx, err := pool.BeginTx(ctx, readTx)
 	if err != nil {
 		return nil, err
 	}

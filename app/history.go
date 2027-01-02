@@ -88,7 +88,7 @@ func (a *HistoryAPI) recordChanges(connUUID, database, sql string, started time.
 	case res.Failed != nil:
 		entry.Error = res.Failed.Message
 	default:
-		entry.Rows = int64(res.Updated + res.Deleted)
+		entry.Rows = int64(res.Updated + res.Deleted + res.Inserted)
 	}
 	a.save(entry, started)
 }

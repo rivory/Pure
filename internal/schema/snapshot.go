@@ -25,15 +25,6 @@ type Schema struct {
 	Objects []SchemaObject `json:"objects"`
 }
 
-// Object kinds.
-const (
-	ObjectFunction  = "function"
-	ObjectProcedure = "procedure"
-	ObjectAggregate = "aggregate"
-	ObjectSequence  = "sequence"
-	ObjectEnum      = "enum"
-)
-
 // SchemaObject is a schema object other than a relation, shown in the tree by name.
 type SchemaObject struct {
 	Name string `json:"name"`

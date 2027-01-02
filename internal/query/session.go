@@ -174,7 +174,6 @@ type Session struct {
 	cancel  context.CancelFunc // of the run in progress
 	closed  bool
 	broken  error
-	tx      TxStatus
 	notices []Notice
 	dropped int
 	noting  bool // a statement is running: notices are kept
@@ -186,7 +185,7 @@ type Session struct {
 }
 
 func newSession(e *Engine, cs *conn.Session, id string) *Session {
-	return &Session{engine: e, cs: cs, id: id, tx: TxIdle, stop: make(chan struct{})}
+	return &Session{engine: e, cs: cs, id: id, stop: make(chan struct{})}
 }
 
 // ID identifies the session to the frontend.
@@ -196,14 +195,6 @@ func (s *Session) ID() string { return s.id }
 // on.
 func (s *Session) Connection() (id, database string) {
 	return s.cs.ConnectionID().String(), s.cs.Database()
-}
-
-// TxStatus is the state after the last run.
-func (s *Session) TxStatus() TxStatus {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return s.tx
 }
 
 func (s *Session) onNotice(_ *pgconn.PgConn, n *pgconn.Notice) {
@@ -230,7 +221,7 @@ func (s *Session) watch() {
 	case <-s.cs.Done():
 		s.mu.Lock()
 		if s.broken == nil {
-			s.broken = apperr.New(apperr.CodeConnRefused, "This connection was changed or removed. Open the tab again.")
+			s.broken = conn.ErrChanged
 		}
 		if s.cancel != nil {
 			s.cancel()
@@ -259,7 +250,10 @@ func (s *Session) Close(ctx context.Context) error {
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
 
-	if s.broken == nil && s.cs.Conn.PgConn().TxStatus() != 'I' {
+	s.mu.Lock()
+	broken := s.broken != nil
+	s.mu.Unlock()
+	if !broken && s.cs.Conn.PgConn().TxStatus() != 'I' {
 		rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		_, _ = s.cs.Conn.Exec(rctx, "ROLLBACK")
 		cancel()
@@ -380,10 +374,6 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 	res.DurationMs = ms(time.Since(started))
 	res.TxStatus = txStatus(s.cs.Conn.PgConn().TxStatus())
 	res.TxStatements, res.TxStartedAt = s.txStatements, s.txStartedAt
-
-	s.mu.Lock()
-	s.tx = res.TxStatus
-	s.mu.Unlock()
 	return res, nil
 }
 

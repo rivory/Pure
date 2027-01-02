@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 
 	"pureSQL/internal/model"
@@ -110,4 +111,45 @@ func Role(t testing.TB, server model.Connection) model.Connection {
 func TerminateBackends(t testing.TB, server model.Connection, role string) {
 	t.Helper()
 	Admin(t, server, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '`+role+`'`)
+}
+
+// Shadow puts a trojan in the schema public of a database for every operator
+// and function the application calls in its own SQL, for each of a list of
+// types and of those given: overloads that raise an exception. One that matches
+// the arguments better than what pg_catalog has is what PostgreSQL runs, so SQL
+// that leaves the choice open fails (the class of CVE-2018-1058). They return
+// bytea, so that most of it already fails before it reads a row.
+func Shadow(t testing.TB, server model.Connection, database string, types ...string) {
+	t.Helper()
+	all := append([]string{
+		"bool", `"char"`, "int2", "int4", "int8", "oid", "name", "text", "varchar", "bpchar", "regclass", "regtype",
+		"oidvector", "int2[]", "oid[]", "text[]",
+	}, types...)
+	AdminIn(t, server, database, `
+		DO $do$
+		DECLARE
+			a text; b text; n text;
+			body text := $$LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''shadowed by public''; END'$$;
+		BEGIN
+			PERFORM set_config('search_path', 'pg_catalog, public', true);
+			FOREACH a IN ARRAY string_to_array('`+strings.Join(all, ";")+`', ';') LOOP
+				FOREACH n IN ARRAY ARRAY['unnest', 'cardinality', 'array_agg', 'quote_ident', 'pg_partition_tree',
+				                         'pg_partition_ancestors', 'row_security_active', 'pg_get_indexdef',
+				                         'pg_get_viewdef', 'pg_get_constraintdef', 'count'] LOOP
+					EXECUTE format('CREATE FUNCTION public.%I(%s) RETURNS bytea %s', n, a, body);
+				END LOOP;
+				FOREACH b IN ARRAY string_to_array('`+strings.Join(all, ";")+`', ';') LOOP
+					EXECUTE format('CREATE FUNCTION public.trojan(%s, %s) RETURNS bytea %s', a, b, body);
+					FOREACH n IN ARRAY ARRAY['=', '<>', '<', '>', '<=', '>=', '||', '~', '!~', '@>', '+', '-'] LOOP
+						EXECUTE format('CREATE OPERATOR public.%s (LEFTARG = %s, RIGHTARG = %s, FUNCTION = public.trojan)', n, a, b);
+					END LOOP;
+					-- None of these has another type second.
+					CONTINUE WHEN b NOT IN ('bool', 'int2', 'int4', 'oid', 'name', 'text', 'varchar');
+					FOREACH n IN ARRAY ARRAY['format_type', 'pg_get_expr', 'pg_get_viewdef', 'generate_series',
+					                         'has_schema_privilege', 'has_table_privilege', 'has_database_privilege'] LOOP
+						EXECUTE format('CREATE FUNCTION public.%I(%s, %s) RETURNS bytea %s', n, a, b, body);
+					END LOOP;
+				END LOOP;
+			END LOOP;
+		END $do$`)
 }

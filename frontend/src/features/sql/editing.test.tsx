@@ -588,7 +588,7 @@ describe("the review", () => {
     await user.click(await screen.findByRole("button", { name: /^Apply/ }))
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "violates check c Nothing was written.",
+      "violates check c. Nothing was written.",
     )
   })
 

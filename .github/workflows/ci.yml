@@ -296,9 +296,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The version the app is packaged with, so that its own holes are reported.
+      # From go.mod, setup-go takes the toolchain line, not the go line.
       - uses: actions/setup-go@v7
         with:
-          go-version: stable
+          go-version-file: go.mod
 
       - uses: actions/setup-node@v7
         with:

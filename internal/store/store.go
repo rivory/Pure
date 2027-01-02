@@ -127,21 +127,7 @@ func (s *Store) ListConnections(ctx context.Context) ([]Connection, error) {
 // connection goes last. UpdatedAt is always set to the current time, and
 // CreatedAt defaults to it when zero.
 func (s *Store) SaveConnection(ctx context.Context, c Connection) error {
-	return upsertConnection(ctx, s.db, c, time.Now())
-}
-
-// DeleteConnection removes the connection. Its history and saved queries are
-// kept, detached from it. Deleting a missing connection is not an error.
-func (s *Store) DeleteConnection(ctx context.Context, id string) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM connections WHERE id = ?", id)
-	return err
-}
-
-type execer interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-}
-
-func upsertConnection(ctx context.Context, ex execer, c Connection, now time.Time) error {
+	now := time.Now()
 	if c.ID == "" {
 		return errors.New("connection id is empty")
 	}
@@ -149,7 +135,7 @@ func upsertConnection(ctx context.Context, ex execer, c Connection, now time.Tim
 		c.CreatedAt = now
 	}
 
-	_, err := ex.ExecContext(ctx, `
+	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO connections (id, seq, name, type, host, port, username, database, ssl_mode, ssl_root_cert, save_password, read_only, statement_timeout, production, ssh_enabled, ssh_host, ssh_port, ssh_user, ssh_auth, ssh_key_path, created_at, updated_at)
 		VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM connections), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
@@ -178,6 +164,13 @@ func upsertConnection(ctx context.Context, ex execer, c Connection, now time.Tim
 	}
 
 	return nil
+}
+
+// DeleteConnection removes the connection. Its history and saved queries are
+// kept, detached from it. Deleting a missing connection is not an error.
+func (s *Store) DeleteConnection(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM connections WHERE id = ?", id)
+	return err
 }
 
 func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }

@@ -10,7 +10,9 @@ func TestMaskSecrets(t *testing.T) {
 		"select dblink('host=h password=s3 user=u', 'q')":  "select dblink('host=h password=*** user=u', 'q')",
 		"options (user 'u', password 'p''q')":              "options (user 'u', password '***')",
 		"select password from users where id = 1":          "select password from users where id = 1",
-		"update users set password = 'x' where name = 'y'": "update users set password = '***' where name = 'y'",
+		"update users set password = 'x' where name = 'y'": "update users set password = 'x' where name = 'y'",
+		"update users set password='x'":                    "update users set password='x'",
+		"select dblink('host=h password=''a b'' user=u')":  "select dblink('host=h password=*** user=u')",
 	} {
 		if got := MaskSecrets(in); got != want {
 			t.Errorf("MaskSecrets(%q) = %q, want %q", in, got, want)

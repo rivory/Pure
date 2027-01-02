@@ -87,6 +87,16 @@ export function toggle(
   return spans.length ? { spans, anchor: row, lead: row } : null
 }
 
+// These rows, in order, and the first is the one last gone to.
+export const picked = (rows: number[]): Selection => ({
+  spans: rows.reduce<Span[]>(
+    (spans, row) => add(spans, { from: row, to: row }),
+    [],
+  ),
+  anchor: rows[0],
+  lead: rows[0],
+})
+
 export const all = (total: number, lead = 0): Selection => ({
   spans: [{ from: 0, to: total - 1 }],
   anchor: 0,
