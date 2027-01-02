@@ -211,6 +211,18 @@ func (c *Service) closeAllSessions() {
 	}
 }
 
+// SessionPIDs are the server processes of the sessions of a connection.
+func (c *Service) SessionPIDs(id uuid.UUID) []int32 {
+	c.sessionsMu.Lock()
+	defer c.sessionsMu.Unlock()
+
+	pids := []int32{}
+	for s := range c.sessions[id] {
+		pids = append(pids, int32(s.Conn.PgConn().PID()))
+	}
+	return pids
+}
+
 // SessionCount is how many sessions the connection has open. For tests.
 func (c *Service) SessionCount(id uuid.UUID) int {
 	c.sessionsMu.Lock()

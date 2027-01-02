@@ -1628,3 +1628,54 @@ export namespace store {
 
 }
 
+export namespace tableaction {
+	
+	export class Result {
+	    done: boolean;
+	    dependents: string[];
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Result(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.done = source["done"];
+	        this.dependents = source["dependents"];
+	        this.message = source["message"];
+	    }
+	}
+	export class Spec {
+	    connectionUuid: string;
+	    database: string;
+	    action: string;
+	    oid: number;
+	    kind: string;
+	    schema: string;
+	    name: string;
+	    newName: string;
+	    dependents: string[];
+	    confirmed: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Spec(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.connectionUuid = source["connectionUuid"];
+	        this.database = source["database"];
+	        this.action = source["action"];
+	        this.oid = source["oid"];
+	        this.kind = source["kind"];
+	        this.schema = source["schema"];
+	        this.name = source["name"];
+	        this.newName = source["newName"];
+	        this.dependents = source["dependents"];
+	        this.confirmed = source["confirmed"];
+	    }
+	}
+
+}
+
