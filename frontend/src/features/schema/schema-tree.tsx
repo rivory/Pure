@@ -87,7 +87,10 @@ export function SchemaTree({ database }: { database: string }) {
   const activeKey = useConnectionStore((s) => s.activeKey)
   const scope = treeScope(activeKey, database)
   const { data: snapshot, error, isPending, refetch } = useSnapshot(database)
-  const refresh = useRefreshSnapshot(database)
+  const refresh = useRefreshSnapshot()
+  const readAgain = () => {
+    if (activeKey) refresh.mutate({ connectionKey: activeKey, database })
+  }
 
   const openIds = useExpandStore((s) => s.open[scope])
   const filter = useExpandStore((s) => s.filter)
@@ -276,10 +279,7 @@ export function SchemaTree({ database }: { database: string }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              disabled={refresh.isPending}
-              onSelect={() => refresh.mutate()}
-            >
+            <DropdownMenuItem disabled={refresh.isPending} onSelect={readAgain}>
               {text.refresh}
             </DropdownMenuItem>
             <DropdownMenuCheckboxItem
@@ -447,7 +447,7 @@ export function SchemaTree({ database }: { database: string }) {
                   {text.copyName}
                 </ContextMenuItem>
               )}
-              <ContextMenuItem onSelect={() => refresh.mutate()}>
+              <ContextMenuItem onSelect={readAgain}>
                 {text.refresh}
               </ContextMenuItem>
             </ContextMenuContent>

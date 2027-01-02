@@ -87,12 +87,14 @@ describe("useRefreshSnapshot", () => {
     ])
     const { result } = renderHookWithProviders(() => ({
       snapshot: useSnapshot(""),
-      refresh: useRefreshSnapshot(""),
+      refresh: useRefreshSnapshot(),
     }))
     await waitFor(() => expect(result.current.snapshot.data).toBe(shop))
     vi.mocked(schema.getSnapshot).mockResolvedValue(fresh)
 
-    await act(() => result.current.refresh.mutateAsync())
+    await act(() =>
+      result.current.refresh.mutateAsync({ connectionKey: "a", database: "" }),
+    )
 
     expect(schema.getSnapshot).toHaveBeenLastCalledWith("a", "", true)
     await waitFor(() => expect(result.current.snapshot.data).toEqual(fresh))
@@ -229,6 +231,34 @@ describe("SchemaPanel", () => {
     await waitFor(() =>
       expect(schema.getSnapshot).toHaveBeenLastCalledWith("a", "", true),
     )
+  })
+
+  it("keeps a refresh for the connection it was asked of, when another is selected meanwhile", async () => {
+    activate("a")
+    const user = userEvent.setup()
+    renderPanel()
+    await item("orders")
+    let answer: (s: typeof shop) => void = () => undefined
+    vi.mocked(schema.getSnapshot).mockImplementation((key, _database, fresh) =>
+      fresh
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.resolve(
+            makeSnapshot([{ name: "public", tables: [{ name: `of_${key}` }] }]),
+          ),
+    )
+
+    await user.click(screen.getByRole("button", { name: "Tree options" }))
+    await user.click(screen.getByRole("menuitem", { name: "Refresh" }))
+    activate("b")
+    await item("of_b")
+    await act(async () =>
+      answer(makeSnapshot([{ name: "public", tables: [{ name: "new_a" }] }])),
+    )
+
+    expect(await item("of_b")).toBeInTheDocument()
+    expect(screen.queryByRole("treeitem", { name: "new_a" })).toBeNull()
+    activate("a")
+    expect(await item("new_a")).toBeInTheDocument()
   })
 
   it("opens a tab with the first rows of a table, and runs it, on a double click", async () => {

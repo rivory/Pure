@@ -84,15 +84,19 @@ export function useDatabaseNames() {
 }
 
 // Reads a database again, bypassing the backend's copy, and puts the answer in
-// the cache.
-export function useRefreshSnapshot(database: string) {
+// the cache. What is read is given to mutate, and not to the hook: the user can
+// select another database before the answer is there.
+export function useRefreshSnapshot() {
   const client = useQueryClient()
-  const activeKey = useConnectionStore((s) => s.activeKey)
 
   return useMutation({
-    mutationFn: () => schema.getSnapshot(activeKey ?? "", database, true),
-    onSuccess: (snapshot: Snapshot) => {
-      client.setQueryData(queryKeys.snapshot(activeKey, database), snapshot)
+    mutationFn: (of: { connectionKey: string; database: string }) =>
+      schema.getSnapshot(of.connectionKey, of.database, true),
+    onSuccess: (snapshot: Snapshot, of) => {
+      client.setQueryData(
+        queryKeys.snapshot(of.connectionKey, of.database),
+        snapshot,
+      )
     },
   })
 }
