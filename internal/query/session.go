@@ -230,7 +230,7 @@ func (s *Session) watch() {
 	case <-s.cs.Done():
 		s.mu.Lock()
 		if s.broken == nil {
-			s.broken = apperr.New(apperr.CodeConnRefused, "This connection was changed or removed. Open the tab again.")
+			s.broken = conn.ErrChanged
 		}
 		if s.cancel != nil {
 			s.cancel()
