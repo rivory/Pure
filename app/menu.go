@@ -68,6 +68,7 @@ func buildMenu(do menuActions) *menu.Menu {
 	add(file, "Save Query As…", "tabs.saveAs", shiftCmd("s"))
 	file.AddSeparator()
 	add(file, "Export Results…", "sql.export", cmd("e"))
+	add(file, "Import CSV…", "table.importCsv", nil)
 	file.AddSeparator()
 	add(file, "Close Tab", "tabs.close", cmd("w"))
 

@@ -23,4 +23,9 @@ export const queryKeys = {
   // them, so that an open list is read anew after each.
   saved: (connectionKey: string | null, needle: string, changes: number) =>
     ["saved", connectionKey, needle, changes] as const,
+  // The first rows of a CSV file to import, by how it is read, and what can be
+  // written in the table it goes into.
+  csvPreview: (token: string, options: object) =>
+    ["csv-preview", token, options] as const,
+  csvTable: (target: object) => ["csv-table", target] as const,
 }
