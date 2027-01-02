@@ -478,6 +478,25 @@ func TestCancelWhileItWaits(t *testing.T) {
 	}
 }
 
+// A trigger ends the connection of its own session, before COMMIT or during it.
+func TestALostConnection(t *testing.T) {
+	const bye = `CREATE FUNCTION bye() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN PERFORM pg_terminate_backend(pg_backend_pid()); RETURN NULL; END';
+		CREATE TABLE t (id int); INSERT INTO t VALUES (1);`
+	for message, ddl := range map[string]string{
+		"The connection was lost. Nothing was changed.": `CREATE TRIGGER bye AFTER TRUNCATE ON t EXECUTE FUNCTION bye()`,
+		msgUnknown: `CREATE TABLE log (id int);
+			CREATE CONSTRAINT TRIGGER bye AFTER INSERT ON log DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION bye();
+			CREATE FUNCTION note() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN INSERT INTO log VALUES (1); RETURN NULL; END';
+			CREATE TRIGGER note AFTER TRUNCATE ON t EXECUTE FUNCTION note()`,
+	} {
+		f := newFixture(t, bye+ddl)
+		f.refused(f.on(Empty, "public", "t"), apperr.CodeConnRefused, message)
+		if got := f.text("SELECT count(*) FROM t"); got != "1" {
+			t.Errorf("%s rows are left", got)
+		}
+	}
+}
+
 func TestReadOnly(t *testing.T) {
 	f := newFixture(t, `CREATE TABLE t (id int)`, func(c *model.Connection) { c.ReadOnly = true })
 	for _, action := range []string{Drop, Empty, Rename} {

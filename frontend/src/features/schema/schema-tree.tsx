@@ -8,6 +8,7 @@ import {
 import { flushSync } from "react-dom"
 import { Info, MoreHorizontal } from "lucide-react"
 import { toAppError } from "@/api"
+import { useActiveConnection } from "@/features/connections/queries"
 import { useConnectionStore } from "@/features/connections/store"
 import { hasRelations } from "@/features/relations/graph"
 import { useRelationsStore } from "@/features/relations/store"
@@ -30,6 +31,8 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu"
 import { Input } from "@/shared/ui/input"
@@ -37,16 +40,19 @@ import { Skeleton } from "@/shared/ui/skeleton"
 import { RelationIcon } from "./relation-icon"
 import { treeScope, useExpandStore } from "./expand-store"
 import { useRefreshSnapshot, useSnapshot } from "./queries"
+import { TableActionDialog, type ActionTarget } from "./table-action-dialog"
 import {
   browseSql,
   flattenTree,
   matchesElsewhere,
+  relationId,
   schemaOptions,
   shownSchema,
   type TreeRow,
 } from "./tree-rows"
 
 const text = strings.schema
+const actionText = strings.tableActions
 
 // The height of a row (h-7), which says where each one is.
 const ROW = 28
@@ -195,6 +201,45 @@ export function SchemaTree({ database }: { database: string }) {
       schema: row.schema,
       table: row.label,
     })
+  }
+
+  // The action being asked about. It stays while its dialog fades, and each has a
+  // number, so that the next one starts afresh.
+  const connection = useActiveConnection()
+  const [asked, setAsked] = useState<{
+    id: number
+    open: boolean
+    target: ActionTarget
+  } | null>(null)
+  const ask = (action: ActionTarget["action"], row: TreeRow) => {
+    const { relation } = row
+    if (!connection || !snapshot || !relation) return
+    afterMenu.current = () => {
+      focusRow(row.id)
+      setAsked((last) => ({
+        id: (last?.id ?? 0) + 1,
+        open: true,
+        target: {
+          action,
+          connection,
+          database,
+          databaseName: snapshot.database,
+          schema: row.schema,
+          relation,
+        },
+      }))
+    }
+  }
+  const menuActions: ActionTarget["action"][] = []
+  if (
+    menuRow?.relation &&
+    !snapshot?.schemas.find((s) => s.name === menuRow.schema)?.system
+  ) {
+    const { kind } = menuRow.relation
+    menuActions.push("rename")
+    if (kind === "matview") menuActions.push("refresh")
+    if (kind === "table" || kind === "partitioned") menuActions.push("empty")
+    menuActions.push("drop")
   }
 
   // The rows of a table, or its structure when the role may not read it.
@@ -450,6 +495,33 @@ export function SchemaTree({ database }: { database: string }) {
               <ContextMenuItem onSelect={readAgain}>
                 {text.refresh}
               </ContextMenuItem>
+              {menuRow && menuActions.length > 0 && <DropdownMenuSeparator />}
+              {menuRow &&
+                menuActions.map((action) => (
+                  <ContextMenuItem
+                    key={action}
+                    disabled={!connection || connection.readOnly}
+                    aria-describedby={
+                      connection?.readOnly ? "tree-read-only" : undefined
+                    }
+                    className={
+                      action === "drop"
+                        ? "text-ps-err focus:text-ps-err"
+                        : undefined
+                    }
+                    onSelect={() => ask(action, menuRow)}
+                  >
+                    {actionText.menu[action]}
+                  </ContextMenuItem>
+                ))}
+              {menuActions.length > 0 && connection?.readOnly && (
+                <DropdownMenuLabel
+                  id="tree-read-only"
+                  className="text-xs font-normal text-ps-muted"
+                >
+                  {actionText.readOnly}
+                </DropdownMenuLabel>
+              )}
             </ContextMenuContent>
           </ContextMenu>
         )}
@@ -466,6 +538,34 @@ export function SchemaTree({ database }: { database: string }) {
         </button>
       ))}
       <p className="flex-none px-2 text-xs text-ps-muted">{text.hint}</p>
+      {asked && (
+        <TableActionDialog
+          key={asked.id}
+          target={asked.target}
+          open={asked.open}
+          onClose={() => setAsked({ ...asked, open: false })}
+          onDone={(renamed) => {
+            const { schema, relation } = asked.target
+            if (renamed) setFocusId(relationId(schema, renamed))
+            else if (asked.target.action === "drop") {
+              const at = rows.findIndex(
+                (r) => r.id === relationId(schema, relation.name),
+              )
+              setFocusId((rows[at + 1] ?? rows[at - 1])?.id ?? null)
+            }
+          }}
+          onCloseAutoFocus={(e) => {
+            // Its row can be gone: the focus goes to the current one.
+            const { schema, relation } = asked.target
+            const id = CSS.escape(relationId(schema, relation.name))
+            if (treeRef.current?.querySelector(`[data-row-id="${id}"]`)) return
+            e.preventDefault()
+            treeRef.current
+              ?.querySelector<HTMLElement>('[tabindex="0"]')
+              ?.focus({ preventScroll: true })
+          }}
+        />
+      )}
     </div>
   )
 }

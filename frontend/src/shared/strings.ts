@@ -614,6 +614,102 @@ export const strings = {
     cannotRead: "You can't read this table",
   },
 
+  // Rename, Empty, Drop and Refresh, in the menu of the tree.
+  tableActions: {
+    menu: {
+      rename: "Rename…",
+      empty: "Empty table…",
+      drop: "Drop…",
+      refresh: "Refresh data…",
+    },
+    readOnly: "This connection is read only",
+    kinds: {
+      table: "table",
+      partitioned: "table",
+      view: "view",
+      matview: "materialized view",
+      foreign: "foreign table",
+    } as Record<string, string>,
+    title: {
+      rename: (kind: string, name: string) => `Rename the ${kind} ${name}`,
+      empty: (_: string, name: string) => `This empties ${name}`,
+      drop: (kind: string, name: string) => `This drops the ${kind} ${name}`,
+      refresh: (_: string, name: string) => `Refresh the data of ${name}`,
+    },
+    schema: "Schema",
+    name: "Name",
+    database: "Database",
+    connection: "Connection",
+    production: "production",
+    newName: "New name",
+    renameEffect:
+      "Views and foreign keys follow the new name. Queries and functions that have the old one in their text do not.",
+    emptyEffect: (rows: number | null) =>
+      `${rows === null ? "" : `About ${rows.toLocaleString("en-US")} ${rows === 1 ? "row" : "rows"}, from table statistics. `}It removes every row at once and runs no delete triggers.`,
+    emptyPartitions: "Its partitions are emptied too.",
+    dropEffect: {
+      table: "The table, its rows and its indexes are removed.",
+      partitioned: "The table, all its partitions and their rows are removed.",
+      view: "The view is removed. The tables it reads stay.",
+      matview:
+        "The view, the rows it keeps and its indexes are removed. The tables it reads stay.",
+      foreign:
+        "The foreign table is removed here. The table on the other server stays.",
+    } as Record<string, string>,
+    partitionOf: (parent: string) =>
+      `It is a partition of ${parent}, which loses these rows.`,
+    refreshEffect:
+      "Its query runs again and the rows it keeps are replaced. Nobody can read it until that is done.",
+    noUndo: "This cannot be undone.",
+    typeName: (name: string) => `Type ${name} to confirm`,
+    blockedTitle: {
+      drop: (name: string) => `Other objects depend on ${name}`,
+      empty: (name: string) => `Other tables have a foreign key to ${name}`,
+    },
+    says: (message: string) => `PostgreSQL says: ${message}`,
+    nothingYet: "Nothing was changed.",
+    cascadeTitle: {
+      drop: (name: string, n: number) =>
+        `This drops ${name} and what depends on it (${n})`,
+      empty: (name: string, n: number) =>
+        `This empties ${name} and ${n} more ${n === 1 ? "table" : "tables"}`,
+    },
+    dependents: {
+      drop: "What depends on it, as PostgreSQL says it",
+      empty: "These can only be emptied with it, as their rows point to it",
+    },
+    cascade: {
+      drop: "CASCADE removes all of these as well",
+      empty: "CASCADE removes every row of these as well",
+    },
+    useCascade: "Use CASCADE…",
+    cancel: "Cancel",
+    cancelling: "Cancelling…",
+    confirm: {
+      rename: () => "Rename",
+      empty: () => "Empty the table",
+      drop: (kind: string) => `Drop the ${kind}`,
+      refresh: () => "Refresh",
+    },
+    confirmCascade: {
+      drop: "Drop all of these",
+      empty: "Empty all of these",
+    },
+    running: {
+      rename: "Renaming…",
+      empty: "Emptying…",
+      drop: "Dropping…",
+      refresh: "Refreshing…",
+    },
+    done: {
+      rename: (name: string, to: string) => `Renamed ${name} to ${to}.`,
+      empty: (name: string) => `Emptied ${name}.`,
+      drop: (name: string) => `Dropped ${name}.`,
+      refresh: (name: string) => `Refreshed ${name}.`,
+    },
+    cancelled: "Cancelled. Nothing was changed.",
+  },
+
   structure: {
     show: "Show structure",
     showFor: (name: string) => `Show the structure of ${name}`,
