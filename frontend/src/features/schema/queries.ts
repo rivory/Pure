@@ -46,25 +46,24 @@ export function useDefinitions(
   snapshot: Snapshot | undefined,
   relation: Relation | undefined,
 ) {
+  const queryKey = queryKeys.definitions(
+    connectionKey,
+    database,
+    relation?.oid ?? 0,
+    String(snapshot?.readAt ?? ""),
+  )
+  // All of the key but the time of the reading.
+  const table = (key: readonly unknown[]) => key.slice(0, -1).join("|")
+
   return useQuery({
-    queryKey: queryKeys.definitions(
-      connectionKey,
-      database,
-      relation?.oid ?? 0,
-      String(snapshot?.readAt ?? ""),
-    ),
+    queryKey,
     queryFn: () =>
       schema.getDefinitions(connectionKey, database, relation?.oid ?? 0),
     enabled: relation !== undefined,
     staleTime: Infinity,
     // Those of the same table stay on screen while they are read again.
     placeholderData: (before, query) =>
-      query?.queryKey.slice(0, -1).join("|") ===
-      ["schema", connectionKey, "definitions", database, relation?.oid].join(
-        "|",
-      )
-        ? before
-        : undefined,
+      query && table(query.queryKey) === table(queryKey) ? before : undefined,
     meta: { silent: true },
   })
 }
