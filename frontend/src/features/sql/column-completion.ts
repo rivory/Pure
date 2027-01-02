@@ -72,6 +72,7 @@ export function findRelation(
       ?.relations.find((r) => r.name === name)
     if (relation) return relation
   }
+  return undefined
 }
 
 const isScope = (node: Node) =>

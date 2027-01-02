@@ -136,23 +136,28 @@ export function RowsTable({
   })
 
   // Opens the editor on a cell of the page, or says why it cannot be.
-  const edit = (r: number, column: number) => {
+  const edit = (r: number, column: number): void => {
     const id = editing?.rowIds[r]
     if (!editing || id === undefined || editing.staged[id]?.deleted) return
     const reason = whyNot(editing.edit, column)
-    if (reason !== null) return sayWhyNot(reason)
+    if (reason !== null) {
+      sayWhyNot(reason)
+      return
+    }
     const value = rows[r][column]
     if (
       !editing.staged[id]?.cells[column] &&
       typeof value === "string" &&
       lineBreak(value) === null
-    )
-      return sayWhyNot(editText.lineBreaks)
+    ) {
+      sayWhyNot(editText.lineBreaks)
+      return
+    }
     setOpen({ setId: set.id, row: id, column })
   }
 
   // The next cell of the row that can be edited, or the table when none is left.
-  const tab = (r: number, from: number, by: 1 | -1) => {
+  const tab = (r: number, from: number, by: 1 | -1): void => {
     for (let c = from + by; c >= 0 && c < set.columns.length; c += by) {
       if (editing && whyNot(editing.edit, c) === null) return edit(r, c)
     }

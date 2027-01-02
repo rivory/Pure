@@ -19,7 +19,7 @@ Object.defineProperty(window, "matchMedia", {
   }),
 })
 
-// Radix's scroll area measures itself with a ResizeObserver, which jsdom lacks.
+// Radix measures with a ResizeObserver, which jsdom lacks.
 globalThis.ResizeObserver = class {
   observe() {}
   unobserve() {}
