@@ -859,6 +859,9 @@ export const strings = {
       ]
         .filter(Boolean)
         .join(" "),
+    cancelledUnsent: "Cancelled",
+    cancelledUnsentBody:
+      "The query was not sent to the server. Nothing was changed.",
     runAgain: "Run again",
     confirmTitle: "This script changes data in bulk",
     confirmProductionTitle: "This writes to a production database",
@@ -930,8 +933,9 @@ export const strings = {
       none: "The server gave no plan: a rule turned this statement into nothing.",
       failed: "Explain failed",
       cancelled: "Cancelled",
+      // Also for one that was not sent: the connection was still being opened.
       cancelledBody: (txOpen: boolean) =>
-        `The server stopped the query. Nothing was changed.${
+        `The query was stopped. Nothing was changed.${
           txOpen ? " Your transaction is still open." : ""
         }`,
       again: "Try again",

@@ -541,10 +541,14 @@ function Cancelled({
       className="fr-in m-4 flex flex-col gap-2 rounded-lg border border-ps-line p-4"
     >
       <span className="font-medium">
-        {text.cancelledAfter(Math.round((failed?.durationMs ?? 0) / 1000))}
+        {failed
+          ? text.cancelledAfter(Math.round(failed.durationMs / 1000))
+          : text.cancelledUnsent}
       </span>
       <span className="text-ps-text2">
-        {text.cancelledBody(failed?.index ?? 0, run.txStatus !== "idle")}
+        {failed
+          ? text.cancelledBody(failed.index, run.txStatus !== "idle")
+          : text.cancelledUnsentBody}
       </span>
       <span className="flex gap-2">
         <Button type="button" onClick={onRunAgain}>

@@ -182,6 +182,25 @@ describe("QueryPane", () => {
     ).toBeInTheDocument()
   })
 
+  it("says at once that a query cancelled before the connection is open was not sent", async () => {
+    let open: (id: string) => void = () => undefined
+    vi.mocked(query.openSession).mockReturnValue(
+      new Promise((resolve) => (open = resolve)),
+    )
+    const user = renderPane("delete from orders where id = 1")
+
+    await user.click(screen.getByRole("button", { name: /^Run/ }))
+    await user.click(await screen.findByRole("button", { name: /^Cancel/ }))
+
+    expect(
+      await screen.findByText(/The query was not sent to the server/),
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /^Run ?(⌘|Ctrl)/ })).toBeEnabled()
+
+    await act(async () => open("session-1"))
+    expect(query.run).not.toHaveBeenCalled()
+  })
+
   it("shows nothing of the running state when the query answers fast", async () => {
     vi.mocked(query.run).mockResolvedValue(
       ran([statement({ set: set([[1, "Hana"]]) })]),
