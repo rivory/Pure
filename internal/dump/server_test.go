@@ -130,12 +130,12 @@ func TestSQLIsRefusedWithoutTheFixes(t *testing.T) {
 	if tools.Tool == nil {
 		t.Skipf("the server is newer than 18: %s", tools.Server)
 	}
-	if tools.SafeFrom != "18.6" || tools.Install != installCommand(runtime.GOOS, isDebian(), 18, nil) {
+	if tools.SafeFrom != "18.7" || tools.Install != installCommand(runtime.GOOS, isDebian(), 18, nil) {
 		t.Errorf("tools = %+v", tools)
 	}
 	spec := Spec{ConnUUID: id, Scope: ScopeDatabase, Content: ContentAll, Format: FormatPlain}
 	_, err = s.Prepare(bg, spec, "")
-	if e := apperr.From(err); e == nil || e.Code != apperr.CodeValidation || e.Message != "SQL needs pg_dump 18.6 or newer, and this one is 18.5. Update it, or make an archive." {
+	if e := apperr.From(err); e == nil || e.Code != apperr.CodeValidation || e.Message != "SQL needs pg_dump 18.7 or newer, and this one is 18.5. Update it, or make an archive." {
 		t.Errorf("SQL = %v", err)
 	}
 	spec.Format = FormatCustom
@@ -143,7 +143,7 @@ func TestSQLIsRefusedWithoutTheFixes(t *testing.T) {
 		t.Errorf("an archive = %v", err)
 	}
 
-	script(t, fake, "echo 'pg_dump (PostgreSQL) 18.6'")
+	script(t, fake, "echo 'pg_dump (PostgreSQL) 18.7'")
 	spec.Format = FormatPlain
 	if _, err := s.Prepare(bg, spec, ""); err != nil {
 		t.Errorf("SQL with the fixes = %v", err)

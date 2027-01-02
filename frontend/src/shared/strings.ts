@@ -1170,7 +1170,7 @@ export const strings = {
         "Use pg_restore. The path of the file is not safe to paste in a terminal, so there is no command here.",
     },
     restoreElsewhere:
-      "On another computer, use psql 18.6, 17.11, 16.15, 15.19, 14.24 or newer: an older one can run commands hidden in a dump.",
+      "On another computer, use psql 18.7, 17.11, 16.15, 15.19, 14.24 or newer: an older one can run commands hidden in a dump.",
     restoreSchemas:
       "An error that the schema public already exists can be ignored.",
     another: "New dump",

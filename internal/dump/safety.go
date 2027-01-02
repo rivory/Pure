@@ -16,12 +16,15 @@ import (
 // in both programs, so both have to be new enough. Version 13 ended at 13.23,
 // without it. Version 19 came out after it.
 //
+// For 18 it is 18.7 and not 18.6: a pg_dump before it could put the SQL of another
+// user in a dump, through the name of a constraint (CVE-2026-116318).
+//
 // Source: https://www.postgresql.org/support/security/CVE-2026-18408/ and the
 // release notes, such as https://www.postgresql.org/docs/release/14.24/.
 //
 // An archive does not go through psql: both advisories have pg_restore affected
 // by the commands of psql only when it writes SQL and not to a database.
-var firstSafe = map[int]int{14: 24, 15: 19, 16: 15, 17: 11, 18: 6, 19: 0}
+var firstSafe = map[int]int{14: 24, 15: 19, 16: 15, 17: 11, 18: 7, 19: 0}
 
 const oldestSafe, newestListed = 14, 19
 
