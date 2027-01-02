@@ -212,5 +212,3 @@ func (c Connection) dsn(database string) string {
 
 	return u.String()
 }
-
-type Table string

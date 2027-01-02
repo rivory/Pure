@@ -375,11 +375,14 @@ func TestCancelStopsARunningJob(t *testing.T) {
 	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, runs: registry}
 
 	started := make(chan struct{})
-	id := registry.Start(context.Background(), func(ctx context.Context, _ func(any)) error {
+	const id = "0b9f3c1e-6d52-4a7e-8f10-2c4d5e6f7a8b"
+	if err := registry.StartAs(context.Background(), id, func(ctx context.Context, _ func(any)) error {
 		close(started)
 		<-ctx.Done()
 		return ctx.Err()
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	<-started
 
 	if err := q.Cancel(id); err != nil {

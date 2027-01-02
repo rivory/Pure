@@ -14,6 +14,9 @@ import (
 	"pureSQL/internal/store"
 )
 
+// TxStatus is where the session is in a transaction now.
+func (s *Session) TxStatus() TxStatus { return txStatus(s.cs.Conn.PgConn().TxStatus()) }
+
 // fakeSession is a session on a server that answers what the test says. Its
 // watcher does not run.
 func fakeSession(t *testing.T, o pgfake.Options) (*Session, *conn.Service) {

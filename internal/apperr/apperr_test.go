@@ -145,7 +145,7 @@ func TestFromMapsTheTunnel(t *testing.T) {
 		}
 	}
 
-	wire := format(&sshtunnel.Error{Step: sshtunnel.StepHostKey, Msg: "m", Err: unknown}, true)
+	wire := wireOf(t, &sshtunnel.Error{Step: sshtunnel.StepHostKey, Msg: "m", Err: unknown})
 	if want := `"sshHost":{"address":"h:22","keyType":"ssh-ed25519","fingerprint":"SHA256:x"}`; !strings.Contains(wire, want) {
 		t.Errorf("wire = %s, want %s", wire, want)
 	}
@@ -242,19 +242,23 @@ func TestMessageIsRedacted(t *testing.T) {
 	}
 }
 
+// wireOf is what Wails is given for the error. It must be a string: the JS runtime
+// shows anything else as "[object Object]".
+func wireOf(t *testing.T, err error) string {
+	t.Helper()
+	s, ok := Format(err).(string)
+	if !ok {
+		t.Fatalf("Format must return a string, got %T", Format(err))
+	}
+	return s
+}
+
 func TestFormat(t *testing.T) {
 	err := fmt.Errorf("list: %w", pg("28P01"))
 
-	t.Run("message", func(t *testing.T) {
-		got := format(err, false)
-		if got != err.Error() {
-			t.Errorf("format = %q, want %q", got, err.Error())
-		}
-	})
-
 	t.Run("json", func(t *testing.T) {
 		var e Error
-		if jsonErr := json.Unmarshal([]byte(format(err, true)), &e); jsonErr != nil {
+		if jsonErr := json.Unmarshal([]byte(wireOf(t, err)), &e); jsonErr != nil {
 			t.Fatalf("not JSON: %v", jsonErr)
 		}
 		if e.Code != CodeAuthFailed || e.Message != err.Error() {
@@ -264,7 +268,7 @@ func TestFormat(t *testing.T) {
 
 	t.Run("json keys", func(t *testing.T) {
 		var m map[string]any
-		if jsonErr := json.Unmarshal([]byte(format(New(CodeInternal, "x"), true)), &m); jsonErr != nil {
+		if jsonErr := json.Unmarshal([]byte(wireOf(t, New(CodeInternal, "x"))), &m); jsonErr != nil {
 			t.Fatal(jsonErr)
 		}
 		for _, k := range []string{"code", "message", "retryable"} {
@@ -274,36 +278,6 @@ func TestFormat(t *testing.T) {
 		}
 	})
 
-	t.Run("exported switch", func(t *testing.T) {
-		want := format(err, WireJSON)
-		if got := Format(err); got != want {
-			t.Errorf("Format = %v, want %v", got, want)
-		}
-		if _, ok := Format(err).(string); !ok {
-			t.Errorf("Format must return a string, got %T", Format(err))
-		}
-	})
-}
-
-func TestWireJSONIsOn(t *testing.T) {
-	// The frontend parses the JSON (src/api/errors.ts). Turning this off sends
-	// the plain message again, which the frontend still accepts.
-	if !WireJSON {
-		t.Fatal("WireJSON is off: the frontend would not get the error code")
-	}
-
-	e := Format(fmt.Errorf("list: %w", pg("28P01")))
-	s, ok := e.(string)
-	if !ok {
-		t.Fatalf("Format must return a string, got %T", e)
-	}
-	var got Error
-	if err := json.Unmarshal([]byte(s), &got); err != nil {
-		t.Fatalf("Format is not JSON: %q", s)
-	}
-	if got.Code != CodeAuthFailed || got.Message != fmt.Errorf("list: %w", pg("28P01")).Error() {
-		t.Errorf("decoded %+v", got)
-	}
 }
 
 // The exact strings the frontend receives. frontend/src/api/errors.test.ts
@@ -328,7 +302,7 @@ func TestWireFormatLiterals(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := format(tc.err, true); got != tc.want {
+			if got := wireOf(t, tc.err); got != tc.want {
 				t.Errorf("format = %s\nwant     %s", got, tc.want)
 			}
 		})

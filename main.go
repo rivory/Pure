@@ -66,7 +66,7 @@ func main() {
 			TitleBar: mac.TitleBarHidden(),
 		},
 		// Bound methods return *apperr.Error, and the frontend receives its
-		// JSON encoding as the message (see apperr.WireJSON).
+		// JSON encoding as the message (see apperr.Format).
 		ErrorFormatter: apperr.Format,
 	})
 
