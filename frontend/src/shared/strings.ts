@@ -1105,6 +1105,16 @@ export const strings = {
     chooseFailed: "That program cannot be used",
     chosenTooOld: (version: string, needed: number) =>
       `That is pg_dump ${version}. This database needs ${needed} or newer.`,
+    chosenUnsafe: (version: string, used: string) =>
+      `That is pg_dump ${version}, which lacks security fixes. ${used} is used.`,
+    unsafeTitle: (safe: string) => `SQL needs pg_dump ${safe} or newer`,
+    unsafe: (version: string) =>
+      `Yours is ${version}. An SQL file it makes could run commands on your computer when you restore it.`,
+    unsafeUpdate: "Update it with this command, then check again:",
+    unsafeUpdateNone: "Update it from postgresql.org, then check again.",
+    useArchive: "Use an archive",
+    unsafeArchive: (version: string, safe: string) =>
+      `pg_dump ${version} lacks security fixes that ${safe} has. Only dump servers you trust with it.`,
     cancel: "Cancel",
     save: "Save to file…",
     failedToStart: "The dump could not be started",
@@ -1153,6 +1163,14 @@ export const strings = {
       tables:
         "Put the name of a database that has what these tables need in place of new_database, and run:",
     },
+    restoreNone: {
+      plain:
+        "Use a psql with the security fixes of August 2026. There is none next to pg_dump, or the path of the file is not safe to paste in a terminal.",
+      custom:
+        "Use pg_restore. The path of the file is not safe to paste in a terminal, so there is no command here.",
+    },
+    restoreElsewhere:
+      "On another computer, use psql 18.6, 17.11, 16.15, 15.19, 14.24 or newer: an older one can run commands hidden in a dump.",
     restoreSchemas:
       "An error that the schema public already exists can be ignored.",
     another: "New dump",

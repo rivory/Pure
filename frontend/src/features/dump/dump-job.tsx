@@ -77,7 +77,7 @@ function Running({ job }: { job: DumpJob }) {
 }
 
 function Done({ job }: { job: DumpJob }) {
-  const { scope, content, schemas } = job.draft
+  const { scope, content, schemas, format } = job.draft
   const how =
     content === "data" ? "data" : scope === "tables" ? "tables" : "all"
 
@@ -100,8 +100,17 @@ function Done({ job }: { job: DumpJob }) {
         )}
         <section aria-label={text.restore} className="grid gap-1.5 text-sm">
           <h3 className="font-medium">{text.restore}</h3>
-          <p className="text-ps-text2">{text.restoreHow[how]}</p>
-          <CommandLine command={job.restore} />
+          {job.restore ? (
+            <>
+              <p className="text-ps-text2">{text.restoreHow[how]}</p>
+              <CommandLine command={job.restore} />
+            </>
+          ) : (
+            <p className="text-ps-text2">{text.restoreNone[format]}</p>
+          )}
+          {format === "plain" && (
+            <p className="text-xs text-ps-muted">{text.restoreElsewhere}</p>
+          )}
           {scope === "schemas" &&
             content !== "data" &&
             schemas.includes("public") && (

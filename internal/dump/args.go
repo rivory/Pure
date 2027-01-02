@@ -1,11 +1,13 @@
 package dump
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode"
 
 	"pureSQL/internal/apperr"
 )
@@ -134,18 +136,38 @@ func pattern(name string) string {
 // newDatabase stands in the command for the name the user has to give.
 const newDatabase = "new_database"
 
-// restoreCommand is the command that reads the file at path back.
-func restoreCommand(tool Tool, format, path string) string {
-	name, rest := "psql", "--no-psqlrc --dbname="+newDatabase+" --file="+shellWord(path)
+// restorer finds the program that reads the files of tool back. It takes the one
+// that came with pg_dump: an older one may not read the file, and it may not be in
+// the PATH. It is "" when there is no psql with the security fixes there: another
+// one could run what a hostile server put in the file.
+func restorer(ctx context.Context, tool Tool, format string) string {
+	dir := filepath.Dir(tool.Path)
 	if format == FormatCustom {
-		name, rest = "pg_restore", "--dbname="+newDatabase+" "+shellWord(path)
+		if beside := filepath.Join(dir, program("pg_restore")); isFile(beside) {
+			return beside
+		}
+		return "pg_restore"
 	}
-	// The one that came with pg_dump: an older one may not read the file, and it
-	// may not be in the PATH.
-	if beside := filepath.Join(filepath.Dir(tool.Path), program(name)); isFile(beside) {
-		name = beside
+	psql, err := inspect(ctx, "psql", filepath.Join(dir, program("psql")))
+	if err != nil || !psql.safe() {
+		return ""
 	}
-	return shellWord(name) + " " + rest
+	return psql.Path
+}
+
+// restoreCommand is the command with which restorer reads the file at path back,
+// for the shells of the system goos. It is "" when there is none that is safe to
+// paste.
+func restoreCommand(goos, restorer, format, path string) string {
+	name, okName := shellWord(goos, restorer)
+	file, okFile := shellWord(goos, path)
+	switch {
+	case restorer == "" || !okName || !okFile:
+		return ""
+	case format == FormatCustom:
+		return name + " --dbname=" + newDatabase + " " + file
+	}
+	return name + " --no-psqlrc --dbname=" + newDatabase + " --file=" + file
 }
 
 func isFile(path string) bool {
@@ -153,19 +175,28 @@ func isFile(path string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-// shellWord quotes what the shell of the system would not read as one word.
-func shellWord(s string) string {
-	plain := func(r rune) bool {
-		return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_=./:@+,", r)
+// shellWord writes s so that a shell reads it as one word and nothing else. It is
+// false when that cannot be done.
+func shellWord(goos, s string) (string, bool) {
+	special := "-_=./:@+,"
+	if goos == "windows" {
+		special = `-_./:\`
 	}
-	if runtime.GOOS == "windows" {
-		if strings.ContainsFunc(s, func(r rune) bool { return !plain(r) && r != '\\' }) {
-			return `"` + s + `"` // a file name has no double quote there
-		}
-		return s
+	plain := !strings.ContainsFunc(s, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(special, r))
+	})
+	switch {
+	case plain:
+		return s, true
+	case goos != "windows":
+		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'", true
 	}
-	if strings.ContainsFunc(s, func(r rune) bool { return !plain(r) }) {
-		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	// The command can be pasted in cmd or in PowerShell, which have only the double
+	// quotes in common. Inside them cmd replaces %x% and !x!, and PowerShell $x,
+	// $(x) and what follows a backtick. To PowerShell the curly quotes are double
+	// quotes too, which end the word.
+	if strings.ContainsAny(s, "$`%!\"“”„") || strings.ContainsFunc(s, unicode.IsControl) {
+		return "", false
 	}
-	return s
+	return `"` + s + `"`, true
 }

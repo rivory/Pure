@@ -38,9 +38,13 @@ type Tools struct {
 	SystemRoots bool `json:"systemRoots"`
 	// Tool is the one to use, nil when none is new enough.
 	Tool *Tool `json:"tool"`
+	// SafeFrom is "" when Tool can write SQL. Else it lacks security fixes, which
+	// this version has (see firstSafe), and it can only write an archive.
+	SafeFrom string `json:"safeFrom"`
 	// Found are all those on this computer, the newest first.
 	Found []Tool `json:"found"`
-	// Install is the command that installs one, "" when there is none to give.
+	// Install is the command that installs the one that is missing, for Needed or
+	// for SafeFrom, and "" when there is none to give.
 	Install string `json:"install"`
 }
 
@@ -114,14 +118,17 @@ func search(chosen string) []string {
 	return paths
 }
 
-// A pg_dump writes "pg_dump (PostgreSQL) 14.16 (Homebrew)".
-var versionLine = regexp.MustCompile(`^pg_dump \([^)]*\) ((\d+)\S*)`)
+// A pg_dump writes "pg_dump (PostgreSQL) 14.16 (Homebrew)", and psql the same with
+// its name.
+var versionLine = regexp.MustCompile(`^(\w+) \([^)]*\) ((\d+)\S*)`)
 
-var errNotPgDump = errors.New("not a pg_dump")
+var errAnother = errors.New("another program")
 
 // Inspect asks the program at path for its version. A program that is not
 // pg_dump is a VALIDATION error.
-func Inspect(ctx context.Context, path string) (Tool, error) {
+func Inspect(ctx context.Context, path string) (Tool, error) { return inspect(ctx, "pg_dump", path) }
+
+func inspect(ctx context.Context, name, path string) (Tool, error) {
 	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "--version")
@@ -132,15 +139,15 @@ func Inspect(ctx context.Context, path string) (Tool, error) {
 		return Tool{}, apperr.New(apperr.CodeValidation, fmt.Sprintf("%s did not say its version in time. Try again.", path))
 	}
 	m := versionLine.FindStringSubmatch(string(out))
-	if err == nil && m == nil {
-		err = errNotPgDump
+	if err == nil && (m == nil || m[1] != name) {
+		err = errAnother
 	}
 	if err != nil {
-		return Tool{}, apperr.New(apperr.CodeValidation, fmt.Sprintf("%s is not a pg_dump that works here.", path))
+		return Tool{}, apperr.New(apperr.CodeValidation, fmt.Sprintf("%s is not a %s that works here.", path, name))
 	}
-	major, _ := strconv.Atoi(m[2])
+	major, _ := strconv.Atoi(m[3])
 
-	return Tool{Path: path, Version: m[1], Major: major}, nil
+	return Tool{Path: path, Version: m[2], Major: major}, nil
 }
 
 // inspectAll returns the programs that are a pg_dump, the newest first.
@@ -159,22 +166,17 @@ func inspectAll(ctx context.Context, paths []string) []Tool {
 	return tools
 }
 
-// minor is the 16 of "14.16", 0 for "18beta1".
-func (t Tool) minor() int {
-	_, after, _ := strings.Cut(t.Version, ".")
-	n, _ := strconv.Atoi(after)
-	return n
-}
-
-// pick chooses among tools, the newest first: the one the user chose if it is new
-// enough, else one of the same version as the server, whose files that server
-// reads best, else the first version after it.
+// pick chooses among tools, the newest first, that are new enough. Those with the
+// security fixes come before those without. Then it takes the one the user chose,
+// else one of the same version as the server, whose files that server reads best,
+// else the first version after it.
 func pick(tools []Tool, chosen string, server, needed int) *Tool {
+	anySafe := slices.ContainsFunc(tools, func(t Tool) bool { return t.Major >= needed && t.safe() })
 	var best *Tool
 	for i := range tools {
 		t := &tools[i]
 		switch {
-		case t.Major < needed:
+		case t.Major < needed, anySafe && !t.safe():
 		case chosen != "" && t.Path == chosen:
 			return t
 		case best == nil, t.Major >= server && t.Major < best.Major:

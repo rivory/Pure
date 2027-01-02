@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -99,6 +100,59 @@ func needPgDump(t *testing.T, s *Service, id, database string) string {
 	return chosen
 }
 
+// needSafe skips a dump as SQL with a pg_dump that may not write it.
+func needSafe(t *testing.T, s *Service, id, database, chosen string) {
+	t.Helper()
+	tools, err := s.Tools(bg, id, database, chosen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tools.SafeFrom != "" {
+		t.Skipf("pg_dump %s has no security fixes, %s has: nothing was dumped as SQL", tools.Tool.Version, tools.SafeFrom)
+	}
+}
+
+// SQL is refused with a pg_dump that lacks the fixes, and an archive is not. The
+// programs are fakes, which only say their version.
+func TestSQLIsRefusedWithoutTheFixes(t *testing.T) {
+	server := pgtest.Server(t)
+	svc := service(t)
+	s := New(svc)
+	id := saveConn(t, svc, server)
+	// As new as any server of the tests, and before its fix.
+	fake := script(t, filepath.Join(t.TempDir(), "pg_dump"), "echo 'pg_dump (PostgreSQL) 18.5'")
+	s.search = func(string) []string { return []string{fake} }
+
+	tools, err := s.Tools(bg, id, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tools.Tool == nil {
+		t.Skipf("the server is newer than 18: %s", tools.Server)
+	}
+	if tools.SafeFrom != "18.6" || tools.Install != installCommand(runtime.GOOS, isDebian(), 18, nil) {
+		t.Errorf("tools = %+v", tools)
+	}
+	spec := Spec{ConnUUID: id, Scope: ScopeDatabase, Content: ContentAll, Format: FormatPlain}
+	_, err = s.Prepare(bg, spec, "")
+	if e := apperr.From(err); e == nil || e.Code != apperr.CodeValidation || e.Message != "SQL needs pg_dump 18.6 or newer, and this one is 18.5. Update it, or make an archive." {
+		t.Errorf("SQL = %v", err)
+	}
+	spec.Format = FormatCustom
+	if _, err := s.Prepare(bg, spec, ""); err != nil {
+		t.Errorf("an archive = %v", err)
+	}
+
+	script(t, fake, "echo 'pg_dump (PostgreSQL) 18.6'")
+	spec.Format = FormatPlain
+	if _, err := s.Prepare(bg, spec, ""); err != nil {
+		t.Errorf("SQL with the fixes = %v", err)
+	}
+	if tools, err := s.Tools(bg, id, "", ""); err != nil || tools.SafeFrom != "" || tools.Install != "" {
+		t.Errorf("with the fixes: %+v, %v", tools, err)
+	}
+}
+
 // oddPassword needs its escapes in a password file.
 const oddPassword = `p:w\d '"$x`
 
@@ -187,6 +241,9 @@ func TestDumpThenRestore(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.spec.ConnUUID, tc.spec.Database = ids[tc.way], source
+			if tc.spec.Format == FormatPlain {
+				needSafe(t, s, ids["direct"], source, chosen)
+			}
 			job, err := s.Prepare(bg, tc.spec, chosen)
 			if err != nil {
 				t.Fatal(err)
@@ -234,7 +291,7 @@ func TestDumpThenRestore(t *testing.T) {
 	}
 
 	t.Run("a table that is gone", func(t *testing.T) {
-		job, err := s.Prepare(bg, Spec{ConnUUID: ids["direct"], Database: source, Scope: ScopeTables, Content: ContentAll, Format: FormatPlain, Tables: []Table{{"public", "customers"}, {"public", "gone"}}}, chosen)
+		job, err := s.Prepare(bg, Spec{ConnUUID: ids["direct"], Database: source, Scope: ScopeTables, Content: ContentAll, Format: FormatCustom, Tables: []Table{{"public", "customers"}, {"public", "gone"}}}, chosen)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -246,7 +303,7 @@ func TestDumpThenRestore(t *testing.T) {
 	})
 	t.Run("a table the role may not read", func(t *testing.T) {
 		limited := pgtest.Role(t, server)
-		job, err := s.Prepare(bg, Spec{ConnUUID: saveConn(t, svc, limited), Database: source, Scope: ScopeDatabase, Content: ContentAll, Format: FormatPlain}, chosen)
+		job, err := s.Prepare(bg, Spec{ConnUUID: saveConn(t, svc, limited), Database: source, Scope: ScopeDatabase, Content: ContentAll, Format: FormatCustom}, chosen)
 		if err != nil {
 			t.Fatal(err)
 		}

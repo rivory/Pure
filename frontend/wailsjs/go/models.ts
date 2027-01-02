@@ -97,6 +97,7 @@ export namespace dump {
 	    needed: number;
 	    systemRoots: boolean;
 	    tool?: Tool;
+	    safeFrom: string;
 	    found: Tool[];
 	    install: string;
 	
@@ -110,6 +111,7 @@ export namespace dump {
 	        this.needed = source["needed"];
 	        this.systemRoots = source["systemRoots"];
 	        this.tool = this.convertValues(source["tool"], Tool);
+	        this.safeFrom = source["safeFrom"];
 	        this.found = this.convertValues(source["found"], Tool);
 	        this.install = source["install"];
 	    }

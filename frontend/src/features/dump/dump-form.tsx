@@ -47,6 +47,9 @@ export function DumpForm({
       const { data } = await tools.refetch()
       if (data && tool.major < data.needed) {
         toastInfo(text.chosenTooOld(tool.version, data.needed))
+      } else if (data?.tool && data.tool.path !== tool.path) {
+        // Only one with the security fixes goes before the one chosen.
+        toastInfo(text.chosenUnsafe(tool.version, data.tool.version))
       }
     } catch (e) {
       toastFailure(text.chooseFailed, toAppError(e).message)
@@ -110,6 +113,8 @@ export function DumpForm({
 
   const tool = tools.data?.tool
   const { scope, content, format } = draft
+  const safeFrom = tools.data?.safeFrom
+  const refused = Boolean(safeFrom) && format === "plain"
   const empty = scope !== "database" && draft[scope].length === 0
 
   function submit(event: FormEvent) {
@@ -154,7 +159,48 @@ export function DumpForm({
           <p className="text-xs text-ps-muted">
             {text.formats[format]}: {text.formatHints[format]}
           </p>
+          {tool && safeFrom && !refused && (
+            <p className="text-xs text-ps-warn">
+              {text.unsafeArchive(tool.version, safeFrom)}
+            </p>
+          )}
         </div>
+        {tool && safeFrom && refused && (
+          <section
+            role="status"
+            className="grid gap-2 rounded-lg border border-ps-line p-3 text-sm text-ps-text2"
+          >
+            <h3 className="font-medium text-ps-warn">
+              {text.unsafeTitle(safeFrom)}
+            </h3>
+            <p>{text.unsafe(tool.version)}</p>
+            <p>
+              {tools.data?.install ? text.unsafeUpdate : text.unsafeUpdateNone}
+            </p>
+            {tools.data?.install && (
+              <CommandLine command={tools.data.install} />
+            )}
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDraft({ format: "custom" })}
+              >
+                {text.useArchive}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={tools.isFetching}
+                onClick={() => void tools.refetch()}
+              >
+                {text.checkAgain}
+              </Button>
+            </div>
+          </section>
+        )}
       </Body>
       <div className="flex h-11 flex-none items-center gap-2 border-t border-ps-line px-6 text-xs text-ps-muted">
         {tool ? (
@@ -184,7 +230,7 @@ export function DumpForm({
       </div>
       <Footer>
         {cancel}
-        <Button type="submit" disabled={!tool || starting || empty}>
+        <Button type="submit" disabled={!tool || starting || empty || refused}>
           {text.save}
         </Button>
       </Footer>

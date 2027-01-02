@@ -36,7 +36,8 @@ export interface DumpProgress {
 }
 
 // findTools says which pg_dump can dump a database, or what is missing. It asks
-// the server for its version.
+// the server for its version. safeFrom is set when that pg_dump lacks security
+// fixes, and then it can only write an archive.
 export function findTools(
   connUUID: string,
   database: string,
@@ -51,7 +52,8 @@ export function choosePgDump(): Promise<DumpTool | null> {
 }
 
 // startDump asks where to save and begins. path is "" when the user closed the
-// dialog; restore is the command that reads the file back. The job works like
+// dialog; restore is the command that reads the file back, "" when none is safe to
+// give. The job works like
 // that of query.exportResult, and query.cancel(jobId) stops it.
 export function startDump(
   jobId: string,

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -113,6 +114,55 @@ func TestPick(t *testing.T) {
 		if got == nil && tc.want == "" {
 			continue
 		}
+		if got == nil || got.Path != tc.want {
+			t.Errorf("%s: %v, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestSafe(t *testing.T) {
+	for version, want := range map[string]string{ // "" for a safe one
+		"9.6.24": "14.24", "13.22": "14.24", "13.23": "14.24",
+		"14.16": "14.24", "14.19": "14.24", "14.23": "14.24", "14.24": "", "14.25": "",
+		"15.14": "15.19", "15.18": "15.19", "15.19": "",
+		"16.10": "16.15", "16.14": "16.15", "16.15": "",
+		"17.6": "17.11", "17.10": "17.11", "17.11": "", "17.11.0": "",
+		"18beta1": "18.6", "18.0": "18.6", "18.5": "18.6", "18.6": "",
+		"19beta2": "19.0", "19rc1": "19.0", "19.0": "", "20devel": "", "20.1": "",
+	} {
+		major, _, _ := strings.Cut(version, ".")
+		n, _ := strconv.Atoi(major[:min(2, len(major))])
+		tool := Tool{Version: version, Major: n}
+		if got := tool.safe(); got != (want == "") {
+			t.Errorf("%s is safe: %t", version, got)
+		}
+		if want != "" && tool.safeFrom() != want {
+			t.Errorf("%s: safe from %s, want %s", version, tool.safeFrom(), want)
+		}
+	}
+}
+
+func TestPickPrefersTheFixes(t *testing.T) {
+	old14, new14 := Tool{"/14.16", "14.16", 14}, Tool{"/14.24", "14.24", 14}
+	old17, new17 := Tool{"/17.10", "17.10", 17}, Tool{"/17.11", "17.11", 17}
+	old18, new19 := Tool{"/18.5", "18.5", 18}, Tool{"/19.0", "19.0", 19}
+	for _, tc := range []struct {
+		name   string
+		tools  []Tool // the newest first
+		chosen string
+		server int
+		want   string
+	}{
+		{"the same version", []Tool{new14, old14}, "", 14, "/14.24"},
+		{"a later version with the fixes", []Tool{new19, old18, old14}, "", 14, "/19.0"},
+		{"the nearest version with the fixes", []Tool{new19, old18, new17, old14}, "", 14, "/17.11"},
+		{"over the one chosen", []Tool{new19, old14}, "/14.16", 14, "/19.0"},
+		{"the chosen one among those with the fixes", []Tool{new19, new17}, "/19.0", 17, "/19.0"},
+		{"the fixes are in one too old for the server", []Tool{old17, new14}, "", 17, "/17.10"},
+		{"only without", []Tool{old18, old17, old14}, "", 14, "/14.16"},
+		{"the chosen one, when none has them", []Tool{old18, old14}, "/18.5", 14, "/18.5"},
+	} {
+		got := pick(tc.tools, tc.chosen, tc.server, tc.server)
 		if got == nil || got.Path != tc.want {
 			t.Errorf("%s: %v, want %s", tc.name, got, tc.want)
 		}

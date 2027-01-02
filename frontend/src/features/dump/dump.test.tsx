@@ -40,6 +40,7 @@ const tools = (over: Partial<DumpTools> = {}) =>
     server: "17.2",
     needed: 17,
     systemRoots: false,
+    safeFrom: "",
     tool: good,
     found: [good, old],
     install: "",
@@ -309,7 +310,73 @@ describe("without a pg_dump that can do it", () => {
   })
 })
 
+describe("with a pg_dump that lacks security fixes", () => {
+  const unsafe = tools({
+    server: "14.16",
+    needed: 14,
+    tool: old,
+    found: [old],
+    safeFrom: "14.24",
+    install: "brew install libpq",
+  })
+
+  it("refuses SQL, says what to install, and offers an archive", async () => {
+    vi.mocked(dump.findTools).mockResolvedValue(unsafe)
+    const user = await show()
+    await screen.findByText("SQL needs pg_dump 14.24 or newer")
+    expect(screen.getByText(/Yours is 14\.16/)).toBeVisible()
+    expect(screen.getByText("brew install libpq")).toBeVisible()
+    expect(button("Save to file…")).toBeDisabled()
+
+    await user.click(button("Use an archive"))
+    expect(screen.queryByText("SQL needs pg_dump 14.24 or newer")).toBeNull()
+    expect(screen.getByText(/Only dump servers you trust/)).toBeVisible()
+    await user.click(button("Save to file…"))
+    expect(dump.startDump).toHaveBeenCalledWith(
+      "job-1",
+      expect.objectContaining({ format: "custom" }),
+    )
+  })
+
+  it("allows SQL once it is updated", async () => {
+    vi.mocked(dump.findTools).mockResolvedValueOnce({
+      ...unsafe,
+      install: "",
+    } as DumpTools)
+    const user = await show()
+    await screen.findByText(/Update it from postgresql\.org/)
+    await user.click(button("Check again"))
+    await screen.findByText("pg_dump 17.2")
+    expect(button("Save to file…")).toBeEnabled()
+  })
+
+  it("says that another one is used than the one chosen", async () => {
+    vi.mocked(dump.choosePgDump).mockResolvedValueOnce(old as never)
+    vi.mocked(dump.findTools).mockResolvedValue(
+      tools({ server: "14.16", needed: 14 }),
+    )
+    const user = await show()
+    await screen.findByText("pg_dump 17.2")
+    await user.click(button("Choose…"))
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith(
+        "That is pg_dump 14.16, which lacks security fixes. 17.2 is used.",
+        expect.anything(),
+      ),
+    )
+  })
+})
+
 describe("a dump", () => {
+  it("shows no command when none is safe", async () => {
+    vi.mocked(dump.startDump).mockResolvedValue({ path: "/x.sql", restore: "" })
+    await start()
+    act(() => job.onDone?.(undefined))
+    await screen.findByText(/Use a psql with the security fixes/)
+    expect(screen.queryByRole("button", { name: "Copy command" })).toBeNull()
+    expect(screen.getByText(/On another computer/)).toBeVisible()
+  })
+
   it("shows where it is, and then how to restore the file", async () => {
     await start()
     expect(screen.getByText("Reading the structure")).toBeVisible()

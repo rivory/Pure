@@ -91,8 +91,12 @@ func (s *Service) tools(ctx context.Context, pool *pgxpool.Pool, c model.Connect
 
 	t := &Tools{Server: version, Needed: max(server, needed), SystemRoots: needed > server, Found: inspectAll(ctx, s.search(chosen))}
 	t.Tool = pick(t.Found, chosen, server, t.Needed)
-	if t.Tool == nil {
+	switch {
+	case t.Tool == nil:
 		t.Install = installCommand(runtime.GOOS, isDebian(), t.Needed, t.Found)
+	case !t.Tool.safe():
+		t.SafeFrom = t.Tool.safeFrom()
+		t.Install = installCommand(runtime.GOOS, isDebian(), max(t.Tool.Major, oldestSafe), t.Found)
 	}
 	return t, ctx.Err()
 }
@@ -100,6 +104,7 @@ func (s *Service) tools(ctx context.Context, pool *pgxpool.Pool, c model.Connect
 // Job is a dump that is ready to run.
 type Job struct {
 	tool     Tool
+	restorer string
 	database string
 	spec     Spec
 	conn     model.Connection
@@ -129,7 +134,11 @@ func (s *Service) Prepare(ctx context.Context, spec Spec, chosen string) (*Job, 
 		if tools.Tool == nil {
 			return invalid("This needs pg_dump %d or newer.", tools.Needed)
 		}
+		if spec.Format == FormatPlain && tools.SafeFrom != "" {
+			return invalid("SQL needs pg_dump %s or newer, and this one is %s. Update it, or make an archive.", tools.SafeFrom, tools.Tool.Version)
+		}
 		job.tool = *tools.Tool
+		job.restorer = restorer(ctx, job.tool, spec.Format)
 		if spec.Scope == ScopeTables {
 			spec.Tables, err = withPartitions(ctx, pool, spec.Tables)
 		}
@@ -188,9 +197,10 @@ func withPartitions(ctx context.Context, pool *pgxpool.Pool, tables []Table) ([]
 }
 
 // RestoreCommand is the command that reads the file at path back into a
-// database, whose name the user has to put in.
+// database, whose name the user has to put in. It is "" when none is safe to give:
+// there is no psql with the security fixes, or a shell could run part of the path.
 func (j *Job) RestoreCommand(path string) string {
-	return restoreCommand(j.tool, j.spec.Format, path)
+	return restoreCommand(runtime.GOOS, j.restorer, j.spec.Format, path)
 }
 
 // Run writes the dump to the file at path, which it replaces only once all of it

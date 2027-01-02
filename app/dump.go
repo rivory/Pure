@@ -148,7 +148,7 @@ type DumpStarted struct {
 	// Path is the file, "" when the user closed the dialog and nothing began.
 	Path string `json:"path"`
 	// Restore is the command that reads the file back into a database called
-	// new_database.
+	// new_database, "" when none is safe to give (see dump.Job.RestoreCommand).
 	Restore string `json:"restore"`
 }
 
