@@ -151,10 +151,11 @@ func TestTheTunnelAlwaysDialsTheDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config, err := connConfig(conn, "postgres")
+	pool, err := pgxConfig(conn, "postgres")
 	if err != nil {
 		t.Fatal(err)
 	}
+	config := pool.ConnConfig
 	useTunnel(config, svc.tunnel(conn))
 
 	before := len(srv.Asked())

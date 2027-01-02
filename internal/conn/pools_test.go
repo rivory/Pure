@@ -20,7 +20,7 @@ import (
 
 // pingDatabase reaches a database of the active connection's server.
 func pingDatabase(svc *Service, database string) error {
-	c, err := svc.Active(bg)
+	c, err := svc.Active()
 	if err != nil {
 		return err
 	}

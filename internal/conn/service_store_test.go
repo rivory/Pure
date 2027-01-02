@@ -411,7 +411,6 @@ func TestUnavailableService(t *testing.T) {
 		"TestSaved":           func() error { return svc.TestSaved(bg, "x") },
 		"SetActiveConnection": func() error { return svc.SetActive(bg, model.Connection{}) },
 		"Resolve":             func() error { _, err := svc.Resolve(bg, "x"); return err },
-		"Active":              func() error { _, err := svc.Active(bg); return err },
 		"WithPool": func() error {
 			return svc.WithPool(bg, model.Connection{}, "postgres", func(*pgxpool.Pool) error { return nil })
 		},

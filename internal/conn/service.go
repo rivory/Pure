@@ -48,8 +48,10 @@ type Service struct {
 	testConn func(context.Context, model.Connection) error
 
 	// Wails calls bound methods concurrently.
-	mu     sync.RWMutex // guards active
-	active *activeConnection
+	mu sync.RWMutex // guards active
+	// active is the connection the sidebar works with, nil for none: the settings
+	// it was activated with, password included. Its pools are in pools.
+	active *model.Connection
 	// switchMu makes concurrent switches apply in order.
 	switchMu sync.Mutex
 
@@ -83,13 +85,6 @@ type Service struct {
 	idleTimeout    time.Duration // see poolIdleTimeout
 	// draining counts the pools opened and not yet closed.
 	draining sync.WaitGroup
-}
-
-// activeConnection is the connection the sidebar works with. It holds the
-// settings it was activated with, password included. Its pools are in
-// Service.pools.
-type activeConnection struct {
-	conn model.Connection
 }
 
 // New returns a service that keeps connection details in st and passwords in
@@ -536,26 +531,9 @@ func (c *Service) refreshActive(conn model.Connection) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if c.active != nil && c.active.conn.Uuid == conn.Uuid {
-		c.active = &activeConnection{conn: conn}
+	if c.active != nil && c.active.Uuid == conn.Uuid {
+		c.active = &conn
 	}
-}
-
-// Active returns the settings of the active connection, password included. The
-// result must not be sent to the frontend.
-func (c *Service) Active(ctx context.Context) (model.Connection, error) {
-	if err := c.ready(); err != nil {
-		return model.Connection{}, err
-	}
-
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-
-	if c.active == nil {
-		return model.Connection{}, errors.New("no active connection")
-	}
-
-	return c.active.conn, nil
 }
 
 // activeID returns the UUID of the active connection.
@@ -567,7 +545,7 @@ func (c *Service) activeID() (uuid.UUID, bool) {
 		return uuid.UUID{}, false
 	}
 
-	return c.active.conn.Uuid, true
+	return c.active.Uuid, true
 }
 
 // WithPool runs fn with the pool of conn for database. The pool stays open
@@ -613,12 +591,7 @@ func (c *Service) SetActive(ctx context.Context, conn model.Connection) error {
 	if err != nil {
 		return err
 	}
-	previous := c.swapActive(&activeConnection{conn: conn})
-	c.release(e) // after the swap, so the new pool is never idle and inactive
-
-	if previous != nil && previous.conn.Uuid != conn.Uuid {
-		c.retireConnection(previous.conn.Uuid) // does not wait for pending requests
-	}
+	c.activate(conn, e)
 
 	return nil
 }
@@ -675,14 +648,20 @@ func (c *Service) Connect(ctx context.Context, id string, creds model.Credential
 			slog.Warn("could not save the password", "uuid", id, "err", err)
 		}
 	}
-	previous := c.swapActive(&activeConnection{conn: conn})
-	c.release(e) // after the swap, so the new pool is never idle and inactive
-
-	if previous != nil && previous.conn.Uuid != conn.Uuid {
-		c.retireConnection(previous.conn.Uuid)
-	}
+	c.activate(conn, e)
 
 	return nil
+}
+
+// activate makes conn the active connection, releases its pool e, and retires
+// the pools of the connection it replaces. It needs switchMu.
+func (c *Service) activate(conn model.Connection, e *poolEntry) {
+	previous := c.swapActive(&conn)
+	c.release(e) // after the swap, so the new pool is never idle and inactive
+
+	if previous != nil && previous.Uuid != conn.Uuid {
+		c.retireConnection(previous.Uuid) // does not wait for pending requests
+	}
 }
 
 // KeychainAvailable reports whether this computer keeps passwords across runs.
@@ -757,7 +736,7 @@ func (c *Service) Close() {
 }
 
 // swapActive installs next and returns the connection it replaced.
-func (c *Service) swapActive(next *activeConnection) *activeConnection {
+func (c *Service) swapActive(next *model.Connection) *model.Connection {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 

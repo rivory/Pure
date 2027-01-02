@@ -91,10 +91,11 @@ func (c *Service) OpenSession(ctx context.Context, id, database string, onNotice
 	if database == "" {
 		database = conn.EffectiveDatabase()
 	}
-	config, err := connConfig(conn, database)
+	pool, err := pgxConfig(conn, database)
 	if err != nil {
 		return nil, err
 	}
+	config := pool.ConnConfig
 	// Only query tabs: reading the schema is not to be cut short.
 	if conn.StatementTimeout > 0 {
 		config.RuntimeParams["statement_timeout"] = strconv.Itoa(conn.StatementTimeout) + "s"
