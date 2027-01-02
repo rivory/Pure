@@ -1,7 +1,7 @@
 import { AppError, query, toAppError } from "@/api"
 import type { QueryResult } from "@/api"
 import { strings } from "@/shared/strings"
-import { toastInfo, toastSuccess } from "@/shared/toast"
+import { toastError, toastInfo, toastSuccess } from "@/shared/toast"
 import {
   emptyRun,
   useSessionStore,
@@ -746,8 +746,10 @@ export async function cancelTab(tabId: string): Promise<void> {
   try {
     await query.cancel(runId)
   } catch (e) {
-    // The run ended before the cancel arrived.
-    if (toAppError(e).code !== "NOT_FOUND") throw e
+    // NOT_FOUND, or another run by now: it ended before the cancel arrived.
+    if (toAppError(e).code !== "NOT_FOUND" && isCurrent(tabId, runId)) {
+      toastError(e)
+    }
   }
 }
 

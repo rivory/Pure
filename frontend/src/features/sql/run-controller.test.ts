@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AppError, query } from "@/api"
+import { toastError } from "@/shared/toast"
 import {
   beginTx,
   cancelTab,
@@ -26,6 +27,12 @@ vi.mock("@/api", async (importOriginal) => ({
     find: vi.fn(),
     newRunId: vi.fn(),
   },
+}))
+
+vi.mock("@/shared/toast", () => ({
+  toastError: vi.fn(),
+  toastInfo: vi.fn(),
+  toastSuccess: vi.fn(),
 }))
 
 const emptyResult = {
@@ -236,6 +243,22 @@ describe("cancelTab", () => {
       new AppError("NOT_FOUND", "job not found"),
     )
     await expect(cancelTab("t1")).resolves.toBeUndefined()
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it("says so when the run could not be cancelled, unless it is over", async () => {
+    const error = new AppError("INTERNAL", "no answer")
+    vi.mocked(query.cancel).mockRejectedValue(error)
+    useSessionStore.getState().patch("t1", { runId: "run-9", phase: "running" })
+
+    await expect(cancelTab("t1")).resolves.toBeUndefined()
+    expect(toastError).toHaveBeenCalledExactlyOnceWith(error)
+    expect(state().phase).toBe("running")
+
+    const late = cancelTab("t1")
+    useSessionStore.getState().patch("t1", { runId: null, phase: "done" })
+    await late
+    expect(toastError).toHaveBeenCalledTimes(1)
   })
 })
 
