@@ -26,10 +26,9 @@ type csvChooser interface {
 }
 
 func (wailsFiles) ChooseCSV(ctx context.Context) (string, error) {
-	return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{
-		Title:   "Import CSV",
-		Filters: []runtime.FileFilter{{DisplayName: "CSV files", Pattern: "*.csv;*.tsv;*.tab;*.txt"}},
-	})
+	// No filter on the name: macOS greys out a file whose type it does not know,
+	// which can happen to a .csv too. Another kind of file is refused when it is read.
+	return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{Title: "Import CSV"})
 }
 
 // ImportFile is a file the user chose, without its path. An empty Token means
