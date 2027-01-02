@@ -26,6 +26,7 @@ import (
 	"pureSQL/internal/secrets"
 	"pureSQL/internal/sshtunnel"
 	"pureSQL/internal/store"
+	"pureSQL/internal/tableaction"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -51,6 +52,7 @@ type App struct {
 	Settings    *SettingsAPI
 	Import      *ImportAPI
 	Dump        *DumpAPI
+	Actions     *TableActionsAPI
 
 	paths config.Paths
 	jobs  *jobs.Registry
@@ -74,10 +76,11 @@ type services struct {
 	query  *query.Engine
 	csv    *csvimport.Service
 	dump   *dump.Service
+	action *tableaction.Service
 }
 
 func newServices(c *conn.Service) services {
-	return services{conns: c, schema: schema.New(c), query: query.NewEngine(c, query.DefaultBudget), csv: csvimport.New(c), dump: dump.New(c)}
+	return services{conns: c, schema: schema.New(c), query: query.NewEngine(c, query.DefaultBudget), csv: csvimport.New(c), dump: dump.New(c), action: tableaction.New(c)}
 }
 
 // New returns an app that keeps its files in paths. Nothing is opened until
@@ -119,6 +122,7 @@ func newApp(paths config.Paths) *App {
 	a.Settings = &SettingsAPI{}
 	a.Import = &ImportAPI{base: a.baseContext, svc: func() importService { return a.current().csv }, runs: a.jobs, files: wailsFiles{}}
 	a.Dump = &DumpAPI{base: a.baseContext, svc: func() dumpService { return dumps{a.current().dump} }, settings: a.settingStore, runs: a.jobs, files: wailsFiles{}, now: time.Now}
+	a.Actions = &TableActionsAPI{base: a.baseContext, svc: func() actionService { return a.current().action }, runs: a.jobs, history: a.History}
 
 	return a
 }

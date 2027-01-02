@@ -74,6 +74,8 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 
 ### Relations
 
+The right-click menu of a table also has **Rename**, **Empty table** and **Drop** (Rename and Drop for a view, and **Refresh data** for a materialized view). Each shows the SQL first. When other objects depend on the table, they are listed, and nothing goes with `CASCADE` unless you ask for it. To empty or drop, you type the name to confirm.
+
 **Show on map**, in a structure tab, in the right-click menu of a table or in the commands (Cmd/Ctrl+Shift+P), shows how tables link through their foreign keys. **Map** draws up to 40 linked tables: point at a table to light up its links, click a table or a link for its details, or move with the arrow keys. **Find a path** gives the shortest way between two tables and the `JOIN` of the whole path; in a larger database the map draws only that path. **One table** puts a table between those it points to and those that point to it: click one to move there, or search for it by name. **List** has every foreign key with its delete rule and whether an index covers it. The details of a link warn about a missing index and open the `JOIN` of its two tables in the editor, without running it.
 
 ### Running SQL

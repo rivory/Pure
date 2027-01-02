@@ -41,4 +41,6 @@ export const queryKeys = {
   csvPreview: (token: string, options: object) =>
     ["csv-preview", token, options] as const,
   csvTable: (target: object) => ["csv-table", target] as const,
+  // The statement of an action on a table.
+  tableAction: (spec: object) => ["table-action", spec] as const,
 }

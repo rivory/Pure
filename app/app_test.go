@@ -269,6 +269,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
 		{&SettingsAPI{}, nil},
 		{&ImportAPI{}, []string{"Cancel", "ChooseFile", "Preview", "Start", "Table"}},
+		{&TableActionsAPI{}, []string{"Cancel", "Run", "SQL"}},
 	}
 	for _, tc := range tests {
 		if got := methods(tc.api); !slices.Equal(got, tc.want) {
@@ -329,6 +330,8 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&QueryAPI{}, "ExportResult", "string,query.ExportSpec,string -> string,error"},
 		{&ImportAPI{}, "ChooseFile", " -> app.ImportFile,error"},
 		{&ImportAPI{}, "Start", "string,string,csvimport.Spec -> error"},
+		{&TableActionsAPI{}, "Run", "string,tableaction.Spec -> *tableaction.Result,error"},
+		{&TableActionsAPI{}, "SQL", "tableaction.Spec -> string,error"},
 		{&QueryAPI{}, "ExportPreview", "query.ExportSpec -> string,error"},
 		{&QueryAPI{}, "Find", "string,string,int,bool -> query.Found,error"},
 		{&QueryAPI{}, "GetSortedPage", "string,int,int,int,bool -> query.Page,error"},

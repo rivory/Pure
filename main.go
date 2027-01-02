@@ -63,6 +63,7 @@ func main() {
 			a.Settings,
 			a.Import,
 			a.Dump,
+			a.Actions,
 		},
 		Mac: &mac.Options{
 			TitleBar: mac.TitleBarHidden(),
