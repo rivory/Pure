@@ -1,4 +1,8 @@
-import { GetSnapshot, ListDatabaseNames } from "../../wailsjs/go/app/SchemaAPI"
+import {
+  GetDefinitions,
+  GetSnapshot,
+  ListDatabaseNames,
+} from "../../wailsjs/go/app/SchemaAPI"
 import type { schema } from "../../wailsjs/go/models"
 import { call } from "./call"
 
@@ -16,4 +20,15 @@ export function getSnapshot(
   refresh = false,
 ): Promise<schema.Snapshot> {
   return call(() => GetSnapshot(connUUID, database, refresh))
+}
+
+// getDefinitions returns the constraints and indexes of one table, and the
+// SELECT of a view, as SQL. The snapshot, which gives the oid, leaves them out:
+// writing them for every table is slow.
+export function getDefinitions(
+  connUUID: string,
+  database: string,
+  oid: number,
+): Promise<schema.Definitions> {
+  return call(() => GetDefinitions(connUUID, database, oid))
 }

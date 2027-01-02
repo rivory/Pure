@@ -82,6 +82,9 @@ func (f fakeSchema) DatabaseNames(context.Context, string) ([]string, error) {
 func (f fakeSchema) Snapshot(_ context.Context, _, database string, _ bool) (*schema.Snapshot, error) {
 	return &schema.Snapshot{Database: database}, f.err
 }
+func (f fakeSchema) Definitions(context.Context, string, string, uint32) (*schema.Definitions, error) {
+	return &schema.Definitions{}, f.err
+}
 
 // fakeQuery answers every call with err. It has no sessions: Open returns none,
 // and Session finds none.
@@ -163,6 +166,7 @@ func calls(err error) map[string]error {
 	out["TestSettings"] = conns.TestSettings(model.Connection{}, model.Credentials{})
 	_, out["ListDatabaseNames"] = sch.ListDatabaseNames("x")
 	_, out["GetSnapshot"] = sch.GetSnapshot("x", "", false)
+	_, out["GetDefinitions"] = sch.GetDefinitions("x", "", 1)
 	if err != nil { // a fake cannot build a session for the success case
 		_, out["OpenSession"] = q.OpenSession("x", "")
 	}
@@ -256,7 +260,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		want []string
 	}{
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "DuplicateConnection", "KeychainAvailable", "ListConnections", "SetActiveConnection", "TestConnection", "TestSettings", "TrustSSHHost", "UpdateConnection"}},
-		{&SchemaAPI{}, []string{"GetSnapshot", "ListDatabaseNames"}},
+		{&SchemaAPI{}, []string{"GetDefinitions", "GetSnapshot", "ListDatabaseNames"}},
 		{&QueryAPI{}, []string{"Apply", "Cancel", "CellText", "CloseAllSessions", "CloseSession", "CopyResult", "Explain", "ExportPreview", "ExportResult", "Find", "GetPage", "GetSortedPage", "Hold", "Locate", "OpenSession", "Preview", "RowIDs", "RowValues", "Run", "Statements"}},
 		{&HistoryAPI{}, []string{"Search"}},
 		{&SavedAPI{}, []string{"Delete", "Rename", "Restore", "Save", "Search"}},
@@ -306,6 +310,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&ConnectionsAPI{}, "SetActiveConnection", "model.Connection -> error"},
 		{&SchemaAPI{}, "ListDatabaseNames", "string -> []string,error"},
 		{&SchemaAPI{}, "GetSnapshot", "string,string,bool -> *schema.Snapshot,error"},
+		{&SchemaAPI{}, "GetDefinitions", "string,string,uint32 -> *schema.Definitions,error"},
 		{&QueryAPI{}, "OpenSession", "string,string -> string,error"},
 		{&QueryAPI{}, "CloseSession", "string -> error"},
 		{&QueryAPI{}, "CloseAllSessions", " -> error"},

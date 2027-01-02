@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { schema, type Snapshot } from "@/api"
+import { schema, type Relation, type Snapshot } from "@/api"
 import {
   useConnectionStore,
   useIsConnected,
@@ -31,6 +31,40 @@ export function useSnapshotFor(connectionKey: string | null, database: string) {
     enabled:
       connectionKey !== null && (connectionKey !== activeKey || connected),
     staleTime: Infinity,
+    // Every reading has another time in it, so comparing it with the one before,
+    // value by value, would save nothing and takes 0.1 s on 10,000 tables.
+    structuralSharing: false,
+    meta: { silent: true },
+  })
+}
+
+// The constraints, the indexes and the SELECT of one relation of a snapshot. They
+// are read again after the snapshot was.
+export function useDefinitions(
+  connectionKey: string,
+  database: string,
+  snapshot: Snapshot | undefined,
+  relation: Relation | undefined,
+) {
+  return useQuery({
+    queryKey: queryKeys.definitions(
+      connectionKey,
+      database,
+      relation?.oid ?? 0,
+      String(snapshot?.readAt ?? ""),
+    ),
+    queryFn: () =>
+      schema.getDefinitions(connectionKey, database, relation?.oid ?? 0),
+    enabled: relation !== undefined,
+    staleTime: Infinity,
+    // Those of the same table stay on screen while they are read again.
+    placeholderData: (before, query) =>
+      query?.queryKey.slice(0, -1).join("|") ===
+      ["schema", connectionKey, "definitions", database, relation?.oid].join(
+        "|",
+      )
+        ? before
+        : undefined,
     meta: { silent: true },
   })
 }

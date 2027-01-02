@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { Relation } from "@/api"
-import { createTable, createView } from "./ddl"
+import { createTable, createView, type Described } from "./ddl"
 
 const relation = (over: Record<string, unknown>) =>
   ({
@@ -10,7 +9,7 @@ const relation = (over: Record<string, unknown>) =>
     constraints: [],
     indexes: [],
     ...over,
-  }) as unknown as Relation
+  }) as unknown as Described
 
 describe("createTable", () => {
   it("writes columns, constraints and the indexes of their own", () => {

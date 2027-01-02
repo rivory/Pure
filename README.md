@@ -187,6 +187,8 @@ To try or test the SSH tunnel, `scripts/ssh-test-server.sh` starts a throwaway O
 
 - One frontend test file: `cd frontend && npx vitest run src/features/sql`. Fuzz the splitter: `go test -run=^$ -fuzz=FuzzSplit ./internal/query`
 
+- A large database: `scripts/large-database.sql` makes 10,001 tables with 100,000 columns in an empty database, to see that the app stays quick. Its first lines say how to run it.
+
 To start a test server in Docker, and load the sample data in `dump.sql`:
 
 ```sh
