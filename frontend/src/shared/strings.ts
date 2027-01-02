@@ -259,7 +259,6 @@ export const strings = {
   connections: {
     title: "Connections",
     addDatabase: "Add Database",
-    addConnection: "Add Connection",
     newConnection: "New connection",
     deleteConnection: (name: string) => `Delete ${name}`,
     databaseOn: (database: string, host: string) => `${database} on ${host}`,
