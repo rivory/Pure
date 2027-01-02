@@ -421,6 +421,29 @@ func TestTrackCancelAndRelease(t *testing.T) {
 	}
 }
 
+// The frontend sends Run and Cancel one after the other, and they are served at
+// the same time.
+func TestACancelThatComesFirstStopsTheRun(t *testing.T) {
+	r := New(nil)
+	id := "6f1c1c28-4a52-4f0b-9d2e-2d9f5a3b7c13"
+	if apperr.From(r.Cancel(id)).Code != apperr.CodeNotFound {
+		t.Error("Cancel of a run that has not begun is not NOT_FOUND")
+	}
+
+	ctx, release, err := r.Track(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Err() == nil {
+		t.Error("the run began as if it had not been cancelled")
+	}
+	release()
+
+	if len(r.early) != 0 {
+		t.Errorf("early = %v, want the ID forgotten", r.early)
+	}
+}
+
 func TestStartAsUsesTheIDOfTheCaller(t *testing.T) {
 	rec := newRecorder()
 	r := New(rec.emit)

@@ -36,6 +36,8 @@ export function Shell() {
   useRefreshAfterDdl()
   const sidebarOpen = useUiStore((s) => s.sidebarOpen)
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen)
+  const sheetOpen = useUiStore((s) => s.sidebarSheetOpen)
+  const setSheetOpen = useUiStore((s) => s.setSidebarSheetOpen)
   const settingsOpen = useUiStore((s) => s.settingsOpen)
   const settingsSection = useUiStore((s) => s.settingsSection)
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen)
@@ -53,6 +55,8 @@ export function Shell() {
       <SidebarProvider
         open={sidebarOpen}
         onOpenChange={setSidebarOpen}
+        openMobile={sheetOpen}
+        onOpenMobileChange={setSheetOpen}
         className="min-h-0 flex-1"
       >
         <AppSidebar />

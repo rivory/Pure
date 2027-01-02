@@ -16,6 +16,7 @@ import { useThemeStore } from "@/features/settings/theme-store"
 import { requestCloseTab } from "@/features/sql/close-tab"
 import { saveTab } from "@/features/sql/save-query"
 import { useTabsStore } from "@/features/sql/tabs-store"
+import { isMobileWidth } from "@/shared/hooks/use-mobile"
 import { strings } from "@/shared/strings"
 import type { Command } from "./registry"
 import { useRegisterCommands } from "./use-register-commands"
@@ -122,11 +123,11 @@ export const appCommands: readonly Command[] = [
     title: strings.commands.toggleSidebar.title,
     keywords: strings.commands.toggleSidebar.keywords,
     icon: PanelLeft,
-    // The sidebar listens for Cmd/Ctrl+B itself, so this is only shown.
-    shortcutHint: { key: "b" },
+    shortcut: { key: "b" },
     run: () => {
-      const { sidebarOpen, setSidebarOpen } = useUiStore.getState()
-      setSidebarOpen(!sidebarOpen)
+      const ui = useUiStore.getState()
+      if (isMobileWidth()) ui.setSidebarSheetOpen(!ui.sidebarSheetOpen)
+      else ui.setSidebarOpen(!ui.sidebarOpen)
     },
   },
 ]

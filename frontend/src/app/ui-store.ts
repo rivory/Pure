@@ -44,6 +44,10 @@ interface UiState {
   // The section Settings opens on.
   settingsSection: SettingsSection
 
+  // The sheet the sidebar is in a narrow window.
+  sidebarSheetOpen: boolean
+  setSidebarSheetOpen: (open: boolean) => void
+
   sidebarOpen: boolean
   setSidebarOpen: (open: boolean) => void
   sidebarTab: SidebarTab
@@ -79,6 +83,9 @@ export const useUiStore = create<UiState>((set) => ({
   settingsSection: "general",
   setSettingsOpen: (settingsOpen, settingsSection = "general") =>
     set(settingsOpen ? { settingsOpen, settingsSection } : { settingsOpen }),
+
+  sidebarSheetOpen: false,
+  setSidebarSheetOpen: (sidebarSheetOpen) => set({ sidebarSheetOpen }),
 
   sidebarOpen: true,
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),

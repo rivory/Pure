@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AppError, query } from "@/api"
+import { toastError } from "@/shared/toast"
 import {
+  beginTx,
   cancelTab,
   closeTabSession,
   endTx,
+  explainTab,
   setPageSize,
   showPage,
   reconnect,
@@ -17,12 +20,19 @@ vi.mock("@/api", async (importOriginal) => ({
     openSession: vi.fn(),
     closeSession: vi.fn(),
     run: vi.fn(),
+    explain: vi.fn(),
     cancel: vi.fn(),
     getPage: vi.fn(),
     getSortedPage: vi.fn(),
     find: vi.fn(),
     newRunId: vi.fn(),
   },
+}))
+
+vi.mock("@/shared/toast", () => ({
+  toastError: vi.fn(),
+  toastInfo: vi.fn(),
+  toastSuccess: vi.fn(),
 }))
 
 const emptyResult = {
@@ -233,10 +243,201 @@ describe("cancelTab", () => {
       new AppError("NOT_FOUND", "job not found"),
     )
     await expect(cancelTab("t1")).resolves.toBeUndefined()
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it("says so when the run could not be cancelled, unless it is over", async () => {
+    const error = new AppError("INTERNAL", "no answer")
+    vi.mocked(query.cancel).mockRejectedValue(error)
+    useSessionStore.getState().patch("t1", { runId: "run-9", phase: "running" })
+
+    await expect(cancelTab("t1")).resolves.toBeUndefined()
+    expect(toastError).toHaveBeenCalledExactlyOnceWith(error)
+    expect(state().phase).toBe("running")
+
+    const late = cancelTab("t1")
+    useSessionStore.getState().patch("t1", { runId: null, phase: "done" })
+    await late
+    expect(toastError).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Opening a session can take many seconds: a slow network, an SSH server.
+describe("while the session is being opened", () => {
+  // The calls to openSession, to answer by hand.
+  let opens: { ok: (id: string) => void; fail: (e: AppError) => void }[]
+  beforeEach(() => {
+    opens = []
+    vi.mocked(query.openSession).mockImplementation(
+      () =>
+        new Promise((ok, fail) => {
+          opens.push({ ok, fail })
+        }),
+    )
+  })
+
+  it("a cancelled run is never sent, says so at once, and the session is kept", async () => {
+    const run = runTab("t1", "conn-1", "delete from t where id = 1")
+    await cancelTab("t1")
+
+    expect(state()).toMatchObject({ phase: "cancelled", runId: null })
+    expect(query.cancel).not.toHaveBeenCalled()
+
+    opens[0].ok("session-1")
+    await run
+
+    expect(query.run).not.toHaveBeenCalled()
+    expect(query.closeSession).not.toHaveBeenCalled()
+    expect(state()).toMatchObject({
+      phase: "cancelled",
+      sessionId: "session-1",
+      connectionKey: "conn-1",
+    })
+  })
+
+  it("a run started again after a cancel is the only one sent", async () => {
+    const first = runTab("t1", "conn-1", "delete from a")
+    await cancelTab("t1")
+    const second = runTab("t1", "conn-1", "select 2")
+    expect(state().phase).toBe("running")
+    opens[0].ok("session-1")
+    await Promise.all([first, second])
+
+    expect(query.openSession).toHaveBeenCalledTimes(1)
+    expect(query.run).toHaveBeenCalledTimes(1)
+    expect(query.run).toHaveBeenCalledWith(
+      "session-1",
+      "run-2",
+      "select 2",
+      false,
+    )
+    expect(state()).toMatchObject({ phase: "done", sql: "select 2" })
+  })
+
+  it("a run on another connection does not use the one that was being opened", async () => {
+    const first = runTab("t1", "conn-1", "select 1")
+    await cancelTab("t1")
+    const second = runTab("t1", "conn-2", "select 2")
+    opens[1].ok("session-2")
+    await second
+    opens[0].ok("session-1")
+    await first
+
+    expect(query.run).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(query.run).mock.calls[0][0]).toBe("session-2")
+    expect(query.closeSession).toHaveBeenCalledWith("session-1")
+    expect(state()).toMatchObject({
+      sessionId: "session-2",
+      connectionKey: "conn-2",
+    })
+  })
+
+  it("a tab that was closed runs nothing, and its session is closed", async () => {
+    const run = runTab("t1", "conn-1", "delete from t")
+    await closeTabSession("t1")
+    opens[0].ok("session-1")
+    await run
+
+    expect(query.run).not.toHaveBeenCalled()
+    expect(query.closeSession).toHaveBeenCalledWith("session-1")
+    expect(state()).toBeUndefined()
+  })
+
+  it("a connection that fails after a cancel or a close changes nothing", async () => {
+    const cancelled = runTab("t1", "conn-1", "select 1")
+    await cancelTab("t1")
+    const closed = runTab("t2", "conn-1", "select 1")
+    await closeTabSession("t2")
+    opens[0].fail(new AppError("CONN_REFUSED", "no answer"))
+    opens[1].fail(new AppError("CONN_REFUSED", "no answer"))
+    await Promise.all([cancelled, closed])
+
+    expect(state()).toMatchObject({
+      phase: "cancelled",
+      error: null,
+      lost: null,
+    })
+    expect(state("t2")).toBeUndefined()
+  })
+
+  it("a cancelled explain is not sent, and the plan says it was cancelled", async () => {
+    const explain = explainTab(
+      "t1",
+      "conn-1",
+      { sql: "delete from t", before: "" },
+      { analyze: true },
+    )
+    await cancelTab("t1")
+    expect(state()).toMatchObject({
+      phase: "idle",
+      runId: null,
+      plan: { sql: "delete from t", error: { code: "CANCELLED" } },
+    })
+    opens[0].ok("session-1")
+    await explain
+
+    expect(query.explain).not.toHaveBeenCalled()
+    expect(state().sessionId).toBe("session-1")
+  })
+
+  it("no transaction begins after a cancel or a close", async () => {
+    const cancelled = beginTx("t1", "conn-1")
+    await cancelTab("t1")
+    expect(state()).toMatchObject({ txAction: null, runId: null })
+    const closed = beginTx("t2", "conn-1")
+    await closeTabSession("t2")
+    opens[0].ok("session-1")
+    opens[1].ok("session-2")
+    await Promise.all([cancelled, closed])
+
+    expect(query.run).not.toHaveBeenCalled()
+    expect(state()).toMatchObject({ txStatus: "idle", sessionId: "session-1" })
+    expect(query.closeSession).toHaveBeenCalledWith("session-2")
+    expect(state("t2")).toBeUndefined()
+  })
+
+  it("a reconnect leaves alone a tab that was closed, or that runs", async () => {
+    const lost = { hadTx: false, connectionKey: "conn-1", database: "" }
+    const { patch } = useSessionStore.getState()
+    patch("t1", { lost, phase: "failed" })
+    patch("t2", { lost, phase: "failed" })
+    vi.mocked(query.run).mockReturnValue(new Promise(() => undefined))
+
+    const closed = reconnect("t1")
+    await closeTabSession("t1")
+    const running = reconnect("t2")
+    void runTab("t2", "conn-1", "select pg_sleep(60)")
+    opens[0].ok("session-1")
+    opens[1].ok("session-2")
+    await Promise.all([closed, running])
+
+    expect(state()).toBeUndefined()
+    expect(query.closeSession).toHaveBeenCalledWith("session-1")
+    expect(state("t2")).toMatchObject({
+      phase: "running",
+      reconnecting: false,
+    })
   })
 })
 
 describe("closeTabSession", () => {
+  it("does not wait for a slow cancel, and the run that ends later does not bring the tab back", async () => {
+    let finish: (r: never) => void = () => undefined
+    vi.mocked(query.run).mockReturnValue(
+      new Promise((resolve) => (finish = resolve)),
+    )
+    vi.mocked(query.cancel).mockReturnValue(new Promise(() => undefined))
+    const run = runTab("t1", "conn-1", "select pg_sleep(60)")
+    await vi.waitFor(() => expect(query.run).toHaveBeenCalled())
+
+    await closeTabSession("t1")
+    expect(query.closeSession).toHaveBeenCalledWith("session-1")
+    finish(result())
+    await run
+
+    expect(state()).toBeUndefined()
+  })
+
   it("cancels the run, closes the session and forgets the tab", async () => {
     useSessionStore
       .getState()

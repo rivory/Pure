@@ -22,6 +22,20 @@ export default tseslint.config(
       globals: globals.browser,
     },
   },
+  // A promise nobody waits for hides its failure: await it, catch it, or write
+  // void where it cannot fail or says so itself. This rule needs the types.
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-floating-promises": "error",
+    },
+  },
   // Only src/api talks to Wails: everything else imports from "@/api".
   {
     files: ["src/**/*.{ts,tsx}"],

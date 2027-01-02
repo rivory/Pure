@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AppError, connections, schema } from "@/api"
@@ -10,7 +10,10 @@ import { useConnectionStore } from "@/features/connections/store"
 import { useTabsStore } from "@/features/sql/tabs-store"
 import { makeConnection, makeSnapshot } from "@/test/fixtures"
 import { renderWithProviders } from "@/test/render"
+import { useAppCommands } from "./commands/app-commands"
 import { Shell } from "./shell"
+import { runMenuCommand } from "./use-app-menu"
+import { useShortcuts } from "./use-shortcuts"
 import { useUiStore } from "./ui-store"
 
 vi.mock("@/api", async (importOriginal) => ({
@@ -31,6 +34,13 @@ vi.mock("@/api", async (importOriginal) => ({
 function ConnectedShell() {
   useAutoSelectFirst()
   useActivateConnection()
+  return <Shell />
+}
+
+// With its commands and their keys, as App.tsx has them.
+function ShellWithKeys() {
+  useAppCommands()
+  useShortcuts()
   return <Shell />
 }
 
@@ -88,7 +98,8 @@ describe("Shell", () => {
 
   it("Cmd+B collapses and expands the sidebar", async () => {
     const user = userEvent.setup()
-    renderWithProviders(<Shell />)
+    useUiStore.setState({ view: "app" })
+    renderWithProviders(<ShellWithKeys />)
     expect(useUiStore.getState().sidebarOpen).toBe(true)
 
     await user.keyboard("{Meta>}b{/Meta}")
@@ -98,6 +109,54 @@ describe("Shell", () => {
     await user.keyboard("{Meta>}b{/Meta}")
     expect(useUiStore.getState().sidebarOpen).toBe(true)
     expect(document.querySelector("[data-state=expanded]")).not.toBeNull()
+  })
+
+  it("leaves the sidebar alone when the editor took Ctrl+B, or while it is held", () => {
+    useUiStore.setState({ view: "app" })
+    renderWithProviders(<ShellWithKeys />)
+    const main = screen.getByRole("main")
+
+    // On macOS the SQL editor goes back one character with it.
+    const take = (e: Event) => e.preventDefault()
+    main.addEventListener("keydown", take)
+    fireEvent.keyDown(main, { key: "b", ctrlKey: true })
+    main.removeEventListener("keydown", take)
+    expect(useUiStore.getState().sidebarOpen).toBe(true)
+
+    fireEvent.keyDown(main, { key: "b", metaKey: true, repeat: true })
+    expect(useUiStore.getState().sidebarOpen).toBe(true)
+  })
+
+  it("Cmd+B is taken from the menu bar of macOS, whose item toggles once too", () => {
+    useUiStore.setState({ view: "app" })
+    renderWithProviders(<ShellWithKeys />)
+
+    // The menu gets a key only when the page did not take it.
+    const left = fireEvent.keyDown(window, {
+      key: "b",
+      metaKey: true,
+      cancelable: true,
+    })
+    expect(left).toBe(false)
+    expect(useUiStore.getState().sidebarOpen).toBe(false)
+
+    act(() => runMenuCommand("view.sidebar"))
+    expect(useUiStore.getState().sidebarOpen).toBe(true)
+  })
+
+  it("Ctrl+B opens the sheet of a window zoomed until it is narrow", async () => {
+    vi.stubGlobal("innerWidth", 640)
+    useUiStore.setState({ view: "app" })
+    renderWithProviders(<ShellWithKeys />)
+    expect(screen.queryByRole("navigation", { name: "Database" })).toBeNull()
+
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true })
+
+    expect(
+      await screen.findByRole("navigation", { name: "Database" }),
+    ).toBeInTheDocument()
+    expect(useUiStore.getState().sidebarOpen).toBe(true)
+    vi.unstubAllGlobals()
   })
 
   it("the rail toggles the sidebar", async () => {

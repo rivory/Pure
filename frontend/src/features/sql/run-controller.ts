@@ -1,7 +1,7 @@
-import { type AppError, query, toAppError } from "@/api"
+import { AppError, query, toAppError } from "@/api"
 import type { QueryResult } from "@/api"
 import { strings } from "@/shared/strings"
-import { toastInfo, toastSuccess } from "@/shared/toast"
+import { toastError, toastInfo, toastSuccess } from "@/shared/toast"
 import {
   emptyRun,
   useSessionStore,
@@ -24,14 +24,28 @@ const get = (tabId: string): TabRun =>
 const patch = (tabId: string, p: Partial<TabRun>) =>
   useSessionStore.getState().patch(tabId, p)
 
+// Whether the run is still the one of its tab. It is not once the user cancelled
+// it before it was sent, or closed the tab: what it was going to do is dropped.
+const isCurrent = (tabId: string, runId: string) => get(tabId).runId === runId
+
 // A session being opened, by tab, so that two runs started at once (a double
 // click, or a StrictMode effect run twice) share one connection.
-const opening = new Map<string, Promise<string>>()
+interface Opening {
+  connectionUUID: string
+  database: string
+  session: Promise<string>
+  // What the tab shows when the run that waits for the session is cancelled.
+  cancelled: Partial<TabRun>
+}
+const opening = new Map<string, Opening>()
 
+// The session of the tab, opened if it has none. That can take many seconds, so
+// the caller checks isCurrent before it sends anything on it.
 async function ensureSession(
   tabId: string,
   connectionUUID: string,
   database: string,
+  cancelled: Partial<TabRun> = {},
 ): Promise<string> {
   // The tab belongs to this connection from now on, and what was restored is in
   // use.
@@ -41,18 +55,37 @@ async function ensureSession(
   const existing = get(tabId).sessionId
   if (existing) return existing
 
-  let pending = opening.get(tabId)
-  if (!pending) {
-    pending = query
+  const shared = opening.get(tabId)
+  if (
+    shared?.connectionUUID === connectionUUID &&
+    shared.database === database
+  ) {
+    shared.cancelled = cancelled
+    return shared.session
+  }
+
+  const own: Opening = {
+    connectionUUID,
+    database,
+    cancelled,
+    session: query
       .openSession(connectionUUID, database)
       .then((id) => {
+        // The tab was closed, or went to another connection: nobody else knows
+        // this session.
+        if (opening.get(tabId) !== own) {
+          query.closeSession(id).catch(() => undefined)
+          throw new AppError("CANCELLED", "The tab no longer needs it.")
+        }
         patch(tabId, { sessionId: id, connectionKey: connectionUUID })
         return id
       })
-      .finally(() => opening.delete(tabId))
-    opening.set(tabId, pending)
+      .finally(() => {
+        if (opening.get(tabId) === own) opening.delete(tabId)
+      }),
   }
-  return pending
+  opening.set(tabId, own)
+  return own.session
 }
 
 // Whether the error means the session is gone (the connection was deleted, the
@@ -182,8 +215,14 @@ export async function runTab(
   })
 
   try {
-    const sessionId = await ensureSession(tabId, connectionUUID, database)
+    const sessionId = await ensureSession(tabId, connectionUUID, database, {
+      phase: "cancelled",
+      result: null,
+      plan: null,
+    })
+    if (!isCurrent(tabId, runId)) return
     const result = await query.run(sessionId, runId, sql, confirmed)
+    if (!isCurrent(tabId, runId)) return
     const cancelled = result.statements.some(
       (s) => s.error?.code === "CANCELLED",
     )
@@ -203,6 +242,7 @@ export async function runTab(
         : {}),
     })
   } catch (e) {
+    if (!isCurrent(tabId, runId)) return
     const error = toAppError(e)
     const production = error.code === "CONFIRM_PRODUCTION"
     if (production || error.code === "CONFIRM_REQUIRED") {
@@ -274,6 +314,7 @@ export async function refreshTab(
   patch(tabId, { phase: "running", runId, startedAt: Date.now(), error: null })
   try {
     const result = await query.rerun(before.sessionId, runId, before.sql)
+    if (!isCurrent(tabId, runId)) return
     const set = result.statements[0]?.set
     const sort = before.sort[old.id]
     const kept = set && sort && sort.column < set.columns.length
@@ -319,6 +360,7 @@ export async function refreshTab(
     }
   } catch (e) {
     const error = toAppError(e)
+    if (!(tabId in useSessionStore.getState().runs)) return
     if (lostSession(error)) loseSession(tabId, error, database)
     else patch(tabId, { phase: "failed", runId: null, error, plan: null })
   }
@@ -357,28 +399,39 @@ export async function explainTab(
       ? { phase: "idle", error: null }
       : { phase: before.phase, error: before.error }),
   }
-  const show = (p: Partial<TabPlan>) =>
-    patch(tabId, {
-      ...restored,
-      plan: {
-        sql,
-        before: textBefore,
-        // The estimate to go back to from the measured plan of the same text.
-        estimate:
-          analyze && before.plan?.sql === sql ? before.plan.estimate : null,
-        measured: null,
-        error: null,
-        shown: analyze ? "measured" : "estimate",
-        ...p,
-      },
-    })
+  const withPlan = (p: Partial<TabPlan>): Partial<TabRun> => ({
+    ...restored,
+    plan: {
+      sql,
+      before: textBefore,
+      // The estimate to go back to from the measured plan of the same text.
+      estimate:
+        analyze && before.plan?.sql === sql ? before.plan.estimate : null,
+      measured: null,
+      error: null,
+      shown: analyze ? "measured" : "estimate",
+      ...p,
+    },
+  })
+  const show = (p: Partial<TabPlan>) => patch(tabId, withPlan(p))
+  const refused = (code: string, message: string) => ({
+    error: { code, sqlState: "", message, position: -1 },
+  })
 
   try {
-    const sessionId = await ensureSession(tabId, connectionUUID, database)
+    const sessionId = await ensureSession(
+      tabId,
+      connectionUUID,
+      database,
+      withPlan(refused("CANCELLED", "")),
+    )
+    if (!isCurrent(tabId, runId)) return
     const plan = await query.explain(sessionId, runId, sql, analyze, confirmed)
+    if (!isCurrent(tabId, runId)) return
     if (plan.error) show({ error: plan.error })
     else show(analyze ? { measured: plan } : { estimate: plan })
   } catch (e) {
+    if (!isCurrent(tabId, runId)) return
     const error = toAppError(e)
     const production = error.code === "CONFIRM_PRODUCTION"
     if (production || error.code === "CONFIRM_REQUIRED") {
@@ -405,14 +458,7 @@ export async function explainTab(
         ),
       })
     } else {
-      show({
-        error: {
-          code: error.code,
-          sqlState: "",
-          message: error.message,
-          position: -1,
-        },
-      })
+      show(refused(error.code, error.message))
     }
   }
 }
@@ -439,15 +485,25 @@ export async function beginTx(
   connectionUUID: string,
   database = "",
 ): Promise<void> {
-  const { phase, txAction, txStatus } = get(tabId)
+  const { phase, txAction, txStatus, lost } = get(tabId)
   if (phase === "running" || txAction || txStatus !== "idle") return
 
-  patch(tabId, { txAction: "begin", txError: null, lost: null, ...noLog })
+  const runId = query.newRunId()
+  patch(tabId, {
+    txAction: "begin",
+    runId,
+    txError: null,
+    lost: null,
+    ...noLog,
+  })
   try {
-    const sessionId = await ensureSession(tabId, connectionUUID, database)
-    const runId = query.newRunId()
-    patch(tabId, { runId })
+    const sessionId = await ensureSession(tabId, connectionUUID, database, {
+      txAction: null,
+      lost,
+    })
+    if (!isCurrent(tabId, runId)) return
     const result = await query.run(sessionId, runId, "BEGIN", true)
+    if (!isCurrent(tabId, runId)) return
     patch(tabId, {
       txAction: null,
       txError: result.statements[0]?.error?.message ?? null,
@@ -455,6 +511,7 @@ export async function beginTx(
       runId: null,
     })
   } catch (e) {
+    if (!isCurrent(tabId, runId)) return
     const error = toAppError(e)
     patch(tabId, {
       txAction: null,
@@ -485,6 +542,7 @@ export async function endTx(
 
   try {
     const result = await query.run(sessionId, runId, action.toUpperCase(), true)
+    if (!isCurrent(tabId, runId)) return
     const failure = result.statements[0]?.error?.message ?? null
     patch(tabId, {
       txAction: null,
@@ -502,6 +560,7 @@ export async function endTx(
       )
     }
   } catch (e) {
+    if (!isCurrent(tabId, runId)) return
     const error = toAppError(e)
     patch(tabId, {
       txAction: null,
@@ -524,16 +583,20 @@ export async function reconnect(tabId: string): Promise<void> {
   if (!lost || reconnecting) return
 
   patch(tabId, { reconnecting: true })
+  // The tab may have been closed meanwhile, or may have started a run, which
+  // says itself how it ended.
+  const end = (p: Partial<TabRun>) => {
+    if (!(tabId in useSessionStore.getState().runs)) return
+    patch(tabId, {
+      reconnecting: false,
+      ...(get(tabId).lost === lost ? p : {}),
+    })
+  }
   try {
     await ensureSession(tabId, lost.connectionKey, lost.database)
-    patch(tabId, {
-      lost: null,
-      reconnecting: false,
-      error: null,
-      phase: "idle",
-    })
+    end({ lost: null, error: null, phase: "idle" })
   } catch (e) {
-    patch(tabId, { reconnecting: false, error: toAppError(e) })
+    end({ error: toAppError(e) })
   }
 }
 
@@ -669,27 +732,39 @@ export async function showPage(
 }
 
 // cancelTab asks the server to stop the run of the tab. The run itself ends
-// with the statement's CANCELLED error, so nothing is changed here.
+// with the statement's CANCELLED error, so nothing is changed here. While the
+// session is being opened nothing was sent: the run is dropped at once, and the
+// session stays for the next one.
 export async function cancelTab(tabId: string): Promise<void> {
   const { runId } = get(tabId)
   if (!runId) return
+  const waited = opening.get(tabId)
+  if (waited) {
+    patch(tabId, { ...waited.cancelled, runId: null })
+    return
+  }
   try {
     await query.cancel(runId)
   } catch (e) {
-    // The run ended before the cancel arrived.
-    if (toAppError(e).code !== "NOT_FOUND") throw e
+    // NOT_FOUND, or another run by now: it ended before the cancel arrived.
+    if (toAppError(e).code !== "NOT_FOUND" && isCurrent(tabId, runId)) {
+      toastError(e)
+    }
   }
 }
 
 // closeTabSession ends a tab's run and its session, rolling back what it left
 // open. The caller asks the user first when a transaction is open.
 export async function closeTabSession(tabId: string): Promise<void> {
-  const { sessionId } = get(tabId)
-  await cancelTab(tabId).catch(() => undefined)
+  const { runId, sessionId } = get(tabId)
   useStagedStore.getState().forget(tabId)
   useSessionStore.getState().remove(tabId)
+  // A session still being opened is closed as soon as it is there.
   opening.delete(tabId)
-  if (sessionId) await query.closeSession(sessionId).catch(() => undefined)
+  if (!sessionId) return
+  // Not waited for: closing the session stops its run too.
+  if (runId) query.cancel(runId).catch(() => undefined)
+  await query.closeSession(sessionId).catch(() => undefined)
 }
 
 // Forgets every tab's session ID; the sessions were closed by the backend.

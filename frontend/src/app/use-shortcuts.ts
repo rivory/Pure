@@ -14,7 +14,7 @@ const isPaletteKey = (e: KeyboardEvent) =>
   e.key.toLowerCase() === "p" && !e.altKey
 
 // The keyboard shortcuts of the whole window, from one listener. Cmd on macOS
-// and Ctrl elsewhere both work. (The sidebar adds its own Cmd/Ctrl+B.)
+// and Ctrl elsewhere both work.
 //   Cmd/Ctrl+P  show or hide the palette, to search
 //   with Shift  the same, for commands
 //   any other   the shortcut of a registered command, for example Cmd/Ctrl+N
@@ -23,8 +23,8 @@ const isPaletteKey = (e: KeyboardEvent) =>
 // The listener is on the window and runs after the target has had the key, so
 // it works while the focus is in the SQL editor. CodeMirror only calls
 // preventDefault for the keys it binds, and never stops the event. On macOS it
-// binds Ctrl+P (line up) and Ctrl+N (line down), so those move the cursor; a key
-// the editor has handled is left alone here.
+// binds Ctrl+P (line up), Ctrl+N (line down) and Ctrl+B (back one character), so
+// those move the cursor; a key the editor has handled is left alone here.
 export function useShortcuts() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
