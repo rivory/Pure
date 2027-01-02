@@ -166,6 +166,8 @@ export namespace query {
 	    applied: boolean;
 	    updated: number;
 	    deleted: number;
+	    inserted: number;
+	    added?: string[];
 	    failed?: ApplyFailed;
 	    durationMs: number;
 	
@@ -178,6 +180,8 @@ export namespace query {
 	        this.applied = source["applied"];
 	        this.updated = source["updated"];
 	        this.deleted = source["deleted"];
+	        this.inserted = source["inserted"];
+	        this.added = source["added"];
 	        this.failed = this.convertValues(source["failed"], ApplyFailed);
 	        this.durationMs = source["durationMs"];
 	    }
@@ -320,6 +324,9 @@ export namespace query {
 	    editable: boolean;
 	    reason?: string;
 	    notNull: boolean;
+	    insertable: boolean;
+	    insertReason?: string;
+	    default?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new EditColumn(source);
@@ -332,12 +339,16 @@ export namespace query {
 	        this.editable = source["editable"];
 	        this.reason = source["reason"];
 	        this.notNull = source["notNull"];
+	        this.insertable = source["insertable"];
+	        this.insertReason = source["insertReason"];
+	        this.default = source["default"];
 	    }
 	}
 	export class Edit {
 	    reason?: string;
 	    table: string;
 	    canDelete: boolean;
+	    canInsert: boolean;
 	    columns: EditColumn[];
 	
 	    static createFrom(source: any = {}) {
@@ -349,6 +360,7 @@ export namespace query {
 	        this.reason = source["reason"];
 	        this.table = source["table"];
 	        this.canDelete = source["canDelete"];
+	        this.canInsert = source["canInsert"];
 	        this.columns = this.convertValues(source["columns"], EditColumn);
 	    }
 	
@@ -866,6 +878,7 @@ export namespace query {
 	    table: string;
 	    updates: number;
 	    deletes: number;
+	    inserts: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ReviewTable(source);
@@ -876,6 +889,7 @@ export namespace query {
 	        this.table = source["table"];
 	        this.updates = source["updates"];
 	        this.deletes = source["deletes"];
+	        this.inserts = source["inserts"];
 	    }
 	}
 	export class Review {

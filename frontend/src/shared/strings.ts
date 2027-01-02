@@ -934,6 +934,29 @@ export const strings = {
     cellLabel: (column: string, row: number) => `${column} of row ${row}`,
     stage: "Stage",
     nullPlaceholder: "NULL",
+    addRow: "Add row",
+    addRowHint: "Add a new row. Nothing is written until you apply it",
+    duplicateRow: "Duplicate row",
+    duplicateFailed: "The row was not copied",
+    newRow: (n: number) => `New row ${n}`,
+    newRowMark: (n: number) => `+${n}`,
+    newCellLabel: (column: string, row: number) =>
+      `${column} of new row ${row}`,
+    discardNewRow: "Discard new row",
+    discardNewRowN: (n: number) => `Discard new row ${n}`,
+    // What a cell of a new row says while it has no value.
+    unset: { default: "default", required: "required", auto: "auto" },
+    unsetDefault: (value: string) =>
+      `Left out, so the database uses the default: ${value}`,
+    unsetNull: "Left out, and the column has no default, so it will be NULL",
+    unsetRequired: "This column needs a value",
+    useDefault: "Use the default",
+    addedElsewhere: (n: number) =>
+      n === 1
+        ? "The new row is not in these results"
+        : `${n} new rows are not in these results`,
+    addedElsewhereBody:
+      "Saved, but the query filters or limits what it returns.",
     wasBefore: (before: string) => `Was ${before}`,
     rowDeleted: "Will be deleted",
     setNull: "Set NULL",
@@ -960,9 +983,17 @@ export const strings = {
     afterHead: "after",
     wholeRow: "whole row",
     deleted: "deleted",
-    counts: (table: string, updates: number, deletes: number) => {
+    rowHead: "row",
+    allDefaults: "all defaults",
+    counts: (
+      table: string,
+      inserts: number,
+      updates: number,
+      deletes: number,
+    ) => {
       const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`
       const parts = [
+        ...(inserts ? [`${rows(inserts)} added`] : []),
         ...(updates ? [`${rows(updates)} changed`] : []),
         ...(deletes ? [`${rows(deletes)} deleted`] : []),
       ]
@@ -979,6 +1010,8 @@ export const strings = {
       "Linked rows in other tables could not be checked. The delete may remove or change some.",
     reviewHint:
       "Each row is found by its key. If someone else changed it meanwhile, nothing is written and you are told.",
+    reviewHintNew:
+      "If the database refuses a row, nothing is written and you are told which.",
     noUndo: "This cannot be undone.",
     copySql: "Copy SQL",
     copiedSql: "SQL copied",
@@ -989,13 +1022,19 @@ export const strings = {
     applyKeyMac: "⌘↵",
     applyKeyOther: "Ctrl ↵",
     nothingWritten: "Nothing was written.",
-    applied: (updates: number, deletes: number, tables: string) => {
+    applied: (
+      n: { added: number; updated: number; deleted: number },
+      tables: string,
+    ) => {
       const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`
       const parts = [
-        ...(updates ? [`${rows(updates)} updated`] : []),
-        ...(deletes ? [`${rows(deletes)} deleted`] : []),
+        ...(n.added ? [`${rows(n.added)} added`] : []),
+        ...(n.updated ? [`${rows(n.updated)} updated`] : []),
+        ...(n.deleted ? [`${rows(n.deleted)} deleted`] : []),
       ]
-      return `${parts.join(" and ")} in ${tables}`
+      const last = parts.pop()
+      const all = parts.length ? `${parts.join(", ")} and ${last}` : last
+      return `${all} in ${tables}`
     },
     discardTitle: (n: number) =>
       `Discard ${n} staged ${n === 1 ? "change" : "changes"}?`,

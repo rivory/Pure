@@ -37,9 +37,13 @@ const (
 // ApplyResult is the outcome of a change set: all of it was written, or nothing
 // was and Failed says why.
 type ApplyResult struct {
-	Applied    bool         `json:"applied"`
-	Updated    int          `json:"updated"`
-	Deleted    int          `json:"deleted"`
+	Applied  bool `json:"applied"`
+	Updated  int  `json:"updated"`
+	Deleted  int  `json:"deleted"`
+	Inserted int  `json:"inserted"`
+	// Added names the new rows, for Locate to find them when the query has run
+	// again. It is shorter than Inserted when the database did not say their keys.
+	Added      []string     `json:"added,omitempty"`
 	Failed     *ApplyFailed `json:"failed,omitempty"`
 	DurationMs float64      `json:"durationMs"`
 }
@@ -83,7 +87,7 @@ func (s *Session) Apply(ctx context.Context, set ChangeSet, confirmed bool) (*Ap
 
 	started := time.Now()
 	out := &ApplyResult{}
-	index, err := s.write(ctx, set, plans)
+	added, index, err := s.write(ctx, set, plans)
 	if err != nil {
 		out.Failed, err = s.giveUp(ctx, index, err)
 	} else {
@@ -97,27 +101,30 @@ func (s *Session) Apply(ctx context.Context, set ChangeSet, confirmed bool) (*Ap
 	if out.Failed != nil {
 		return out, nil
 	}
-	out.Applied = true
+	out.Applied, out.Added = true, added
 	for _, p := range plans {
-		if p.Kind == ChangeDelete {
+		switch p.Kind {
+		case ChangeDelete:
 			out.Deleted++
-		} else {
+		case ChangeInsert:
+			out.Inserted++
+		default:
 			out.Updated++
 		}
 	}
 	return out, nil
 }
 
-// write opens the transaction and makes the changes in it. With an error comes
-// the change it is about, -1 for none.
-func (s *Session) write(ctx context.Context, set ChangeSet, plans []planned) (int, error) {
+// write opens the transaction and makes the changes in it, and returns the names
+// of the rows it added. With an error comes the change it is about, -1 for none.
+func (s *Session) write(ctx context.Context, set ChangeSet, plans []planned) ([]string, int, error) {
 	// Not READ WRITE, which would let a read-only connection write.
 	for _, sql := range []string{
 		"BEGIN ISOLATION LEVEL READ COMMITTED",
 		"SET LOCAL lock_timeout = '" + lockTimeout + "'",
 	} {
 		if _, err := s.cs.Conn.Exec(ctx, sql); err != nil {
-			return -1, err
+			return nil, -1, err
 		}
 	}
 
@@ -127,37 +134,58 @@ func (s *Session) write(ctx context.Context, set ChangeSet, plans []planned) (in
 		if infos[p.ResultID] != nil {
 			continue
 		}
-		info, err := s.pinTable(ctx, p)
+		// A role that may only add rows may not lock them.
+		onlyNew := !slices.ContainsFunc(plans, func(o planned) bool { return o.ResultID == p.ResultID && o.Kind != ChangeInsert })
+		info, err := s.pinTable(ctx, p, onlyNew)
 		if err != nil {
-			return p.index, err
+			return nil, p.index, err
 		}
 		infos[p.ResultID] = info
 	}
 	plans, err := s.plan(set, func(id string, _ *editInfo) (*editInfo, error) { return infos[id], nil })
 	if err != nil {
-		return -1, err
+		return nil, -1, err
 	}
 
 	// Every row is locked and compared before the first is written, so that a
 	// trigger's work on a later row is not taken for someone else's.
 	for i := range plans {
+		if plans[i].Kind == ChangeInsert {
+			continue
+		}
 		if err := s.lockRow(ctx, &plans[i]); err != nil {
-			return plans[i].index, err
+			return nil, plans[i].index, err
 		}
 	}
+	var added []string
 	for i := range plans {
-		if err := s.writeRow(ctx, &plans[i]); err != nil {
-			return plans[i].index, err
+		if plans[i].Kind != ChangeInsert {
+			if err := s.writeRow(ctx, &plans[i]); err != nil {
+				return nil, plans[i].index, err
+			}
+			continue
+		}
+		key, err := s.insertRow(ctx, &plans[i])
+		if err != nil {
+			return nil, plans[i].index, err
+		}
+		if key != "" {
+			added = append(added, key)
 		}
 	}
-	return -1, ctx.Err()
+	return added, -1, ctx.Err()
 }
 
 // pinTable keeps the table of a change from being altered, renamed or dropped
-// until the transaction ends, and reads what can be changed in it again.
-func (s *Session) pinTable(ctx context.Context, p planned) (*editInfo, error) {
+// until the transaction ends, and reads what can be changed in it again. onlyNew
+// says that no row it has is changed.
+func (s *Session) pinTable(ctx context.Context, p planned, onlyNew bool) (*editInfo, error) {
 	// Locks the table and no row.
-	if _, err := s.cs.Conn.Exec(ctx, "SELECT FROM "+p.info.name+" WHERE false FOR UPDATE"); err != nil {
+	sql := "SELECT FROM " + p.info.name + " WHERE false"
+	if !onlyNew {
+		sql += " FOR UPDATE"
+	}
+	if _, err := s.cs.Conn.Exec(ctx, sql); err != nil {
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && (pg.Code == "42P01" || pg.Code == "3F000") {
 			return nil, apperr.New(apperr.CodeConflict, msgTableChanged)
@@ -275,6 +303,51 @@ func (s *Session) writeRow(ctx context.Context, p *planned) error {
 	if err != nil {
 		return err
 	}
+	return oneRow(tag)
+}
+
+// insertRow adds a new row, and returns the name of it (see rowName), "" when the
+// database is not asked for its key.
+func (s *Session) insertRow(ctx context.Context, p *planned) (string, error) {
+	var args []any
+	sql := p.insert(func(c CellChange) string {
+		args = append(args, c.Value)
+		return fmt.Sprintf("$%d::text::%s", len(args), p.info.columns[c.Column].base)
+	})
+	if p.info.plainInsert {
+		tag, err := s.cs.Conn.Exec(ctx, sql, args...)
+		if err != nil {
+			return "", err
+		}
+		return "", oneRow(tag)
+	}
+
+	names := make([]string, len(p.info.key))
+	for i, k := range p.info.key {
+		names[i] = p.info.columns[k].name
+	}
+	rows, err := s.cs.Conn.Query(ctx, sql+"\nRETURNING "+strings.Join(names, ", "), args...)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	name := ""
+	for rows.Next() {
+		fds, raw := rows.FieldDescriptions(), rows.RawValues()
+		hashes := make([]uint64, len(raw))
+		for i := range raw {
+			hashes[i] = hashCell(fds[i].DataTypeOID, fds[i].Format, raw[i])
+		}
+		name = rowName(hashes)
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	return name, oneRow(rows.CommandTag())
+}
+
+// oneRow refuses a statement that did not touch exactly one row.
+func oneRow(tag pgconn.CommandTag) error {
 	if n := tag.RowsAffected(); n != 1 {
 		return apperr.New(apperr.CodeConflict, fmt.Sprintf(
 			"The database changed %d rows instead of 1 (a trigger or a rule may be the cause). Nothing was written.", n))
@@ -316,6 +389,10 @@ func failure(index int, cause error) *ApplyFailed {
 		}
 		e := apperr.From(pg)
 		out.Code, out.Message, out.Detail = e.Code, pg.Message, e.Detail
+		// Not null and check: the detail is the whole row, which is on screen.
+		if pg.Code == "23502" || pg.Code == "23514" {
+			out.Detail = ""
+		}
 		return out
 	}
 	e := apperr.From(cause)
@@ -391,6 +468,71 @@ func (s *Session) CellText(ctx context.Context, resultID string, row, column int
 		return "", apperr.New(apperr.CodeConflict, "This cell changed since it was read. Run the query again.")
 	}
 	return text, nil
+}
+
+// RowValues reads a row from the table for a copy of it to start from: the value
+// of each column a new row can be given, but those of its primary key, which the
+// copy cannot share. A row that changed since it was read is a CONFLICT.
+func (s *Session) RowValues(ctx context.Context, resultID string, row int) ([]CellChange, error) {
+	ctx, done, err := s.start(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+
+	// An error here would break the user's transaction.
+	if s.cs.Conn.PgConn().TxStatus() != 'I' {
+		return nil, apperr.New(apperr.CodeValidation, msgOpenTx)
+	}
+	p, err := s.planOne(Change{ResultID: resultID, Row: row})
+	if err != nil {
+		return nil, err
+	}
+	out := []CellChange{}
+	var cols []int
+	var names []string
+	seen := map[int]bool{}
+	for i, can := range p.info.edit.Columns {
+		if can.Insertable && !can.Key && !seen[can.Attnum] {
+			seen[can.Attnum] = true
+			cols = append(cols, i)
+			names = append(names, p.info.columns[i].name)
+		}
+	}
+	if len(cols) == 0 {
+		return out, nil
+	}
+	for _, name := range names[:len(cols)] {
+		names = append(names, name+"::text")
+	}
+	where, args := p.where(nil)
+
+	rows, err := s.cs.Conn.Query(ctx, "SELECT "+strings.Join(names, ", ")+" FROM "+p.info.name+" WHERE "+where, args...)
+	if err != nil {
+		return nil, s.readFailed(err)
+	}
+	defer rows.Close()
+	found, same := 0, true
+	for rows.Next() {
+		found++
+		same = same && p.matches(cols, rows)
+		out = out[:0]
+		for i, text := range rows.RawValues()[len(cols):] {
+			cell := CellChange{Column: cols[i]}
+			if text != nil {
+				value := string(text)
+				cell.Value = &value
+			}
+			out = append(out, cell)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.readFailed(err)
+	}
+	if found != 1 || !same {
+		return nil, apperr.New(apperr.CodeConflict, "This row changed since it was read. Run the query again.")
+	}
+	return out, nil
 }
 
 func (s *Session) readFailed(err error) error {

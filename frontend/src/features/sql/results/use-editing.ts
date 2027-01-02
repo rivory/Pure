@@ -32,6 +32,10 @@ export interface Editing {
   // The rows selected, by their place in the order on screen.
   removeSpans: (spans: Span[]) => Promise<void>
   undo: (row: number, column: number) => void
+  // Adds a new row with the values of this one, but those of its key.
+  duplicate: (row: number) => Promise<void>
+  // Takes a new row away.
+  discardRow: (row: number) => void
 }
 
 // The types whose value on screen is the text PostgreSQL has for it. The others
@@ -66,7 +70,25 @@ export function useEditing(
 
   const tab = useTabsStore.getState().tabs.find((t) => t.id === tabId)
   const database = tab?.kind === "query" ? tab.database : ""
-  const { stageCell, stageDelete, undo } = useStagedStore.getState()
+  const { stageCell, stageDelete, stageInsert, unstageInsert, undo } =
+    useStagedStore.getState()
+  // Runs a read of the table on the session of the tab, and says when it fails.
+  const ask = async <T>(
+    read: (sessionId: string) => Promise<T>,
+    failed: string,
+  ): Promise<T | null> => {
+    const sessionId = useSessionStore.getState().runs[tabId]?.sessionId
+    if (!sessionId) return null
+    try {
+      return await inTurn(tabId, () => read(sessionId))
+    } catch (e) {
+      const error = toAppError(e)
+      // Not an answer about the row: the connection is gone.
+      if (error.code === "CONN_REFUSED") loseSession(tabId, error, database)
+      else toastFailure(failed, error.message)
+      return null
+    }
+  }
   return {
     edit,
     staged,
@@ -74,21 +96,8 @@ export function useEditing(
     exact: (column, value) =>
       typeof value !== "object" &&
       EXACT.has(set.columns[column]?.typeName ?? "?"),
-    read: async (row, column) => {
-      const sessionId = useSessionStore.getState().runs[tabId]?.sessionId
-      if (!sessionId) return null
-      try {
-        return await inTurn(tabId, () =>
-          query.cellText(sessionId, set.id, row, column),
-        )
-      } catch (e) {
-        const error = toAppError(e)
-        // Not an answer about the cell: the connection is gone.
-        if (error.code === "CONN_REFUSED") loseSession(tabId, error, database)
-        else toastFailure(text.readFailed, error.message)
-        return null
-      }
-    },
+    read: (row, column) =>
+      ask((id) => query.cellText(id, set.id, row, column), text.readFailed),
     stage: (row, column, value, original) =>
       stageCell({ tabId, setId: set.id, row, column }, value, original),
     removeRow: (row) => stageDelete(tabId, set.id, [row]),
@@ -107,6 +116,30 @@ export function useEditing(
       }
     },
     undo: (row, column) => undo(set.id, row, column),
+    duplicate: async (row) => {
+      const values = await ask(
+        (id) => query.rowValues(id, set.id, row),
+        text.duplicateFailed,
+      )
+      if (!values) return
+      // The copy is of what is on screen, so of the changes staged too. A column
+      // can be there twice, and its value is then in the first one.
+      const changed = useStagedStore.getState().sets[set.id]?.rows[row]?.cells
+      const attnum = (column: number) => edit.columns[column]?.attnum
+      stageInsert(
+        tabId,
+        set.id,
+        Object.fromEntries(
+          values.map(({ column, value }) => {
+            const at = Object.keys(changed ?? {}).find(
+              (c) => attnum(Number(c)) === attnum(column),
+            )
+            return [column, at ? changed[Number(at)].value : value]
+          }),
+        ),
+      )
+    },
+    discardRow: (row) => unstageInsert(set.id, row),
   }
 }
 
@@ -115,6 +148,12 @@ export function whyNot(edit: Edit, column: number): string | null {
   if (edit.reason) return edit.reason
   const can = edit.columns[column]
   return can?.editable ? null : (can?.reason ?? "")
+}
+
+// Why a new row cannot be given a value in a column, or null when it can.
+export function whyNotNew(edit: Edit, column: number): string | null {
+  const can = edit.columns[column]
+  return can?.insertable ? null : (can?.insertReason ?? "")
 }
 
 export const sayWhyNot = (reason: string) =>

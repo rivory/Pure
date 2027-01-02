@@ -16,6 +16,8 @@ type Edit struct {
 	Table string `json:"table"`
 	// CanDelete: the role may delete rows of the table.
 	CanDelete bool `json:"canDelete"`
+	// CanInsert: the role may add rows to the table.
+	CanInsert bool `json:"canInsert"`
 	// Columns are in the order of the columns of the result.
 	Columns []EditColumn `json:"columns"`
 }
@@ -29,6 +31,13 @@ type EditColumn struct {
 	Editable bool   `json:"editable"`
 	Reason   string `json:"reason,omitempty"`
 	NotNull  bool   `json:"notNull"`
+	// Insertable: a new row can be given a value for the column, which for a key
+	// is not the same as Editable. InsertReason is why not.
+	Insertable   bool   `json:"insertable"`
+	InsertReason string `json:"insertReason,omitempty"`
+	// Default is what the column gets when a new row says nothing about it, as
+	// the table writes it. It is empty when that is NULL.
+	Default string `json:"default,omitempty"`
 }
 
 // editInfo is what writing to the table of a result set needs.
@@ -38,6 +47,9 @@ type editInfo struct {
 	key     []int
 	columns []editColumn // by column of the result
 	edit    Edit
+	// plainInsert: an INSERT cannot be asked for the key of the row it made. A
+	// rule may not answer, and a policy may hide the row from the role that adds it.
+	plainInsert bool
 }
 
 type editColumn struct {
@@ -134,7 +146,7 @@ func resolveEdit(ctx context.Context, c *pgx.Conn, columns []Column) (Edit, *edi
 		return Edit{}, nil, err
 	}
 
-	info := &editInfo{name: t.name, columns: make([]editColumn, len(columns))}
+	info := &editInfo{name: t.name, columns: make([]editColumn, len(columns)), plainInsert: t.plainInsert}
 	inKey := map[int16]bool{}
 	for _, k := range t.key {
 		inKey[k] = true
@@ -156,21 +168,33 @@ func resolveEdit(ctx context.Context, c *pgx.Conn, columns []Column) (Edit, *edi
 		info.key = append(info.key, at)
 	}
 
-	edit := Edit{Table: t.name, CanDelete: t.canDelete && t.canLock, Columns: make([]EditColumn, len(columns))}
-	writable := edit.CanDelete
+	edit := Edit{Table: t.name, CanDelete: t.canDelete && t.canLock, CanInsert: t.canInsert, Columns: make([]EditColumn, len(columns))}
+	writable := edit.CanDelete || edit.CanInsert
 	for i, col := range columns {
 		out := &edit.Columns[i]
 		if col.TableOID == 0 {
 			out.Reason = "This is an expression, not a column of the table."
+			out.InsertReason = out.Reason
 			continue
 		}
 		a, ok := attrs[col.attnum]
 		if !ok {
 			out.Reason = "This is a system column."
+			out.InsertReason = out.Reason
 			continue
 		}
 		info.columns[i] = a.editColumn
-		out.Attnum, out.Key, out.NotNull = int(a.attnum), inKey[a.attnum], a.notNull
+		out.Attnum, out.Key, out.NotNull, out.Default = int(a.attnum), inKey[a.attnum], a.notNull, a.fallback
+		switch {
+		case a.generated:
+			out.InsertReason = "The database computes this column."
+		case a.identityAlways:
+			out.InsertReason = "The database numbers this column."
+		case !a.canInsert:
+			out.InsertReason = "Your role may not fill in this column."
+		default:
+			out.Insertable = true
+		}
 		switch {
 		case out.Key:
 			out.Reason = "The primary key finds the row, so it cannot be changed here."
@@ -185,7 +209,7 @@ func resolveEdit(ctx context.Context, c *pgx.Conn, columns []Column) (Edit, *edi
 		}
 	}
 	if !writable {
-		if !t.canDelete && !t.canLock {
+		if !t.canDelete && !t.canLock && !t.canInsert {
 			e, i := readOnly("Your role may not change this table.")
 			return e, i, nil
 		}
@@ -203,7 +227,10 @@ type tableInfo struct {
 	readOnly  bool
 	canDelete bool
 	canLock   bool
-	key       []int16
+	canInsert bool
+	// plainInsert is as in editInfo.
+	plainInsert bool
+	key         []int16
 }
 
 func (t tableInfo) refusal(oid uint32) string {
@@ -236,12 +263,14 @@ func readTable(ctx context.Context, c *pgx.Conn, oid uint32) (tableInfo, error) 
 		       pg_catalog.current_setting('transaction_read_only') = 'on',
 		       pg_catalog.has_table_privilege(c.oid, 'DELETE'),
 		       pg_catalog.has_any_column_privilege(c.oid, 'UPDATE'),
+		       pg_catalog.has_any_column_privilege(c.oid, 'INSERT'),
+		       c.relrowsecurity or c.relhasrules,
 		       coalesce((select k.conkey from pg_catalog.pg_constraint k
 		                 where k.conrelid = c.oid and k.contype = 'p'), '{}')
 		from pg_catalog.pg_class c
 		join pg_catalog.pg_namespace n on n.oid = c.relnamespace
 		where c.oid = $1`, oid).
-		Scan(&t.name, &t.kind, &t.system, &t.parent, &t.readOnly, &t.canDelete, &t.canLock, &t.key)
+		Scan(&t.name, &t.kind, &t.system, &t.parent, &t.readOnly, &t.canDelete, &t.canLock, &t.canInsert, &t.plainInsert, &t.key)
 	if err == pgx.ErrNoRows {
 		return tableInfo{}, nil
 	}
@@ -254,6 +283,9 @@ type attribute struct {
 	generated      bool
 	identityAlways bool
 	canUpdate      bool
+	canInsert      bool
+	// fallback is the default of the column, or else that of its domain.
+	fallback string
 }
 
 func readAttributes(ctx context.Context, c *pgx.Conn, oid uint32) (map[int16]attribute, error) {
@@ -264,8 +296,14 @@ func readAttributes(ctx context.Context, c *pgx.Conn, oid uint32) (map[int16]att
 		       case when u.type in ('pg_catalog.varchar'::pg_catalog.regtype, 'pg_catalog.bpchar'::pg_catalog.regtype)
 		                 and u.typmod > 4 then u.typmod - 4 else 0 end,
 		       u.not_null, a.attgenerated <> '', a.attidentity = 'a',
-		       pg_catalog.has_column_privilege(a.attrelid, a.attnum, 'UPDATE')
+		       pg_catalog.has_column_privilege(a.attrelid, a.attnum, 'UPDATE'),
+		       pg_catalog.has_column_privilege(a.attrelid, a.attnum, 'INSERT'),
+		       case when a.attidentity <> '' then 'the next number'
+		            when a.attgenerated <> '' then ''
+		            else coalesce(pg_catalog.pg_get_expr(d.adbin, d.adrelid), own.typdefault, '') end
 		from pg_catalog.pg_attribute a
+		join pg_catalog.pg_type own on own.oid = a.atttypid
+		left join pg_catalog.pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
 		cross join lateral (
 			with recursive under as (
 				select a.atttypid as type, a.atttypmod as typmod, a.attnotnull as not_null
@@ -287,7 +325,7 @@ func readAttributes(ctx context.Context, c *pgx.Conn, oid uint32) (map[int16]att
 	for rows.Next() {
 		var a attribute
 		if err := rows.Scan(&a.attnum, &a.plain, &a.name, &a.base, &a.maxLen,
-			&a.notNull, &a.generated, &a.identityAlways, &a.canUpdate); err != nil {
+			&a.notNull, &a.generated, &a.identityAlways, &a.canUpdate, &a.canInsert, &a.fallback); err != nil {
 			return nil, err
 		}
 		out[a.attnum] = a

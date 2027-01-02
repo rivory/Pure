@@ -28,11 +28,15 @@ export function GetSortedPage(arg1:string,arg2:number,arg3:number,arg4:number,ar
 
 export function Hold(arg1:string,arg2:boolean):Promise<void>;
 
+export function Locate(arg1:string,arg2:Array<string>,arg3:number,arg4:boolean):Promise<Array<number>>;
+
 export function OpenSession(arg1:string,arg2:string):Promise<string>;
 
 export function Preview(arg1:string,arg2:query.ChangeSet):Promise<query.Review>;
 
 export function RowIDs(arg1:string,arg2:number,arg3:boolean,arg4:Array<query.Span>):Promise<Array<number>>;
+
+export function RowValues(arg1:string,arg2:string,arg3:number):Promise<Array<query.CellChange>>;
 
 export function Run(arg1:string,arg2:string,arg3:query.Request):Promise<query.Result>;
 

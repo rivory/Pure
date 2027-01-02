@@ -84,7 +84,7 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - Press **Begin**, or run `BEGIN`, to open a transaction. While one is open, the tab shows **Commit** and **Rollback**, how many statements ran and for how long, and a list of everything run in it. Closing the tab asks first and rolls back. A commit is final.
 - Completion offers tables, columns, aliases and schemas. **Format** (or the "Format query" command) tidies the SQL with `sql-formatter`, and leaves the text alone if the result would differ beyond spacing and letter case.
 - Tabs and their text are kept across restarts. Results are not.
-- Every run is kept in the connection's history, the last 1,000. Passwords written as `PASSWORD '...'` or `password=...` are masked.
+- Every run is kept in the connection's history, the last 1,000. The password of a role (`PASSWORD '...'`) and of a connection string (`password=...`) are masked.
 - **Cmd/Ctrl+S** saves a query under a name for its connection, and writes back to it afterwards. Find it with **Cmd/Ctrl+P**; there, F2 or the pencil renames it and the bin deletes it. A rename and a delete can be undone from the message that follows.
 
 ### Reading a plan
@@ -103,6 +103,7 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - **Export** (Cmd/Ctrl+E) writes the result or the selected rows to a file as CSV, JSON or `INSERT` statements. When a result was cut at the cap, **All rows** runs the query again in a read-only transaction and writes everything; the tab is busy until it ends. CSV files are UTF-8, and values that look like formulas are written as they are: take care when opening untrusted data in a spreadsheet.
 - Right-click a result to copy a value, a row, a row as SQL or a column name.
 - **Edit** a cell with a double-click or F2: Enter stages the change, Esc leaves it, Tab goes on to the next cell. Right-click for **Set NULL** and **Delete row**; the Delete key deletes the selected rows. Nothing is written until you press **Review** (Cmd/Ctrl+S in the results), which shows each value before and after, and **Apply**, which writes all of it in one transaction or nothing. If someone else changed a row meanwhile, nothing is written. When deleting a row also changes linked rows in other tables, the review names them. An applied change cannot be undone.
+- **Add row**, above the results, puts a new row under the others, and **Duplicate row** in the right-click menu starts it from a row without its key. A cell left alone says what it will get: **default** for the default of the column, **required** when the column needs a value, **auto** when the database fills it in. That is not the same as NULL or an empty text. New rows are reviewed and applied with the other changes; if the database refuses one, the review says which and why. After that the new rows are selected in the results, or you are told that the query does not return them.
 - Only a plain `SELECT` from one table with its primary key can be edited, outside an open transaction. Double-click a cell of another result to read why it cannot.
 - Results are capped at 50,000 rows and 64 MB in total. Server notices appear under **Messages**. Cancel stops a run; if the connection drops, **Reconnect** opens a new session.
 
@@ -210,7 +211,7 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Query history and saved queries, searched from the palette
 - [x] A structure tab with the `CREATE` statement of a table or view, and tables and views found from the palette
 - [x] Functions, sequences and enum types in the tree
-- [x] Editing with review: staged cell edits and row deletes, applied in one transaction
+- [x] Editing with review: staged cell edits, new rows and row deletes, applied in one transaction
 - [x] Export of a result to a file, with every row of a result that was cut short
 - [x] A plan viewer for EXPLAIN and EXPLAIN ANALYZE
 - [x] Relations from the foreign keys: a drawn map, one table with what it links to, a list, and the `JOIN` of a link or of the path between two tables

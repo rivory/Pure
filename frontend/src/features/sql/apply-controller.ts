@@ -85,14 +85,21 @@ export async function applyReviewed(confirmed = false): Promise<void> {
     const result = await query.apply(sessionId, runId, changes, confirmed)
     patch(tabId, { runId: null })
     if (!result.applied) {
-      const { index = -1, code = "", message = "" } = result.failed ?? {}
+      const {
+        index = -1,
+        code = "",
+        message = "",
+        detail,
+      } = result.failed ?? {}
       patchReview({
         applying: false,
         failed: {
           index,
+          // PostgreSQL ends its messages without a full stop.
           message: SAYS_SO.includes(code)
             ? message
-            : `${message} ${text.nothingWritten}`.trim(),
+            : `${message.replace(/[^.!?]$/, "$&.")} ${text.nothingWritten}`.trim(),
+          detail,
         },
       })
       return
@@ -101,12 +108,15 @@ export async function applyReviewed(confirmed = false): Promise<void> {
     useStagedStore.getState().discard(setId)
     toastSuccess(
       text.applied(
-        result.updated,
-        result.deleted,
+        {
+          added: result.inserted,
+          updated: result.updated,
+          deleted: result.deleted,
+        },
         review.tables.map((t) => t.table).join(", "),
       ),
     )
-    await refreshTab(tabId, databaseOf(tabId))
+    await refreshTab(tabId, databaseOf(tabId), result.added)
   } catch (e) {
     const error = toAppError(e)
     patch(tabId, { runId: null })
