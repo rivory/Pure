@@ -130,7 +130,7 @@ describe("command palette", () => {
     expect(within(dialog).getByText("close")).toBeInTheDocument()
   })
 
-  it("shows the shortcut of a command as a keycap, and the hint of the sidebar's own key", async () => {
+  it("shows the shortcut of a command as a keycap", async () => {
     const user = await renderApp()
 
     await openWithKeys(user)

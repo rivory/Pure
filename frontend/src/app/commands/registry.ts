@@ -35,8 +35,8 @@ export interface Command {
   icon?: LucideIcon
   // A shortcut the window listener runs (see use-shortcuts.ts).
   shortcut?: Shortcut
-  // A shortcut that something else handles (the sidebar listens for Cmd+B
-  // itself). Shown as a keycap, never run from here.
+  // A shortcut that something else handles (the query pane listens for
+  // Cmd+Enter itself). Shown as a keycap, never run from here.
   shortcutHint?: Shortcut
   // True for the commands that talk to the AI. They are dropped while
   // AI_ENABLED is false.
