@@ -44,6 +44,13 @@ type TableColumn struct {
 	Sequence bool `json:"sequence"`
 }
 
+// pinPath makes the names below mean what PostgreSQL ships. Anyone who may create
+// a function or an operator in a schema of the path could otherwise add one that
+// fits the arguments better than the built-in, and it would run as this user. A
+// path is safer than writing pg_catalog before each name: operators and casts
+// are easy to miss. pg_temp is last, as it is first when it is not named.
+const pinPath = "SET LOCAL search_path = pg_catalog, pg_temp"
+
 const (
 	relationSQL = `
 		SELECT c.oid::int8, c.relkind::text, row_security_active(c.oid),
@@ -55,10 +62,12 @@ const (
 		FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE n.nspname = $1 AND c.relname = $2`
 
-	// A domain can have a default and refuse NULL by itself.
+	// A domain refuses NULL when it or any domain under it does. Its default is
+	// its own only: PostgreSQL copies the one below when the domain is created.
+	// With the path pinned, the type of another schema is named with its schema.
 	tableColumnsSQL = `
 		SELECT a.attname::text, format_type(a.atttypid, a.atttypmod),
-		       (a.attnotnull OR t.typnotnull) AND NOT a.atthasdef AND a.attidentity = '' AND t.typdefault IS NULL,
+		       (a.attnotnull OR nullable.no) AND NOT a.atthasdef AND a.attidentity = '' AND t.typdefault IS NULL,
 		       a.attgenerated <> '', a.attidentity = 'a',
 		       has_column_privilege(a.attrelid, a.attnum, 'INSERT'),
 		       COALESCE(pg_get_expr(d.adbin, d.adrelid) LIKE 'nextval(%', false) OR EXISTS (
@@ -67,6 +76,16 @@ const (
 		             AND p.refobjid = a.attrelid AND p.refobjsubid = a.attnum AND p.deptype IN ('a', 'i'))
 		FROM pg_attribute a
 		JOIN pg_type t ON t.oid = a.atttypid
+		CROSS JOIN LATERAL (
+			WITH RECURSIVE under AS (
+				SELECT t.typtype, t.typbasetype, t.typnotnull
+				UNION ALL
+				SELECT b.typtype, b.typbasetype, b.typnotnull
+				FROM under JOIN pg_type b ON b.oid = under.typbasetype
+				WHERE under.typtype = 'd'
+			)
+			SELECT bool_or(typnotnull) AS no FROM under
+		) nullable
 		LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
 		WHERE a.attrelid = $1::int8::oid AND a.attnum > 0 AND NOT a.attisdropped
 		ORDER BY a.attnum`
@@ -104,13 +123,35 @@ func database(c model.Connection, t Target) string {
 	return t.Database
 }
 
-// querier is a pool, or the session of an import.
-type querier interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+// beginner is a pool, or the session of an import with no transaction open.
+type beginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
-func readTable(ctx context.Context, q querier, t Target) (Table, error) {
+// readTable reads in a transaction of its own, so that the path is pinned for
+// these queries only. It is not READ ONLY: one of them asks whether the
+// connection is.
+func readTable(ctx context.Context, db beginner, t Target) (Table, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return Table{}, err
+	}
+	defer func() {
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
+		defer cancel()
+		_ = tx.Rollback(rctx) // nothing to do once it is committed
+	}()
+	if _, err := tx.Exec(ctx, pinPath); err != nil {
+		return Table{}, err
+	}
+	out, err := queryTable(ctx, tx, t)
+	if err != nil {
+		return Table{}, err
+	}
+	return out, tx.Commit(ctx)
+}
+
+func queryTable(ctx context.Context, q pgx.Tx, t Target) (Table, error) {
 	out := Table{Columns: []TableColumn{}, Triggers: []string{}}
 	var oid int64
 	var kind string

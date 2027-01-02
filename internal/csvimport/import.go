@@ -156,16 +156,8 @@ func cancelled() error {
 // write runs the whole transaction.
 func write(ctx context.Context, session *conn.Session, spec Spec, names []string, src *source) error {
 	db := session.Conn
-	// Not READ WRITE, which would let a read-only connection write.
-	if _, err := db.Exec(ctx, "BEGIN ISOLATION LEVEL READ COMMITTED"); err != nil {
-		return err
-	}
-	// A large file takes as long as it takes. Asked of pg_settings because not
-	// every version has both.
-	if _, err := db.Exec(ctx, `SELECT set_config(name, '0', true) FROM pg_settings
-		WHERE name IN ('statement_timeout', 'transaction_timeout')`); err != nil {
-		return err
-	}
+	// Before the transaction, whose path must stay as it is. If the table changes
+	// in between, COPY still refuses a column that is gone or generated.
 	table, err := readTable(ctx, db, spec.Target)
 	if err != nil {
 		return err
@@ -183,6 +175,17 @@ func write(ctx context.Context, session *conn.Session, spec Spec, names []string
 		}
 	}
 
+	// Not READ WRITE, which would let a read-only connection write.
+	if _, err := db.Exec(ctx, "BEGIN ISOLATION LEVEL READ COMMITTED"); err != nil {
+		return err
+	}
+	// A large file takes as long as it takes. Asked of pg_settings because not
+	// every version has both. The names are qualified instead of the path pinned
+	// (see pinPath): the triggers of the table must run with the user's path.
+	if _, err := db.Exec(ctx, `SELECT pg_catalog.set_config(name, '0', true) FROM pg_catalog.pg_settings
+		WHERE name OPERATOR(pg_catalog.=) 'statement_timeout' OR name OPERATOR(pg_catalog.=) 'transaction_timeout'`); err != nil {
+		return err
+	}
 	tag, err := db.PgConn().CopyFrom(ctx, src, copySQL(spec.Target, names))
 	if failed := src.close(); failed != nil {
 		// The server only heard that the file failed. An error of its own is

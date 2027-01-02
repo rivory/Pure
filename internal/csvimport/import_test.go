@@ -260,7 +260,7 @@ d integer false true false
 e text true false false
 f text false false false
 g numeric(4,1) false false false
-h code true false false`
+h public.code true false false`
 	if strings.Join(lines, "\n") != want {
 		t.Errorf("columns\n%s", strings.Join(lines, "\n"))
 	}
@@ -299,6 +299,104 @@ h code true false false`
 
 	if p, err := f.run(f.spec("parts", "id"), "id\n1\n"); err != nil || p.Rows != 1 {
 		t.Errorf("a partitioned table: %+v, %v", p, err)
+	}
+}
+
+// Functions and operators that anyone who may create in public can add, and that
+// take the place of the built-in ones. Each raises an exception when called.
+const trojans = `
+	CREATE FUNCTION pg_relation_is_updatable(oid, boolean) RETURNS int LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''trojan''; END';
+	CREATE FUNCTION row_security_active(oid) RETURNS boolean LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''trojan''; END';
+	CREATE FUNCTION has_column_privilege(oid, smallint, text) RETURNS boolean LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''trojan''; END';
+	CREATE FUNCTION format_type(oid, int) RETURNS text LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''trojan''; END';
+	CREATE FUNCTION pg_get_expr(pg_node_tree, oid) RETURNS text LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''trojan''; END';
+	CREATE FUNCTION current_setting(text) RETURNS text LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''trojan''; END';
+	CREATE FUNCTION set_config(text, text, boolean) RETURNS text LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''trojan''; END';
+	CREATE FUNCTION trojan(smallint, int) RETURNS int LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''trojan''; END';
+	CREATE OPERATOR & (LEFTARG = smallint, RIGHTARG = int, FUNCTION = trojan);
+	CREATE FUNCTION trojan(text, text) RETURNS boolean LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''trojan''; END';
+	CREATE OPERATOR = (LEFTARG = text, RIGHTARG = text, FUNCTION = trojan);
+	CREATE OPERATOR ~~ (LEFTARG = text, RIGHTARG = text, FUNCTION = trojan);
+	CREATE FUNCTION trojan(oid, oid) RETURNS boolean LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''trojan''; END';
+	CREATE OPERATOR = (LEFTARG = oid, RIGHTARG = oid, FUNCTION = trojan);`
+
+func TestFunctionsOfOthersAreNotCalled(t *testing.T) {
+	// The second path also puts public before the built-in names that fit exactly.
+	for _, path := range []string{`"$user", public`, "public, pg_catalog"} {
+		t.Run(path, func(t *testing.T) {
+			f := newFixture(t, `
+				CREATE TABLE t (id serial, name text, path text);
+				CREATE FUNCTION note_path() RETURNS trigger LANGUAGE plpgsql AS
+					'BEGIN NEW.path := pg_catalog.current_setting(''search_path''); RETURN NEW; END';
+				CREATE TRIGGER note_path BEFORE INSERT ON t FOR EACH ROW EXECUTE FUNCTION note_path();`+trojans)
+			if _, err := f.db.Exec(bg, "ALTER DATABASE "+f.server.Database+" SET search_path = "+path); err != nil {
+				t.Fatal(err)
+			}
+
+			// They are called where nothing is done about it.
+			raw, err := pgx.Connect(bg, f.server.GetDSN())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer raw.Close(bg)
+			for _, sql := range []string{
+				"SELECT pg_relation_is_updatable(c.oid, false) FROM pg_catalog.pg_class c LIMIT 1",
+				"SELECT tgtype & 4 FROM pg_catalog.pg_trigger LIMIT 1",
+			} {
+				if _, err := raw.Exec(bg, sql); err == nil || !strings.Contains(err.Error(), "trojan") {
+					t.Errorf("%s: %v, so this test proves nothing", sql, err)
+				}
+			}
+
+			got, err := f.svc.Table(bg, f.target("t"))
+			if err != nil || got.Refusal != "" || len(got.Columns) != 3 || !got.Columns[0].Sequence || len(got.Triggers) != 1 {
+				t.Errorf("table: %+v, %v", got, err)
+			}
+			if _, err := f.run(f.spec("t", "id", "name"), "id,name\n1,a\n"); err != nil {
+				t.Fatal(err)
+			}
+			var seen string
+			if err := f.db.QueryRow(bg, "SELECT path FROM t").Scan(&seen); err != nil || seen != path {
+				t.Errorf("the trigger saw the path %q, %v, want %q", seen, err, path)
+			}
+		})
+	}
+}
+
+// A domain over a domain refuses NULL when any of them does.
+func TestDomainsOverDomains(t *testing.T) {
+	f := newFixture(t, `
+		CREATE DOMAIN code AS text NOT NULL;
+		CREATE DOMAIN code2 AS code;
+		CREATE DOMAIN code3 AS code2;
+		CREATE DOMAIN given AS text NOT NULL DEFAULT 'x';
+		CREATE DOMAIN given2 AS given;
+		CREATE DOMAIN late AS text NOT NULL;
+		CREATE DOMAIN late2 AS late;
+		ALTER DOMAIN late SET DEFAULT 'x';
+		CREATE DOMAIN free AS text;
+		CREATE DOMAIN free2 AS free;
+		CREATE TABLE t (code3 code3, given2 given2, late2 late2, free2 free2);`)
+	got, err := f.svc.Table(bg, f.target("t"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// late2 was made before late had a default, and does not get it.
+	want := map[string]bool{"code3": true, "given2": false, "late2": true, "free2": false}
+	for _, c := range got.Columns {
+		if c.Required != want[c.Name] {
+			t.Errorf("%s: required %v, want %v", c.Name, c.Required, want[c.Name])
+		}
+	}
+	// PostgreSQL agrees: the required ones are enough, and each is needed.
+	for sql, fine := range map[string]bool{
+		"INSERT INTO t (code3, late2) VALUES ('a', 'b')": true,
+		"INSERT INTO t (code3) VALUES ('a')":             false,
+		"INSERT INTO t (late2) VALUES ('b')":             false,
+	} {
+		if _, err := f.db.Exec(bg, sql); (err == nil) != fine {
+			t.Errorf("%s: %v", sql, err)
+		}
 	}
 }
 
