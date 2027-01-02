@@ -11,10 +11,10 @@ import { useSessionStore } from "@/features/sql/session-store"
 import { TxCloseDialog } from "@/features/sql/tx-close-dialog"
 import { useTabsStore, type Tab } from "@/features/sql/tabs-store"
 import { X } from "lucide-react"
+import { useShallow } from "zustand/react/shallow"
 import { formatShortcut } from "@/app/commands/shortcut"
 import { Button } from "@/shared/ui/button"
 import { Kbd } from "@/shared/ui/kbd"
-import { assertNever } from "@/shared/lib/assert-never"
 import { strings } from "@/shared/strings"
 import type { model } from "@/api"
 
@@ -22,25 +22,17 @@ interface QueryTabsProps {
   selectedConnection?: model.Connection
 }
 
+const titleOf = (tabs: Tab[], id: string | null) =>
+  tabs.find((t) => t.id === id)?.title ?? null
+
+// The bar of tabs, and the view of each. What is here is drawn again when tabs
+// open, close or move, and not when one of them changes: the text of a query is
+// in its tab, and changes on every key typed.
 export function QueryTabs({ selectedConnection }: QueryTabsProps) {
-  const tabs = useTabsStore((s) => s.tabs)
+  const ids = useTabsStore(useShallow((s) => s.tabs.map((t) => t.id)))
   const activeTabId = useTabsStore((s) => s.activeTabId)
   const setActive = useTabsStore((s) => s.setActive)
   const addTab = useTabsStore((s) => s.addTab)
-  const closingTabId = useTabsStore((s) => s.closingTabId)
-  const askClose = useTabsStore((s) => s.askClose)
-  const runs = useSessionStore((s) => s.runs)
-  const { data: connections } = useConnections()
-  const closing = tabs.find((t) => t.id === closingTabId)
-  // The connection of a tab, when it is not the one in the sidebar.
-  const otherConnection = (tabId: string) => {
-    const tab = tabs.find((t) => t.id === tabId)
-    const key = runs[tabId]?.connectionKey ?? tab?.connectionId
-    if (!key) return null
-    if (selectedConnection && connectionKey(selectedConnection) === key)
-      return null
-    return connections?.find((c) => connectionKey(c) === key)?.name ?? null
-  }
 
   return (
     <Tabs.Root
@@ -51,52 +43,13 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
       <RestoredBanner />
       <div className="flex h-9 flex-none items-center border-b border-ps-line bg-ps-side">
         <Tabs.List className="flex min-w-0 overflow-x-auto whitespace-nowrap scrollbar-none">
-          {tabs.map((tab) => {
-            const elsewhere = otherConnection(tab.id)
-            return (
-              // The close button sits next to the tab, not inside it: a button
-              // cannot hold another one.
-              <div
-                key={tab.id}
-                role="presentation"
-                className="flex h-9 flex-none items-center border-r border-ps-line transition-colors hover:bg-ps-raise has-[[role=tab]:focus-visible]:bg-ps-raise! has-data-[state=active]:bg-ps-bg has-data-[state=active]:shadow-[inset_0_-2px_0_var(--ps-link)]"
-              >
-                <Tabs.Trigger
-                  value={tab.id}
-                  // With the keyboard on it, the whole tab is raised (above).
-                  className="h-9 pl-4 pr-1 text-ps-text2 outline-none focus-visible:text-ps-text data-[state=active]:text-ps-text"
-                >
-                  {tab.title}
-                  {elsewhere && (
-                    <span className="ml-2 text-xs text-ps-muted">
-                      {strings.sql.connectionLabel(elsewhere)}
-                    </span>
-                  )}
-                  {(runs[tab.id]?.txStatus ?? "idle") !== "idle" && (
-                    <>
-                      <i
-                        aria-hidden
-                        className="ml-1.5 inline-block size-2 rounded-full bg-ps-warn align-middle"
-                      />
-                      <span className="sr-only">
-                        , {strings.sql.openTransaction}
-                      </span>
-                    </>
-                  )}
-                </Tabs.Trigger>
-                <button
-                  type="button"
-                  aria-label={strings.sql.closeTab(tab.title)}
-                  className="mr-2 flex size-5 flex-none items-center justify-center rounded-sm text-ps-muted outline-none hover:text-ps-text focus-visible:ring-2 focus-visible:ring-ps-link"
-                  // The focus stays where it was, in the editor most often.
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => requestCloseTab(tab.id)}
-                >
-                  <X className="size-3.5" />
-                </button>
-              </div>
-            )
-          })}
+          {ids.map((id) => (
+            <TabHandle
+              key={id}
+              tabId={id}
+              selectedConnection={selectedConnection}
+            />
+          ))}
         </Tabs.List>
         <Button
           variant="ghost"
@@ -109,39 +62,116 @@ export function QueryTabs({ selectedConnection }: QueryTabsProps) {
         </Button>
       </div>
 
-      {tabs.map((tab) => (
-        <Tabs.Content key={tab.id} value={tab.id} className="min-h-0 flex-1">
-          <TabView tab={tab} selectedConnection={selectedConnection} />
+      {ids.map((id) => (
+        <Tabs.Content key={id} value={id} className="min-h-0 flex-1">
+          <TabView tabId={id} selectedConnection={selectedConnection} />
         </Tabs.Content>
       ))}
       <DiscardDialog />
       {/* Here and not in a pane: an export goes on while other tabs are used. */}
       <ExportProgressDialog />
-      <TxCloseDialog
-        tabTitle={closing?.title ?? null}
-        onKeep={() => askClose(null)}
-        onRollback={() => closing && closeNow(closing.id)}
-      />
+      <ClosingDialog />
     </Tabs.Root>
+  )
+}
+
+// A tab in the bar: its title, its connection when it is not the one in the
+// sidebar, the mark of an open transaction, and the button that closes it.
+function TabHandle({
+  tabId,
+  selectedConnection,
+}: {
+  tabId: string
+  selectedConnection?: model.Connection
+}) {
+  const title = useTabsStore((s) => titleOf(s.tabs, tabId) ?? "")
+  const ownKey = useTabsStore(
+    (s) => s.tabs.find((t) => t.id === tabId)?.connectionId,
+  )
+  const runKey = useSessionStore((s) => s.runs[tabId]?.connectionKey)
+  const txOpen = useSessionStore(
+    (s) => (s.runs[tabId]?.txStatus ?? "idle") !== "idle",
+  )
+  const { data: connections } = useConnections()
+
+  const key = runKey ?? ownKey
+  const here = selectedConnection && connectionKey(selectedConnection) === key
+  const elsewhere =
+    key && !here
+      ? connections?.find((c) => connectionKey(c) === key)?.name
+      : undefined
+
+  return (
+    // The close button sits next to the tab, not inside it: a button cannot hold
+    // another one.
+    <div
+      role="presentation"
+      className="flex h-9 flex-none items-center border-r border-ps-line transition-colors hover:bg-ps-raise has-[[role=tab]:focus-visible]:bg-ps-raise! has-data-[state=active]:bg-ps-bg has-data-[state=active]:shadow-[inset_0_-2px_0_var(--ps-link)]"
+    >
+      <Tabs.Trigger
+        value={tabId}
+        // With the keyboard on it, the whole tab is raised (above).
+        className="h-9 pl-4 pr-1 text-ps-text2 outline-none focus-visible:text-ps-text data-[state=active]:text-ps-text"
+      >
+        {title}
+        {elsewhere && (
+          <span className="ml-2 text-xs text-ps-muted">
+            {strings.sql.connectionLabel(elsewhere)}
+          </span>
+        )}
+        {txOpen && (
+          <>
+            <i
+              aria-hidden
+              className="ml-1.5 inline-block size-2 rounded-full bg-ps-warn align-middle"
+            />
+            <span className="sr-only">, {strings.sql.openTransaction}</span>
+          </>
+        )}
+      </Tabs.Trigger>
+      <button
+        type="button"
+        aria-label={strings.sql.closeTab(title)}
+        className="mr-2 flex size-5 flex-none items-center justify-center rounded-sm text-ps-muted outline-none hover:text-ps-text focus-visible:ring-2 focus-visible:ring-ps-link"
+        // The focus stays where it was, in the editor most often.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => requestCloseTab(tabId)}
+      >
+        <X className="size-3.5" />
+      </button>
+    </div>
+  )
+}
+
+// The question before a tab with an open transaction is closed.
+function ClosingDialog() {
+  const tabId = useTabsStore((s) => s.closingTabId)
+  const title = useTabsStore((s) => titleOf(s.tabs, s.closingTabId))
+  return (
+    <TxCloseDialog
+      tabTitle={title}
+      onKeep={() => useTabsStore.getState().askClose(null)}
+      onRollback={() => tabId && closeNow(tabId)}
+    />
   )
 }
 
 // The view of one tab, chosen by its kind.
 function TabView({
-  tab,
+  tabId,
   selectedConnection,
 }: {
-  tab: Tab
+  tabId: string
   selectedConnection?: model.Connection
 }) {
-  switch (tab.kind) {
-    case "query":
-      return (
-        <QueryPane selectedConnection={selectedConnection} tabId={tab.id} />
-      )
-    case "table":
-      return <StructureView target={tab} />
-    default:
-      return assertNever(tab)
+  // Of a query, only that it is one: its pane reads what it needs.
+  const tab = useTabsStore((s) => {
+    const found = s.tabs.find((t) => t.id === tabId)
+    return found?.kind === "query" ? found.kind : found
+  })
+  if (tab === undefined) return null
+  if (tab === "query") {
+    return <QueryPane selectedConnection={selectedConnection} tabId={tabId} />
   }
+  return <StructureView target={tab} />
 }
