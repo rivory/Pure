@@ -186,6 +186,26 @@ func TestRefusesCopy(t *testing.T) {
 		"-- copy x from stdin\nselect 1":     false,
 		"copy t from program 'cat' with csv": false,
 		"select copy from stdin":             false,
+
+		"/* a /* b */ c */ copy t from stdin":                   true,
+		"/* copy t from stdin */ select 1":                      false,
+		"copy t from /* /* */ stdin */ '/x'":                    false,
+		"copy t from -- stdin\n'/x'":                            false,
+		"copy t from -- x\nstdin":                               true,
+		"copy t from $$stdin$$":                                 false,
+		"copy t from $a$ $$ stdin $$ $a$":                       false,
+		"copy t$1$ from stdin":                                  true,
+		`copy t from E'\' stdin'`:                               false,
+		`copy t from E'\'' stdin`:                               true,
+		`copy t from '\' stdin`:                                 true,
+		`copy "stdin" from '/x'`:                                false,
+		`copy "a""stdin" from '/x'`:                             false,
+		`copy "t" from stdin`:                                   true,
+		`"x" copy t from stdin`:                                 true,
+		"(copy t from stdin)":                                   true,
+		"copy (with a as (select 1) select * from a) to stdout": true,
+		"with a as (select 1) select stdin from a":              false,
+		"with a as (select 1) copy t from stdin":                false, // a syntax error
 	} {
 		if got := refusesCopy(sql); got != want {
 			t.Errorf("refusesCopy(%q) = %v, want %v", sql, got, want)
