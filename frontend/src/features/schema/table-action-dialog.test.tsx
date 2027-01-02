@@ -147,7 +147,7 @@ describe("the dialog", () => {
     for (const word of ["app", "sessions", "shop", "Shop"])
       expect(dialog.getByText(word)).toBeVisible()
     await dialog.findByText("drop app.sessions;")
-    expect(dialog.queryByRole("textbox")).toBeNull()
+    await user.type(dialog.getByRole("textbox"), "sessions")
 
     vi.mocked(schema.getSnapshot).mockResolvedValue(
       snapshotOf(tables.filter((t) => t.name !== "sessions")),
@@ -185,12 +185,12 @@ describe("the dialog", () => {
   })
 
   it.each([
-    ["sessions", "Empty table…", "Empty the table", "empty"],
-    ["visits", "Drop…", "Drop the table", "drop"],
+    ["sessions", "Empty table…", "Empty the table", "empty", true],
+    ["visits", "Drop…", "Drop the table", "drop", false],
   ])(
-    "needs the name of %s on production: %s",
-    async (name, item, confirm, action) => {
-      const user = await setup({ production: true })
+    "needs the name of %s: %s",
+    async (name, item, confirm, action, production) => {
+      const user = await setup({ production })
       const dialog = await ask(user, name, item)
       await dialog.findByText(`${action} app.${name};`)
       expect(button("Cancel")).toHaveFocus()
@@ -205,7 +205,7 @@ describe("the dialog", () => {
       await user.type(field, name.slice(-1))
       await user.click(button(confirm))
       await waitFor(() => expect(tableActions.run).toHaveBeenCalled())
-      expect(sent()).toMatchObject({ action, confirmed: true })
+      expect(sent()).toMatchObject({ action, confirmed: production })
     },
   )
 
@@ -292,6 +292,7 @@ describe("the dialog", () => {
     )
     const dialog = await ask(user, "orders", "Empty table…")
     await dialog.findByText("empty app.orders;")
+    await user.type(dialog.getByRole("textbox"), "orders")
     await user.click(button("Empty the table"))
     expect(await dialog.findByRole("alert")).toHaveTextContent(
       "One of your tabs is using it.",
@@ -307,13 +308,14 @@ describe("the dialog", () => {
     )
     const dialog = await ask(user, "orders", "Drop…")
     await dialog.findByText("drop app.orders;")
+    await user.type(dialog.getByRole("textbox"), "orders")
     await user.click(button("Drop the table"))
     await dialog.findByText("It was created again.")
     expect(button("Drop the table")).toBeDisabled()
     expect(schema.getSnapshot).toHaveBeenLastCalledWith("a", "", true)
   })
 
-  it("asks for the name when the connection turns out to be production", async () => {
+  it("asks for the name again when the connection turns out to be production", async () => {
     const user = await setup()
     vi.mocked(tableActions.run).mockRejectedValueOnce(
       new AppError(
@@ -323,11 +325,11 @@ describe("the dialog", () => {
     )
     const dialog = await ask(user, "orders", "Drop…")
     await dialog.findByText("drop app.orders;")
+    await user.type(dialog.getByRole("textbox"), "orders")
     await user.click(button("Drop the table"))
-    await user.type(
-      await dialog.findByRole("textbox", { name: "Type orders to confirm" }),
-      "orders",
-    )
+    await waitFor(() => expect(dialog.getByRole("textbox")).toHaveValue(""))
+    expect(button("Drop the table")).toBeDisabled()
+    await user.type(dialog.getByRole("textbox"), "orders")
     await waitFor(() => expect(button("Drop the table")).toBeEnabled())
     await user.click(button("Drop the table"))
     await waitFor(() => expect(tableActions.run).toHaveBeenCalledTimes(2))
@@ -346,6 +348,7 @@ describe("the dialog", () => {
     vi.mocked(tableActions.cancel).mockImplementation(async () => stop())
     const dialog = await ask(user, "orders", "Drop…")
     await dialog.findByText("drop app.orders;")
+    await user.type(dialog.getByRole("textbox"), "orders")
     await user.click(button("Drop the table"))
     expect(button("Dropping…")).toBeDisabled()
     await waitFor(() => expect(button("Cancel")).toHaveFocus())

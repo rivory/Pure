@@ -141,7 +141,7 @@ export function TableActionDialog({
     !running &&
     sql.isSuccess &&
     !sql.isPlaceholderData &&
-    (!losing || !production || typed === name) &&
+    (!losing || typed === name) &&
     // Trying again cannot help: it is another object now.
     error?.code !== "CONFLICT"
 
@@ -172,6 +172,8 @@ export function TableActionDialog({
       setError(failed)
       if (failed.code === "CONFIRM_PRODUCTION") {
         setNowProduction(true)
+        // It was typed for what was not known to be production.
+        setTyped("")
         void client.invalidateQueries({ queryKey: queryKeys.connections })
       }
       // The tree shows what is no longer so, or may not be.
@@ -316,7 +318,7 @@ export function TableActionDialog({
               </pre>
             ))}
 
-          {losing && production && step !== "blocked" && (
+          {losing && step !== "blocked" && (
             <label className="grid gap-1.5 text-sm">
               <span className="break-words">{text.typeName(name)}</span>
               <Input
