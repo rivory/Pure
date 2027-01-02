@@ -286,14 +286,7 @@ func (s *Session) writeRow(ctx context.Context, p *planned) error {
 // connection, on which nothing was written either.
 func (s *Session) giveUp(ctx context.Context, index int, cause error) (*ApplyFailed, error) {
 	cancelled := ctx.Err() != nil
-	if !s.cs.Conn.IsClosed() && s.cs.Conn.PgConn().TxStatus() != 'I' {
-		// Not the run's context: it may be the one that was cancelled.
-		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
-		defer cancel()
-		if _, err := s.cs.Conn.Exec(rctx, "ROLLBACK"); err != nil {
-			_ = s.cs.Conn.Close(rctx)
-		}
-	}
+	s.rollback(ctx)
 	if s.cs.Conn.IsClosed() {
 		e := apperr.New(apperr.CodeConnRefused, msgLostBefore)
 		e.Retryable = true
@@ -303,6 +296,26 @@ func (s *Session) giveUp(ctx context.Context, index int, cause error) (*ApplyFai
 		return &ApplyFailed{Index: -1, Code: apperr.CodeCancelled, Message: "Cancelled. Nothing was written."}, nil
 	}
 	return failure(index, cause), nil
+}
+
+// rollback ends the open transaction, if there is one. It closes a connection on
+// which that cannot be done.
+func (s *Session) rollback(ctx context.Context) {
+	// Not the run's context: it may be the one that was cancelled.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
+	defer cancel()
+
+	pg := s.cs.Conn.PgConn()
+	// Twice: a cancel that comes late can hit the ROLLBACK.
+	for range 2 {
+		if pg.IsClosed() || pg.TxStatus() == 'I' {
+			return
+		}
+		_, _ = s.cs.Conn.Exec(ctx, "ROLLBACK")
+	}
+	if !pg.IsClosed() && pg.TxStatus() != 'I' {
+		_ = s.cs.Conn.Close(ctx)
+	}
 }
 
 func failure(index int, cause error) *ApplyFailed {

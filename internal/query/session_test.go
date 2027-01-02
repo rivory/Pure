@@ -1,7 +1,9 @@
 package query
 
 import (
+	"errors"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -63,5 +65,61 @@ func TestCloseWhileTheConnectionIsRetired(t *testing.T) {
 			t.Errorf("Close = %v", err)
 		}
 		watchers.Wait()
+	}
+}
+
+// lateCancel answers as a server on which the cancel of an earlier statement
+// hits the first ROLLBACK. Every statement but BEGIN fails.
+func lateCancel() func(string) (string, byte) {
+	rollbacks := 0
+	return func(sql string) (string, byte) {
+		switch {
+		case strings.HasPrefix(sql, "BEGIN"):
+			return "", 'T'
+		case sql != "ROLLBACK":
+			return "42501", 'E'
+		}
+		if rollbacks++; rollbacks == 1 {
+			return "57014", 'E'
+		}
+		return "", 'I'
+	}
+}
+
+func TestALateCancelOfARollbackKeepsTheConnection(t *testing.T) {
+	for name, work := range map[string]func(*Session) error{
+		"apply": func(s *Session) error {
+			if _, err := s.cs.Conn.Exec(bg, "BEGIN"); err != nil {
+				return err
+			}
+			_, err := s.giveUp(bg, -1, errors.New("refused"))
+			return err
+		},
+		"linked rows": func(s *Session) error {
+			if _, err := s.linked(bg, nil); err == nil {
+				return errors.New("linked worked")
+			}
+			return nil
+		},
+		"export": func(s *Session) error {
+			if _, err := s.cs.Conn.Exec(bg, "BEGIN"); err != nil {
+				return err
+			}
+			s.endRead()
+			return nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := fakeSession(t, pgfake.Options{Answer: lateCancel()})
+			if err := work(s); err != nil {
+				t.Error(err)
+			}
+			if s.cs.Conn.IsClosed() {
+				t.Fatal("the connection was closed")
+			}
+			if got := s.cs.Conn.PgConn().TxStatus(); got != 'I' {
+				t.Errorf("transaction status = %c, want I", got)
+			}
+		})
 	}
 }
