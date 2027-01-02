@@ -70,7 +70,8 @@ func (r *Registry) StartAs(parent context.Context, id string, fn Func) error {
 // background job: no goroutine, no events). The caller chooses id, so the
 // frontend knows it before the call starts and can cancel it. It returns a
 // context that Cancel(id) cancels (or has cancelled already, if it came first),
-// and a release function to call when the work is over. An id that is not a UUID, or that is in use, is a VALIDATION error.
+// and a release function to call when the work is over. An id that is not a UUID,
+// or that is in use, is a VALIDATION error.
 func (r *Registry) Track(parent context.Context, id string) (context.Context, func(), error) {
 	return r.add(parent, id)
 }
