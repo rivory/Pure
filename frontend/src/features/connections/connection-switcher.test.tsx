@@ -1,4 +1,5 @@
 import { act, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { connections } from "@/api"
@@ -73,5 +74,21 @@ describe("ConnectionSwitcher", () => {
       expect(screen.getAllByText("Renamed").length).toBeGreaterThan(0),
     )
     expect(screen.queryByText("Second")).not.toBeInTheDocument()
+  })
+
+  it("names the button that edits each connection", async () => {
+    vi.mocked(connections.list).mockResolvedValue([
+      makeConnection({ uuid: "uuid-1", name: "First" }),
+      makeConnection({ id: 2, uuid: "uuid-2", name: "Second" }),
+    ])
+    const user = userEvent.setup()
+    renderWithProviders(<ConnectionSwitcher />, { wrapper: SidebarProvider })
+
+    await user.click(await screen.findByRole("button", { name: /First/ }))
+
+    await user.click(screen.getByRole("button", { name: "Edit Second" }))
+    expect(
+      await screen.findByRole("dialog", { name: "Edit connection" }),
+    ).toBeInTheDocument()
   })
 })

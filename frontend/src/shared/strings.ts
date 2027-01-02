@@ -257,7 +257,6 @@ export const strings = {
     addDatabase: "Add Database",
     addConnection: "Add Connection",
     newConnection: "New connection",
-    editConnection: "Edit connection",
     deleteConnection: (name: string) => `Delete ${name}`,
     databaseOn: (database: string, host: string) => `${database} on ${host}`,
     loadFailedTitle: "Error loading connections",

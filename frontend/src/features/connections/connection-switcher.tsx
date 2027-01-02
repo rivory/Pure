@@ -20,12 +20,6 @@ import { ConnectionEditDialog } from "./connection-edit-dialog"
 import { connectionKey } from "./connection-key"
 import { noConnections, useActiveConnection, useConnections } from "./queries"
 import { useConnectionStore, useNeedsPassword } from "./store"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/shared/ui/tooltip"
 
 export function ConnectionSwitcher() {
   // Every hook runs on every render, before any early return.
@@ -114,31 +108,25 @@ export function ConnectionSwitcher() {
                   </div>
                   {connection.name}
                 </DropdownMenuItem>
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <ConnectionEditDialog
-                        connection={connection}
-                        onUpdated={(updated) => select(connectionKey(updated))}
-                        dialogTrigger={
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 mr-1 my-auto"
-                            onClick={(e) => {
-                              e.stopPropagation() // Prevent triggering dropdown item click
-                            }}
-                          >
-                            <Edit3 className="size-4" />
-                          </Button>
-                        }
-                      />
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>{strings.connections.editConnection}</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
+                <ConnectionEditDialog
+                  connection={connection}
+                  onUpdated={(updated) => select(connectionKey(updated))}
+                  dialogTrigger={
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={strings.connections.manage.editName(
+                        connection.name,
+                      )}
+                      className="h-8 w-8 mr-1 my-auto"
+                      onClick={(e) => {
+                        e.stopPropagation() // Prevent triggering dropdown item click
+                      }}
+                    >
+                      <Edit3 className="size-4" />
+                    </Button>
+                  }
+                />
               </div>
             ))}
             <DropdownMenuSeparator />
