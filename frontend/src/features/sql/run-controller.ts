@@ -6,6 +6,7 @@ import {
   emptyRun,
   useSessionStore,
   type PageState,
+  type Sort,
   type TabPlan,
   type TabRun,
   type TxStatus,
@@ -162,6 +163,26 @@ export function nextTxLog(
   return { txLog: log.slice(over), txLogDropped: dropped + over }
 }
 
+// Whether an export of all the rows has the session of the tab, which is said: a
+// run would be refused.
+export function exportHasSession(tabId: string): boolean {
+  const { job } = useExportStore.getState()
+  if (!job?.allRows || job.tabId !== tabId) return false
+  toastInfo(strings.export.writingAll, strings.export.tabBusy)
+  return true
+}
+
+type Columns = { name: string; typeOid: number; tableOid: number }[]
+
+const sameColumns = (a: Columns, b: Columns) =>
+  a.length === b.length &&
+  a.every(
+    (c, i) =>
+      c.name === b[i].name &&
+      c.typeOid === b[i].typeOid &&
+      c.tableOid === b[i].tableOid,
+  )
+
 // runTab runs the script on the tab's session, opening it on the first run on
 // the connection given. The tab keeps that connection, even if the user selects
 // another one later.
@@ -174,18 +195,15 @@ export async function runTab(
   database = "",
   // The editor's text before sql, when sql is only a part of it.
   textBefore = "",
+  // The sort to keep if the result has these columns.
+  kept?: { columns: Columns; sort: Sort },
 ): Promise<void> {
   const before = get(tabId)
   if (before.phase === "running" || before.txAction || sql.trim() === "") return
   // The rows on screen go away, and the changes staged on them with them.
   if (stagedCount(tabId) > 0) {
-    // An export of all the rows has the session: the run would be refused, and
-    // the changes thrown away for nothing.
-    const { job } = useExportStore.getState()
-    if (job?.allRows && job.tabId === tabId) {
-      toastInfo(strings.export.writingAll, strings.export.tabBusy)
-      return
-    }
+    // The changes would be thrown away for nothing.
+    if (exportHasSession(tabId)) return
     useStagedStore.getState().ask({
       tabId,
       then: () =>
@@ -196,6 +214,7 @@ export async function runTab(
           confirmed,
           database,
           textBefore,
+          kept,
         ),
     })
     return
@@ -226,13 +245,15 @@ export async function runTab(
     const cancelled = result.statements.some(
       (s) => s.error?.code === "CANCELLED",
     )
+    const set = result.statements[0]?.set
+    const sorted = set && kept && sameColumns(set.columns, kept.columns)
     patch(tabId, {
       phase: cancelled ? "cancelled" : "done",
       result,
       plan: null,
       pages: {},
       pageIndex: {},
-      sort: {},
+      sort: sorted ? { [set.id]: kept.sort } : {},
       selection: {},
       ...nextTxLog(get(tabId), result, sql),
       ...transaction(result),
@@ -241,6 +262,7 @@ export async function runTab(
         ? { ddlCommits: get(tabId).ddlCommits + 1 }
         : {}),
     })
+    if (sorted && set.rowCount > 0) await showPage(tabId, set, 0)
   } catch (e) {
     if (!isCurrent(tabId, runId)) return
     const error = toAppError(e)

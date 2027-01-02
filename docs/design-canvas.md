@@ -73,6 +73,7 @@ Update this table in every PR that touches a screen.
 | (not on the canvas) The macOS menu bar | Built: `app/menu.go` sends the id of a command to `use-app-menu.ts`, which runs it from the command registry. macOS only; Windows and Linux have the palette |
 | (not on the canvas) Import CSV | Built: `features/csv-import`, one window for the form, the progress and the outcome, made of the export dialog, the progress window and `shared/ui/window.tsx`. The choice of the column is above the values of each column of the preview, so the mapping and the preview are one block. The progress window shows after 0.4 s, as for an export |
 | (not on the canvas) Dump a database | Built: `features/dump`, from the command `database.dump` and the menu bar. It follows the export dialog and its progress window in a `WindowContent`: the choices, pg_dump missing or too old, SQL refused with a pg_dump that lacks security fixes, running (the table and the size, no percentage), done with the restore command, failed, cancelled. Not built: restoring |
+| (not on the canvas) Filtering rows | Built (first part): "Filter by this value" and "Exclude this value" in the right-click menu of a cell, and the conditions of the query under the results header (`results/filter-chips.tsx`), each an outline chip in mono with a button that removes it, and "Clear filters" from two on. They stay without rows and after an error, and are off once the SQL was edited. Not built yet: adding a condition with an operator |
 | Everything else | Not built (see `build-plan.md`) |
 
 ## Rule

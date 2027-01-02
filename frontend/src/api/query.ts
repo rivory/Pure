@@ -4,10 +4,12 @@ import {
   CellText,
   CloseAllSessions,
   CloseSession,
+  Conditions,
   CopyResult,
   Explain,
   ExportPreview,
   ExportResult,
+  Filter,
   Find,
   GetPage,
   GetSortedPage,
@@ -102,6 +104,34 @@ export function explain(
 // in the script (UTF-8), not indexes of the string.
 export function statements(script: string): Promise<query.Statement[]> {
   return call(() => Statements(script))
+}
+
+// conditions returns the conditions of the WHERE of a SELECT from one table, those
+// that AND joins, as they are written; none for any other SQL.
+export function conditions(sql: string): Promise<string[]> {
+  return call(() => Conditions(sql))
+}
+
+// A change of those conditions: by the value of a cell of the result of the SQL
+// (row is its number, as in Change), or without one, by its place, or any.
+export type FilterChange =
+  | {
+      kind: "include" | "exclude"
+      resultId: string
+      row: number
+      column: number
+    }
+  | { kind: "remove"; condition: number }
+  | { kind: "clear" }
+
+// filter returns the SQL with its conditions changed, and runs nothing. It
+// rejects with VALIDATION what it does not recognise.
+export function filter(
+  sessionId: string,
+  sql: string,
+  change: FilterChange,
+): Promise<string> {
+  return call(() => Filter(sessionId, { sql, ...change }))
 }
 
 // getPage returns limit rows (1 to 1000) of a result set from offset. A result

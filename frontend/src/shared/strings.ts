@@ -747,6 +747,17 @@ export const strings = {
       `Query failed on line ${line}, column ${column}`,
     resizeColumn: (column: string) => `Resize column ${column}`,
     sortedHere: "Sorted here, not in the query.",
+    filter: {
+      include: "Filter by this value",
+      exclude: "Exclude this value",
+      label: "Conditions",
+      remove: (condition: string) => `Remove ${condition}`,
+      clear: "Clear filters",
+      failed: "The rows could not be filtered",
+      edited:
+        "The SQL was edited since it ran. Run it again to change its conditions here.",
+      txFailed: "The transaction failed. Roll back to continue.",
+    },
     copyResult: "Copy",
     copyAs: { csv: "CSV", json: "JSON", insert: "SQL (INSERT)", tsv: "text" },
     copyRowAsSql: "Copy row as SQL",
