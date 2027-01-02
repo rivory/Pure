@@ -70,6 +70,23 @@ describe("completion from the schema", () => {
     }
   })
 
+  // A busy computer can stop the app for longer than it may spend on reading.
+  it("does not miss names after one long pause", async () => {
+    let now = Date.now()
+    let pause = 0
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += 25))
+    try {
+      const offered = await complete("select o.| from orders o", {
+        created: () => {
+          clock.mockImplementation(() => (pause++ === 1 ? (now += 1000) : now))
+        },
+      })
+      expect(offered.map((o) => o.label)).toContain("customerEmail")
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it("offers the shown schema's tables by their short name, and the schemas", async () => {
     const offered = await labels("select * from |")
 
