@@ -27,7 +27,7 @@ func TestHistory(t *testing.T) {
 
 	list := func(needle string) []string {
 		t.Helper()
-		got, err := s.SearchHistory(ctx, "a", needle, 10)
+		got, err := s.SearchHistory(ctx, "a", needle, 0, 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -47,6 +47,12 @@ func TestHistory(t *testing.T) {
 	// % is a character like any other.
 	if got := list("1%t"); len(got) != 0 {
 		t.Errorf("wildcard = %v", got)
+	}
+
+	// The page after the newest one.
+	first, _ := s.SearchHistory(ctx, "a", "", 0, 1)
+	if got, err := s.SearchHistory(ctx, "a", "", first[0].ID, 10); err != nil || len(got) != 1 || got[0].SQL != "SELECT * FROM Users" {
+		t.Errorf("second page = %+v, %v", got, err)
 	}
 
 	for i := range MaxHistory + 5 {

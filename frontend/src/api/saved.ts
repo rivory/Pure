@@ -12,10 +12,13 @@ export type SavedQuery = Omit<store.SavedQuery, "convertValues">
 // A saved query as it was when it was deleted, to give back to restore.
 export type DeletedQuery = store.DeletedQuery
 
+// What save is given: Go writes the time itself.
+export type QueryToSave = Omit<SavedQuery, "savedAt">
+
 // save adds a saved query (id 0), or replaces the SQL of the one with the id.
 // VALIDATION says the name is taken, NOT_FOUND that it was deleted.
-export function save(query: SavedQuery): Promise<store.SavedQuery> {
-  return call(() => Save(query))
+export function save(query: QueryToSave): Promise<store.SavedQuery> {
+  return call(() => Save({ ...query, savedAt: 0 }))
 }
 
 // search lists the saved queries of a connection whose name or SQL holds needle.

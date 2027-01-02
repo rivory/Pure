@@ -9,6 +9,9 @@ import (
 	"pureSQL/internal/store"
 )
 
+// savedLimit is how many saved queries are listed: all of them, in practice.
+const savedLimit = 1000
+
 // savedStore is the part of the local storage saved queries are kept in.
 type savedStore interface {
 	SaveQuery(ctx context.Context, q store.SavedQuery) (store.SavedQuery, error)
@@ -59,7 +62,7 @@ func (a *SavedAPI) Search(connUUID, needle string) ([]store.SavedQuery, error) {
 	ctx, cancel := withTimeout(a.base(), historyTimeout)
 	defer cancel()
 
-	out, err := st.SearchSaved(ctx, connUUID, needle, historyLimit)
+	out, err := st.SearchSaved(ctx, connUUID, needle, savedLimit)
 	if err != nil {
 		return nil, fail("Search", err)
 	}

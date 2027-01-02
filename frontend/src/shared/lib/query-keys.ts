@@ -17,6 +17,9 @@ export const queryKeys = {
   // The past runs of a connection that hold a text.
   history: (connectionKey: string | null, needle: string) =>
     ["history", connectionKey, needle] as const,
+  // The same, page after page.
+  allHistory: (connectionKey: string, needle: string) =>
+    ["history", connectionKey, needle, "all"] as const,
   // The first lines of an export, by what is asked.
   exportPreview: (spec: object) => ["export-preview", spec] as const,
   // The saved queries that hold a text. `changes` counts the changes made to
