@@ -5,11 +5,12 @@ import { startCompletion } from "@codemirror/autocomplete"
 import { linter } from "@codemirror/lint"
 import { Prec } from "@codemirror/state"
 import { keymap } from "@codemirror/view"
+import { useShallow } from "zustand/react/shallow"
 import type { model } from "@/api"
 import { useRegisterCommands } from "@/app/commands/use-register-commands"
 import { connectionKey } from "@/features/connections/connection-key"
 import { useConnections } from "@/features/connections/queries"
-import { useTabsStore } from "@/features/sql/tabs-store"
+import { queryTextOf, useTabsStore } from "@/features/sql/tabs-store"
 import { useTheme } from "@/features/settings/theme-store"
 import { isMac } from "@/shared/lib/platform"
 import { cn } from "@/shared/lib/utils"
@@ -160,8 +161,49 @@ function TxBar({
   )
 }
 
+// The buttons that need some SQL in the editor. They are apart from the pane so
+// that it is not drawn again when the text becomes empty, or stops being so.
+function TextButtons({
+  tabId,
+  canExplain,
+  onExplain,
+  onFormat,
+}: {
+  tabId: string
+  canExplain: boolean
+  onExplain: () => void
+  onFormat: () => void
+}) {
+  const empty = useTabsStore((s) => queryTextOf(s, tabId).trim() === "")
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={!canExplain || empty}
+        title={text.plan.explainHint}
+        onClick={onExplain}
+      >
+        {text.plan.explain}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={empty}
+        title={text.formatHint}
+        onClick={onFormat}
+      >
+        {text.format}
+      </Button>
+    </>
+  )
+}
+
 // A query tab: the editor, Run and Cancel, and the result of the last run. The
 // SQL goes to the tab's own session (see run-controller.ts).
+//
+// The text is in the tabs store only. The pane must not subscribe to it: a key
+// typed would draw all the rows of the result again.
 export function QueryPane({
   tabId,
   selectedConnection,
@@ -169,12 +211,13 @@ export function QueryPane({
   readonly tabId: string
   readonly selectedConnection?: model.Connection
 }) {
-  const updateQueryTab = useTabsStore((s) => s.updateQueryTab)
-  // Read once: the editor owns its text from then on.
-  const [initial] = useState(() => {
-    const tab = useTabsStore.getState().tabs.find((t) => t.id === tabId)
-    return tab?.kind === "query" ? tab.queryText : ""
-  })
+  // Read once: the editor owns its text from then on, and reports it.
+  const [initial] = useState(() => queryTextOf(useTabsStore.getState(), tabId))
+  const keepText = useCallback(
+    (queryText: string) =>
+      useTabsStore.getState().updateQueryTab(tabId, { queryText }),
+    [tabId],
+  )
   // The database the tab runs on; it does not change after the tab is opened.
   const database = useTabsStore((s) => {
     const tab = s.tabs.find((t) => t.id === tabId)
@@ -195,11 +238,6 @@ export function QueryPane({
   useEffect(() => {
     if (autoFocus) useTabsStore.getState().clearFocusRequest()
   }, [autoFocus])
-
-  const [queryText, setQueryText] = useState(initial)
-  useEffect(() => {
-    updateQueryTab(tabId, { queryText })
-  }, [tabId, queryText, updateQueryTab])
 
   const { theme } = useTheme()
   const run = useTabRun(tabId)
@@ -224,19 +262,23 @@ export function QueryPane({
   const language = useSqlLanguage(connectionUUID, runDatabase)
 
   // The editor's keys call these, and they must see the latest values.
-  const latest = useRef({ queryText, connectionUUID, running, runDatabase })
-  latest.current = { queryText, connectionUUID, running, runDatabase }
+  const latest = useRef({ connectionUUID, running, runDatabase })
+  latest.current = { connectionUUID, running, runDatabase }
   const editor = useRef<EditorView | null>(null)
   const [view, setView] = useState<EditorView | null>(null)
-  const mark = errorMark(queryText, run)
+  // It changes when the run does, or when the text is no longer what was run.
+  const mark = useTabsStore(
+    useShallow((s) => errorMark(queryTextOf(s, tabId), run)),
+  )
   useErrorMark(view, mark)
 
   // Runs the selection when there is one. Without, "current" is the statement at
   // the cursor and "all" the whole text. A Part is a run repeated.
   const start = useCallback(
     async (what: "current" | "all" | Part, confirmed = false) => {
-      const { queryText: text, connectionUUID: uuid } = latest.current
+      const { connectionUUID: uuid } = latest.current
       if (!uuid || latest.current.running) return
+      const text = queryTextOf(useTabsStore.getState(), tabId)
 
       let part: Part | null = { sql: text, before: "" }
       const selection = editor.current?.state.selection.main
@@ -275,8 +317,9 @@ export function QueryPane({
       what: Part | null,
       options: { analyze?: boolean; confirmed?: boolean } = {},
     ) => {
-      const { queryText: text, connectionUUID: uuid } = latest.current
+      const { connectionUUID: uuid } = latest.current
       if (!uuid || latest.current.running) return
+      const text = queryTextOf(useTabsStore.getState(), tabId)
 
       let part = what
       const selection = editor.current?.state.selection.main
@@ -458,7 +501,7 @@ export function QueryPane({
     <div className="flex h-full min-h-0 flex-col">
       <div aria-label={text.editorLabel} className="flex-none">
         <CodeMirror
-          value={queryText}
+          value={initial}
           autoFocus={autoFocus}
           height="200px"
           placeholder={text.editorPlaceholder}
@@ -467,7 +510,7 @@ export function QueryPane({
             editor.current = created
             setView(created)
           }}
-          onChange={setQueryText}
+          onChange={keepText}
           theme={editorTheme[theme === "dark" ? "dark" : "light"]}
           basicSetup={{ autocompletion: true, lintKeymap: true }}
         />
@@ -499,24 +542,12 @@ export function QueryPane({
             <Kbd className="border-current text-current">{runKey}</Kbd>
           </Button>
         )}
-        <Button
-          type="button"
-          variant="outline"
-          disabled={connectionUUID === null || queryText.trim() === "" || slow}
-          title={text.plan.explainHint}
-          onClick={() => void explain(null)}
-        >
-          {text.plan.explain}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={queryText.trim() === ""}
-          title={text.formatHint}
-          onClick={() => void format()}
-        >
-          {text.format}
-        </Button>
+        <TextButtons
+          tabId={tabId}
+          canExplain={connectionUUID !== null && !slow}
+          onExplain={() => void explain(null)}
+          onFormat={() => void format()}
+        />
         {!connectionUUID && (
           <span className="text-xs text-ps-muted">{text.noConnection}</span>
         )}

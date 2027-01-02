@@ -34,6 +34,13 @@ export type Tab = { id: string; title: string } &
 
 export type QueryTab = Extract<Tab, { kind: "query" }>
 
+// The SQL of a query tab; "" for any other. It changes on every key typed: a
+// component that only needs it in an action reads it with getState.
+export function queryTextOf({ tabs }: { tabs: Tab[] }, id: string): string {
+  const tab = tabs.find((t) => t.id === id)
+  return tab?.kind === "query" ? tab.queryText : ""
+}
+
 interface TabsState {
   tabs: Tab[]
   activeTabId: string
