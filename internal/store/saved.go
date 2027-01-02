@@ -25,6 +25,8 @@ type SavedQuery struct {
 	ConnectionID string `json:"connectionId"`
 	Name         string `json:"name"`
 	SQL          string `json:"sql"`
+	// SavedAt is when its SQL was last written, in Unix milliseconds.
+	SavedAt int64 `json:"savedAt"`
 }
 
 // DeletedQuery is all that was known of a saved query, so that its deletion can
@@ -40,7 +42,9 @@ type DeletedQuery struct {
 // SaveQuery adds a saved query, or replaces the SQL of the one with the ID,
 // which has to be of that connection and name still.
 func (s *Store) SaveQuery(ctx context.Context, q SavedQuery) (SavedQuery, error) {
-	now := formatTime(time.Now())
+	saved := time.Now()
+	now := formatTime(saved)
+	q.SavedAt = saved.UnixMilli()
 	if q.ID != 0 {
 		res, err := s.db.ExecContext(ctx, `
 			UPDATE saved_queries SET sql = ?, updated_at = ?
@@ -84,7 +88,8 @@ func (s *Store) nameFree(ctx context.Context, q SavedQuery) error {
 	return nil
 }
 
-// RenameSaved gives a saved query another name.
+// RenameSaved gives a saved query another name. The time it was saved stays: it
+// is that of its SQL.
 func (s *Store) RenameSaved(ctx context.Context, id int64, name string) error {
 	q := SavedQuery{ID: id, Name: name}
 	err := s.db.QueryRowContext(ctx,
@@ -99,11 +104,19 @@ func (s *Store) RenameSaved(ctx context.Context, id int64, name string) error {
 		return err
 	}
 	if _, err := s.db.ExecContext(ctx,
-		"UPDATE saved_queries SET name = ?, updated_at = ? WHERE id = ?",
-		name, formatTime(time.Now()), id); err != nil {
+		"UPDATE saved_queries SET name = ? WHERE id = ?", name, id); err != nil {
 		return fmt.Errorf("rename saved query: %w", err)
 	}
 	return nil
+}
+
+// unixMilli is a stored time in Unix milliseconds, 0 when it is missing.
+func unixMilli(stored string) int64 {
+	t, err := parseTime(stored)
+	if err != nil {
+		return 0
+	}
+	return t.UnixMilli()
 }
 
 // SearchSaved lists the saved queries of a connection whose name or SQL holds
@@ -111,7 +124,7 @@ func (s *Store) RenameSaved(ctx context.Context, id int64, name string) error {
 func (s *Store) SearchSaved(ctx context.Context, connectionID, needle string, limit int) ([]SavedQuery, error) {
 	like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(needle) + "%"
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, connection_id, name, sql FROM saved_queries
+		SELECT id, connection_id, name, sql, updated_at FROM saved_queries
 		WHERE connection_id = ? AND (name LIKE ? ESCAPE '\' OR sql LIKE ? ESCAPE '\')
 		ORDER BY lower(name) LIMIT ?`, connectionID, like, like, limit)
 	if err != nil {
@@ -121,10 +134,14 @@ func (s *Store) SearchSaved(ctx context.Context, connectionID, needle string, li
 
 	out := []SavedQuery{}
 	for rows.Next() {
-		var q SavedQuery
-		if err := rows.Scan(&q.ID, &q.ConnectionID, &q.Name, &q.SQL); err != nil {
+		var (
+			q     SavedQuery
+			saved sql.NullString
+		)
+		if err := rows.Scan(&q.ID, &q.ConnectionID, &q.Name, &q.SQL, &saved); err != nil {
 			return nil, err
 		}
+		q.SavedAt = unixMilli(saved.String)
 		out = append(out, q)
 	}
 	return out, rows.Err()
@@ -143,6 +160,7 @@ func (s *Store) DeleteSaved(ctx context.Context, id int64) (DeletedQuery, error)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return DeletedQuery{}, fmt.Errorf("delete saved query: %w", err)
 	}
+	d.Query.SavedAt = unixMilli(d.UpdatedAt)
 	return d, nil
 }
 

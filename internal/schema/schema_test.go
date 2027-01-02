@@ -168,6 +168,7 @@ func TestUnavailableService(t *testing.T) {
 	calls := map[string]func() error{
 		"DatabaseNames": func() error { _, err := s.DatabaseNames(bg, "x"); return err },
 		"Snapshot":      func() error { _, err := s.Snapshot(bg, "x", "", false); return err },
+		"Definitions":   func() error { _, err := s.Definitions(bg, "x", "", 1); return err },
 	}
 	for name, call := range calls {
 		err := call()

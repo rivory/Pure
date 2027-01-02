@@ -1,5 +1,11 @@
 import { create } from "zustand"
-import { saved, toAppError, type DeletedQuery, type SavedQuery } from "@/api"
+import {
+  saved,
+  toAppError,
+  type DeletedQuery,
+  type QueryToSave,
+  type SavedQuery,
+} from "@/api"
 import { useConnectionStore } from "@/features/connections/store"
 import { strings } from "@/shared/strings"
 import {
@@ -15,7 +21,7 @@ const text = strings.sql.saved
 
 interface SaveState {
   // The query that waits for a name in the dialog.
-  naming: (SavedQuery & { tabId: string }) | null
+  naming: (QueryToSave & { tabId: string }) | null
   // The saved query the user is asked about before it is deleted.
   deleting: SavedQuery | null
   // How many times the saved queries changed (see queryKeys.saved).
@@ -29,9 +35,10 @@ export const useSaveStore = create<SaveState>(() => ({
 }))
 
 // Writes a saved query and ties the tab to it.
-export async function store(tabId: string, query: SavedQuery) {
+export async function store(tabId: string, query: QueryToSave) {
   const written = await saved.save(query)
   useTabsStore.getState().setSaved(tabId, written.id, written.name)
+  changed()
   toastSuccess(text.saved(written.name))
 }
 

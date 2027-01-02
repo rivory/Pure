@@ -1305,7 +1305,6 @@ export namespace schema {
 	    name: string;
 	    kind: string;
 	    columns: string[];
-	    definition: string;
 	    refSchema?: string;
 	    refTable?: string;
 	    refColumns?: string[];
@@ -1319,11 +1318,58 @@ export namespace schema {
 	        this.name = source["name"];
 	        this.kind = source["kind"];
 	        this.columns = source["columns"];
-	        this.definition = source["definition"];
 	        this.refSchema = source["refSchema"];
 	        this.refTable = source["refTable"];
 	        this.refColumns = source["refColumns"];
 	    }
+	}
+	export class NamedDefinition {
+	    name: string;
+	    definition: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new NamedDefinition(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.definition = source["definition"];
+	    }
+	}
+	export class Definitions {
+	    definition?: string;
+	    constraints: NamedDefinition[];
+	    indexes: NamedDefinition[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Definitions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.definition = source["definition"];
+	        this.constraints = this.convertValues(source["constraints"], NamedDefinition);
+	        this.indexes = this.convertValues(source["indexes"], NamedDefinition);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class ForeignKey {
 	    name: string;
@@ -1355,24 +1401,7 @@ export namespace schema {
 	        this.inherited = source["inherited"];
 	    }
 	}
-	export class Index {
-	    name: string;
-	    unique: boolean;
-	    primary: boolean;
-	    definition: string;
 	
-	    static createFrom(source: any = {}) {
-	        return new Index(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.name = source["name"];
-	        this.unique = source["unique"];
-	        this.primary = source["primary"];
-	        this.definition = source["definition"];
-	    }
-	}
 	export class Relation {
 	    oid: number;
 	    name: string;
@@ -1381,10 +1410,8 @@ export namespace schema {
 	    parent?: string;
 	    rows?: number;
 	    canSelect: boolean;
-	    definition?: string;
 	    columns: Column[];
 	    constraints: Constraint[];
-	    indexes: Index[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Relation(source);
@@ -1399,10 +1426,8 @@ export namespace schema {
 	        this.parent = source["parent"];
 	        this.rows = source["rows"];
 	        this.canSelect = source["canSelect"];
-	        this.definition = source["definition"];
 	        this.columns = this.convertValues(source["columns"], Column);
 	        this.constraints = this.convertValues(source["constraints"], Constraint);
-	        this.indexes = this.convertValues(source["indexes"], Index);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1523,6 +1548,7 @@ export namespace store {
 	    connectionId: string;
 	    name: string;
 	    sql: string;
+	    savedAt: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new SavedQuery(source);
@@ -1534,6 +1560,7 @@ export namespace store {
 	        this.connectionId = source["connectionId"];
 	        this.name = source["name"];
 	        this.sql = source["sql"];
+	        this.savedAt = source["savedAt"];
 	    }
 	}
 	export class DeletedQuery {

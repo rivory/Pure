@@ -5,6 +5,7 @@ export * as query from "./query"
 export type { Change } from "./query"
 export * as tabs from "./tabs"
 export * as history from "./history"
+export type { PastRun } from "./history"
 export * as saved from "./saved"
 export * as csvImport from "./csv-import"
 export type {
@@ -16,7 +17,7 @@ export type {
   CsvTable,
   CsvTarget,
 } from "./csv-import"
-export type { DeletedQuery, SavedQuery } from "./saved"
+export type { DeletedQuery, QueryToSave, SavedQuery } from "./saved"
 export type { ExportProgress, ExportSpec } from "./query"
 export * as dump from "./dump"
 export type { DumpProgress, DumpSpec, DumpTool, DumpTools } from "./dump"
@@ -42,6 +43,7 @@ export type {
   ApplyResult,
   StatementResult,
   Snapshot,
+  Definitions,
   SchemaNode,
   Relation,
   SavedTab,

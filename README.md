@@ -68,7 +68,7 @@ About the SSH tunnel:
 
 ### Browsing the schema
 
-The sidebar shows the tables and views of one schema, then its functions, sequences and enum types. Choose the database and the schema in the selects; the filter searches the chosen schema, by table, column or object name. The **⋯** menu refreshes the structure and shows system schemas. Double-click a table, or press Enter, to open a tab with `select * from "schema"."table" limit 100;` and run it.
+The **Schema** tab of the sidebar shows the tables and views of one schema, then its functions, sequences and enum types. Choose the database and the schema in the selects; the filter searches the chosen schema, by table, column or object name. The **⋯** menu refreshes the structure and shows system schemas. Double-click a table, or press Enter, to open a tab with `select * from "schema"."table" limit 100;` and run it.
 
 The structure button on a table, its right-click menu or Alt+Enter opens a **structure** tab: columns, links, indexes, constraints and the `CREATE TABLE` rebuilt from the catalog, with a copy button. For a view or a materialized view it shows the definition and the `CREATE VIEW` or `CREATE MATERIALIZED VIEW`. **Cmd/Ctrl+P** also finds the tables and views of the current database by name or by column; Enter opens the rows, Alt+Enter the structure.
 
@@ -84,8 +84,8 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - Press **Begin**, or run `BEGIN`, to open a transaction. While one is open, the tab shows **Commit** and **Rollback**, how many statements ran and for how long, and a list of everything run in it. Closing the tab asks first and rolls back. A commit is final.
 - Completion offers tables, columns, aliases and schemas. **Format** (or the "Format query" command) tidies the SQL with `sql-formatter`, and leaves the text alone if the result would differ beyond spacing and letter case.
 - Tabs and their text are kept across restarts. Results are not.
-- Every run is kept in the connection's history, the last 1,000. The password of a role (`PASSWORD '...'`) and of a connection string (`password=...`) are masked.
-- **Cmd/Ctrl+S** saves a query under a name for its connection, and writes back to it afterwards. Find it with **Cmd/Ctrl+P**; there, F2 or the pencil renames it and the bin deletes it. A rename and a delete can be undone from the message that follows.
+- Every run is kept in the connection's history, the last 1,000, listed in the **History** tab of the sidebar. Opening one starts a new tab and runs nothing. The password of a role (`PASSWORD '...'`) and of a connection string (`password=...`) are masked.
+- **Cmd/Ctrl+S** saves a query under a name for its connection, and writes back to it afterwards. Find it in the **Saved** tab of the sidebar or with **Cmd/Ctrl+P**; there, F2 or the pencil renames it and the bin deletes it. A rename and a delete can be undone from the message that follows.
 
 ### Reading a plan
 
@@ -143,7 +143,7 @@ Cmd is the modifier on macOS, Ctrl elsewhere.
 | Cmd/Ctrl+Shift+P     | Commands                                                    |
 | Delete               | In the results: stage the deletion of the selected rows     |
 | Cmd/Ctrl+S           | Save the query; in the results, review the staged changes   |
-| F2                   | Edit the selected cell; in the search, rename a saved query |
+| F2                   | Edit the selected cell; in a list, rename the saved query   |
 | Cmd/Ctrl+Shift+S     | Save it under another name                                  |
 | Shift+Alt+F          | Format SQL (in the editor)                                  |
 | Cmd/Ctrl+,           | Settings (theme, motion)                                    |
@@ -199,6 +199,8 @@ To try or test the SSH tunnel, `scripts/ssh-test-server.sh` starts a throwaway O
 `scripts/check.sh` runs what CI runs: gofmt, `go mod tidy -diff`, `go vet`, `go test -race`, the frontend lint, format check, tests, build, and the website check. Without `PURESQL_TEST_PORT` the PostgreSQL tests are skipped. `PURESQL_TEST_HOST` (default `127.0.0.1`) and `PURESQL_TEST_USER` (default `postgres`) select the server. The tests create and drop databases and roles, so use a throwaway server.
 
 - One frontend test file: `cd frontend && npx vitest run src/features/sql`. Fuzz the splitter: `go test -run=^$ -fuzz=FuzzSplit ./internal/query`
+
+- A large database: `scripts/large-database.sql` makes 10,001 tables with 100,000 columns in an empty database, to see that the app stays quick. Its first lines say how to run it.
 
 To start a test server in Docker, and load the sample data in `dump.sql`:
 

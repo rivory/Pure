@@ -14,9 +14,19 @@ export const queryKeys = {
   // The structure of one database; "" is the connection's own database.
   snapshot: (connectionKey: string | null, database: string) =>
     ["schema", connectionKey, "snapshot", database] as const,
+  // What one table or view is made of, as of one reading of the structure.
+  definitions: (
+    connectionKey: string | null,
+    database: string,
+    oid: number,
+    readAt: string,
+  ) => ["schema", connectionKey, "definitions", database, oid, readAt] as const,
   // The past runs of a connection that hold a text.
   history: (connectionKey: string | null, needle: string) =>
     ["history", connectionKey, needle] as const,
+  // The same, page after page.
+  allHistory: (connectionKey: string, needle: string) =>
+    ["history", connectionKey, needle, "all"] as const,
   // The first lines of an export, by what is asked.
   exportPreview: (spec: object) => ["export-preview", spec] as const,
   // The pg_dump for a database.

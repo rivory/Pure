@@ -1,8 +1,13 @@
 import { useState, type ReactNode } from "react"
-import { toAppError, type Relation, type Snapshot } from "@/api"
+import {
+  toAppError,
+  type Definitions,
+  type Relation,
+  type Snapshot,
+} from "@/api"
 import { hasRelations } from "@/features/relations/graph"
 import { useRelationsStore } from "@/features/relations/store"
-import { useSnapshotFor } from "@/features/schema/queries"
+import { useDefinitions, useSnapshotFor } from "@/features/schema/queries"
 import { browseTable } from "@/features/schema/schema-tree"
 import { copy } from "@/shared/lib/copy"
 import { cn } from "@/shared/lib/utils"
@@ -19,8 +24,10 @@ interface Target {
   table: string
 }
 
-// What a table or view is made of. It is read from the same structure as the
-// sidebar, so a Refresh there brings it up to date.
+// What a table or view is made of. Its columns and links come from the same
+// structure as the sidebar, and a Refresh there brings all of it up to date. The
+// constraints, the indexes and the SELECT of a view follow a moment later: they
+// are read for this one only.
 export function StructureView({ target }: { target: Target }) {
   const { connectionId, database, schema, table } = target
   const { data, error, isPending } = useSnapshotFor(connectionId, database)
@@ -29,6 +36,7 @@ export function StructureView({ target }: { target: Target }) {
   const rel = data?.schemas
     .find((s) => s.name === schema)
     ?.relations.find((r) => r.name === table)
+  const definitions = useDefinitions(connectionId, database, data, rel)
 
   if (!rel) {
     return (
@@ -43,13 +51,34 @@ export function StructureView({ target }: { target: Target }) {
   }
   const isTable = rel.kind === "table" || rel.kind === "partitioned"
   const isView = rel.kind === "view" || rel.kind === "matview"
-  const hasDdl = isTable || (isView && !!rel.definition)
+  const defs = definitions.data
+  // The server may have no SELECT to give for a view.
+  const hasDdl = isTable || (isView && (!defs || !!defs.definition))
   const shown = hasDdl ? view : "overview"
-  const ddl = isTable
-    ? createTable(schema, rel)
-    : hasDdl
-      ? createView(schema, rel)
+  const ddl =
+    hasDdl && defs
+      ? (isTable ? createTable : createView)(schema, { ...rel, ...defs })
       : ""
+  const notRead = definitions.error ? (
+    <div role="alert" className="flex flex-col items-start gap-2 text-sm">
+      <span className="text-ps-err">{text.definitionsFailed}</span>
+      <span className="text-ps-text2">
+        {toAppError(definitions.error).message}
+      </span>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => void definitions.refetch()}
+      >
+        {strings.common.tryAgain}
+      </Button>
+    </div>
+  ) : !defs ? (
+    <p role="status" className="text-sm text-ps-text2">
+      {text.reading}
+    </p>
+  ) : null
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -83,6 +112,7 @@ export function StructureView({ target }: { target: Target }) {
             type="button"
             size="sm"
             variant="outline"
+            disabled={!ddl}
             onClick={() => void copy(ddl, text.copied)}
           >
             {text.copyDdl(rel.kind)}
@@ -109,12 +139,17 @@ export function StructureView({ target }: { target: Target }) {
       )}
       <div className="min-h-0 flex-1 overflow-auto p-4">
         {shown === "ddl" ? (
-          <>
-            <p className="mb-2 text-xs text-ps-muted">{text.ddlNote}</p>
-            <pre className="font-mono text-xs whitespace-pre-wrap">{ddl}</pre>
-          </>
+          (notRead ?? (
+            <>
+              <p className="mb-2 text-xs text-ps-muted">{text.ddlNote}</p>
+              <pre className="font-mono text-xs whitespace-pre-wrap">{ddl}</pre>
+            </>
+          ))
         ) : (
-          <Overview snapshot={data!} schema={schema} rel={rel} />
+          <>
+            <Overview snapshot={data!} schema={schema} rel={rel} defs={defs} />
+            {notRead}
+          </>
         )}
       </div>
     </div>
@@ -170,10 +205,12 @@ function Overview({
   snapshot,
   schema,
   rel,
+  defs,
 }: {
   snapshot: Snapshot
   schema: string
   rel: Relation
+  defs: Definitions | undefined
 }) {
   const keys = snapshot.foreignKeys ?? []
   const out = keys.filter(
@@ -214,18 +251,18 @@ function Overview({
       <Section
         title={text.indexes}
         head={[text.name, text.definition]}
-        rows={(rel.indexes ?? []).map((i) => [i.name, i.definition])}
+        rows={(defs?.indexes ?? []).map((i) => [i.name, i.definition])}
       />
       <Section
         title={text.constraints}
         head={[text.name, text.definition]}
-        rows={(rel.constraints ?? []).map((c) => [c.name, c.definition])}
+        rows={(defs?.constraints ?? []).map((c) => [c.name, c.definition])}
       />
-      {rel.definition && (
+      {defs?.definition && (
         <section aria-label={text.definition} className="mb-6">
           <h3 className="mb-2 text-sm font-medium">{text.definition}</h3>
           <pre className="rounded-lg border border-ps-line px-4 py-3 font-mono text-xs whitespace-pre-wrap">
-            {rel.definition}
+            {defs.definition}
           </pre>
         </section>
       )}

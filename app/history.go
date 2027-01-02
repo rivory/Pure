@@ -13,7 +13,7 @@ import (
 
 const (
 	historyTimeout = 5 * time.Second
-	// historyLimit is how many runs a search returns.
+	// historyLimit is how many runs a search returns at once.
 	historyLimit = 50
 	// maxHistorySQL: a longer script is not kept. Cutting it could turn it into
 	// another statement, a DELETE without its WHERE for one.
@@ -23,7 +23,7 @@ const (
 // historyStore is the part of the local storage the history is kept in.
 type historyStore interface {
 	AddHistory(ctx context.Context, e store.HistoryEntry) error
-	SearchHistory(ctx context.Context, connectionID, needle string, limit int) ([]store.HistoryEntry, error)
+	SearchHistory(ctx context.Context, connectionID, needle string, before int64, limit int) ([]store.HistoryEntry, error)
 }
 
 // HistoryAPI finds what was run before.
@@ -33,8 +33,9 @@ type HistoryAPI struct {
 }
 
 // Search lists the runs of a saved connection whose SQL holds needle, the
-// newest first.
-func (a *HistoryAPI) Search(connUUID, needle string) ([]store.HistoryEntry, error) {
+// newest first, historyLimit at a time: `before` is the ID of the last one the
+// caller has, or 0.
+func (a *HistoryAPI) Search(connUUID, needle string, before int64) ([]store.HistoryEntry, error) {
 	st, err := a.store()
 	if err != nil {
 		return nil, fail("Search", err)
@@ -42,7 +43,7 @@ func (a *HistoryAPI) Search(connUUID, needle string) ([]store.HistoryEntry, erro
 	ctx, cancel := withTimeout(a.base(), historyTimeout)
 	defer cancel()
 
-	entries, err := st.SearchHistory(ctx, connUUID, needle, historyLimit)
+	entries, err := st.SearchHistory(ctx, connUUID, needle, before, historyLimit)
 	if err != nil {
 		return nil, fail("Search", err)
 	}

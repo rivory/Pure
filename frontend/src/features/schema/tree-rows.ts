@@ -8,9 +8,10 @@ const objectKinds = strings.schema.objectKinds
 // them. Unlike the canvas (Sql.dc.html, "tree"), the schema is chosen in a
 // select and is not a row, and a table does not open to its columns: they are in
 // its structure tab. Only a partitioned table opens, to its partitions. The
-// filter still searches the columns, and the row says which one matched.
+// filter still searches the columns, and the row says which one matched. There is
+// a row for everything, however many: the component draws those on screen.
 
-export type RowKind = "relation" | "object" | "more"
+export type RowKind = "relation" | "object"
 
 export interface TreeRow {
   // Stable across renders: `t:schema.table`.
@@ -30,8 +31,10 @@ export interface TreeRow {
   relation?: Relation
   // For an object: its name without the argument types of the label.
   name?: string
-  // For "more": how many rows were left out.
-  hidden?: number
+  // Its place among the rows beside it, those of the same parent, from 1, and
+  // how many they are. Assistive technology cannot count what is not drawn.
+  position: number
+  siblings: number
 }
 
 export interface TreeOptions {
@@ -40,11 +43,7 @@ export interface TreeOptions {
   filter: string
   // The schema to list.
   schema: string
-  // The most rows the list holds; more are summarised by one "more" row.
-  maxRows?: number
 }
-
-export const MAX_ROWS = 500
 
 export const relationId = (schema: string, name: string) =>
   `t:${schema}.${name}`
@@ -61,7 +60,9 @@ function partitionsOf(schema: SchemaNode) {
       rel.parentSchema === schema.name &&
       names.has(rel.parent)
     ) {
-      children.set(rel.parent, [...(children.get(rel.parent) ?? []), rel])
+      const beside = children.get(rel.parent)
+      if (beside) beside.push(rel)
+      else children.set(rel.parent, [rel])
     } else {
       top.push(rel)
     }
@@ -101,28 +102,32 @@ function matcher(children: Map<string, Relation[]>, q: string) {
 
 export function flattenTree(
   snapshot: Snapshot,
-  { open, filter, schema, maxRows = MAX_ROWS }: TreeOptions,
+  { open, filter, schema }: TreeOptions,
 ): TreeRow[] {
   const q = filter.trim().toLowerCase()
   const rows: TreeRow[] = []
-  let hidden = 0
-  const push = (row: TreeRow) => {
-    if (rows.length >= maxRows) hidden++
-    else rows.push(row)
-  }
 
   const node = snapshot.schemas.find((s) => s.name === schema)
   if (!node) return rows
   const { top, children } = partitionsOf(node)
   const matches = matcher(children, q)
 
-  const emit = (rel: Relation, depth: number) => {
+  const relations = top.filter(matches)
+  const objects = (node.objects ?? []).filter(objectMatches(q))
+  const siblings = relations.length + objects.length
+
+  const emit = (
+    rel: Relation,
+    depth: number,
+    position: number,
+    siblings: number,
+  ) => {
     const id = relationId(node.name, rel.name)
     const partitions = (children.get(rel.name) ?? []).filter(matches)
     const hasChildren = partitions.length > 0
     const isOpen = hasChildren && (q !== "" || open.has(id))
     const hit = q && !nameMatches(rel, q) ? columnHit(rel, q) : undefined
-    push({
+    rows.push({
       id,
       kind: "relation",
       depth,
@@ -133,15 +138,19 @@ export function flattenTree(
       canSelect: rel.canSelect,
       schema: node.name,
       relation: rel,
+      position,
+      siblings,
     })
     if (!isOpen) return
-    for (const child of partitions) emit(child, depth + 1)
+    partitions.forEach((child, i) =>
+      emit(child, depth + 1, i + 1, partitions.length),
+    )
   }
-  for (const rel of top.filter(matches)) emit(rel, 0)
+  relations.forEach((rel, i) => emit(rel, 0, i + 1, siblings))
 
-  for (const o of (node.objects ?? []).filter(objectMatches(q))) {
+  objects.forEach((o, i) => {
     const label = objectLabel(o)
-    push({
+    rows.push({
       id: `o:${node.name}.${o.kind}:${label}`,
       kind: "object",
       depth: 0,
@@ -152,23 +161,10 @@ export function flattenTree(
       canSelect: true,
       schema: node.name,
       name: o.name,
+      position: relations.length + i + 1,
+      siblings,
     })
-  }
-
-  if (hidden > 0) {
-    rows.push({
-      id: "more",
-      kind: "more",
-      depth: 0,
-      label: "",
-      detail: "",
-      hasChildren: false,
-      open: false,
-      canSelect: true,
-      schema: "",
-      hidden,
-    })
-  }
+  })
 
   return rows
 }

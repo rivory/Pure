@@ -36,7 +36,6 @@ export function makeSnapshot(
       name: string
       kind?: string
       columns?: string[]
-      definition?: string
     }>
   }> = [],
   database = "postgres",
@@ -57,14 +56,12 @@ export function makeSnapshot(
         parent: "",
         rows: null,
         canSelect: true,
-        definition: t.definition,
         columns: (t.columns ?? ["id"]).map((c) => ({
           name: c,
           type: "text",
           notNull: false,
         })),
         constraints: [],
-        indexes: [],
       })),
     })),
   } as unknown as Snapshot

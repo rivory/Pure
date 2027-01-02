@@ -389,7 +389,7 @@ describe("past queries", () => {
     ])
     const user = await renderApp()
     await openWithKeys(user)
-    await screen.findByText("History")
+    await within(palette()!).findByText("History")
     return user
   }
 
@@ -417,7 +417,7 @@ describe("past queries", () => {
 
     await user.type(input(), ">")
 
-    expect(screen.queryByText("History")).toBeNull()
+    expect(within(palette()!).queryByText("History")).toBeNull()
     expect(optionNames()[0]).toContain("New query tab")
     await user.type(input(), "sidebar")
     expect(optionNames()).toEqual([expect.stringContaining("Toggle sidebar")])
@@ -439,6 +439,7 @@ describe("saved queries", () => {
     connectionId: connectionKey(saved),
     name: "Late orders",
     sql: "select * from orders",
+    savedAt: 0,
   })
 
   const deletion = () =>
@@ -465,6 +466,7 @@ describe("saved queries", () => {
     vi.mocked(savedApi.save).mockImplementation(async (q) => ({
       ...q,
       id: q.id || 7,
+      savedAt: 0,
     }))
     useTabsStore.getState().updateQueryTab("1", { queryText: "select 1" })
 
