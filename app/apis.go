@@ -246,8 +246,9 @@ func explainTimeout(err error, timeout time.Duration) error {
 }
 
 // UpdateConnection tests and saves the new settings of a connection. An empty
-// password keeps the stored one; so does an empty SSH secret, unless the SSH
-// settings changed.
+// password keeps the stored one, and is PASSWORD_REQUIRED when the address, the
+// user, the SSH settings or the encryption changed so that it would go elsewhere.
+// An empty SSH secret keeps the stored one, unless the SSH settings changed.
 func (a *ConnectionsAPI) UpdateConnection(conn model.Connection, creds model.Credentials) error {
 	ctx, cancel := withTimeout(a.base(), connectionsTimeout)
 	defer cancel()

@@ -425,9 +425,10 @@ func (c *Service) keepSecrets(id string, conn model.Connection) {
 }
 
 // Update checks the new settings and that the server accepts them, then saves
-// them. An empty password keeps the current one, and so does an empty SSH
-// secret, unless the SSH server, the user or the way to sign in changed: the
-// secret of one server is never sent to another. Turning SavePassword on writes
+// them. An empty password keeps the current one, unless it would go elsewhere or
+// less protected, which is an error (see passwordFor). An empty SSH secret keeps
+// the current one, unless the SSH server, the user or the way to sign in
+// changed: the secret of one server is never sent to another. Turning SavePassword on writes
 // the secrets to the keychain; turning it off removes them from there. They are
 // always kept for this session.
 func (c *Service) Update(ctx context.Context, conn model.Connection, creds model.Credentials) error {
@@ -450,7 +451,7 @@ func (c *Service) Update(ctx context.Context, conn model.Connection, creds model
 	typed := password != ""
 	unknown := false
 	if !typed {
-		pw, err := c.password(id, existing.SavePassword)
+		pw, err := c.passwordFor(existing, conn)
 		switch {
 		case errors.Is(err, ErrPasswordRequired):
 			unknown = true

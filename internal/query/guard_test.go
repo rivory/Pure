@@ -42,6 +42,9 @@ func TestGuardFindsWherelessWrites(t *testing.T) {
 		{"explain (costs off, u&\"analyze\") delete from t", "DELETE"},
 		{"delete from \"t\"", "DELETE"},
 		{"with \"d\" as (delete from \"t\") select 1", "DELETE"},
+		{"explain --\ranalyze delete from t", "DELETE"},
+		{"--\rtruncate t", "TRUNCATE"},
+		{"delete from t -- \r\n where id = 1", ""},
 		{"", ""},
 		{"-- only a comment", ""},
 	}
@@ -65,6 +68,24 @@ func TestDangersNumbersTheStatements(t *testing.T) {
 	want := "Statement 2: DELETE without WHERE affects every row\nStatement 4: TRUNCATE removes every row of the table"
 	if d := confirmDetail(got); d != want {
 		t.Errorf("detail = %q, want %q", d, want)
+	}
+}
+
+// Every scanner ends a comment where PostgreSQL does.
+func TestACarriageReturnEndsALineComment(t *testing.T) {
+	for _, sql := range []string{"explain --\ranalyze delete from t", "select 1; --\rdelete from t"} {
+		if got := NotReads(Split(sql)); len(got) != 1 {
+			t.Errorf("%q passes as a read: %v", sql, got)
+		}
+	}
+	if !refusesCopy("copy t --\rfrom stdin") {
+		t.Error("COPY FROM STDIN is not seen after a comment")
+	}
+	if readsOneTable("select * from t --\r, u") {
+		t.Error("a second table is not seen after a comment")
+	}
+	if !changesSchema("--\rdrop table t") {
+		t.Error("DROP is not seen after a comment")
 	}
 }
 

@@ -143,7 +143,7 @@ export function ConnectionForm({
   // Called with how many of host, user name, password and database are filled
   // (0 to 4): the first run's figure follows it.
   onFilledChange?: (filled: number) => void
-  // Shown under the password, for a server that refused it.
+  // Shown under the password: the server refused it, or it has to be typed.
   passwordError?: string
   ref?: Ref<ConnectionFormHandle>
 }) {
@@ -173,7 +173,11 @@ export function ConnectionForm({
 
   useImperativeHandle(ref, () => ({
     fillExample,
-    focusPassword: () => setFocus("password"),
+    focusPassword: () => {
+      // A field of a hidden tab takes no focus.
+      if (!stacked) flushSync(() => setTab("general"))
+      setFocus("password")
+    },
   }))
 
   const [host, username, password, database] = watch([

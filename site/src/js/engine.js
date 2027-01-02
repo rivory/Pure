@@ -87,7 +87,7 @@
     while (i < n) {
       var c = src[i];
       if (/\s/.test(c)) { i++; continue; }
-      if (c === '-' && src[i + 1] === '-') { var nl = src.indexOf('\n', i); i = nl < 0 ? n : nl; continue; }
+      if (c === '-' && src[i + 1] === '-') { while (i < n && src[i] !== '\n' && src[i] !== '\r') i++; continue; }
       if (c === '/' && src[i + 1] === '*') { var cl = src.indexOf('*/', i + 2); if (cl < 0) throw SqlError('unterminated /* comment', i, n - i); i = cl + 2; continue; }
       if (c === "'") {
         var j = i + 1, v = '';

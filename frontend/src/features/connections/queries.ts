@@ -147,7 +147,8 @@ export function useUpdateConnection() {
         await withTrust(() => connections.setActive(connection))
       }
     },
-    meta: { errorTitle: strings.connections.connectionErrorTitle },
+    // The edit window shows its errors: one of them belongs to a field.
+    meta: { silent: true },
     onSuccess: (_result, { connection }) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.connections }),

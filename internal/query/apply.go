@@ -212,7 +212,7 @@ func (p *planned) where(args []any) (string, []any) {
 	parts := make([]string, len(p.info.key))
 	for i, k := range p.info.key {
 		args = append(args, p.keyText(k))
-		parts[i] = fmt.Sprintf("%s = $%d::text::%s", p.info.columns[k].name, len(args), p.info.columns[k].base)
+		parts[i] = fmt.Sprintf("%s %s $%d::pg_catalog.text::%s", p.info.columns[k].name, p.info.equal[i], len(args), p.info.columns[k].base)
 	}
 	return strings.Join(parts, " AND "), args
 }
@@ -293,7 +293,7 @@ func (s *Session) writeRow(ctx context.Context, p *planned) error {
 		for i, c := range p.Set {
 			args = append(args, c.Value)
 			col := p.info.columns[c.Column]
-			sets[i] = fmt.Sprintf("%s = $%d::text::%s", col.name, len(args), col.base)
+			sets[i] = fmt.Sprintf("%s = $%d::pg_catalog.text::%s", col.name, len(args), col.base)
 		}
 		where, a := p.where(args)
 		sql, args = "UPDATE "+p.info.name+" SET "+strings.Join(sets, ", ")+" WHERE "+where, a
@@ -462,7 +462,7 @@ func (s *Session) CellText(ctx context.Context, resultID string, row, column int
 	name := p.info.columns[column].name
 	where, args := p.where(nil)
 
-	rows, err := s.cs.Conn.Query(ctx, "SELECT "+name+", "+name+"::text FROM "+p.info.name+" WHERE "+where, args...)
+	rows, err := s.cs.Conn.Query(ctx, "SELECT "+name+", "+name+"::pg_catalog.text FROM "+p.info.name+" WHERE "+where, args...)
 	if err != nil {
 		return "", s.readFailed(err)
 	}

@@ -19,6 +19,15 @@ var (
 	ErrUnavailable = errors.New("pureSQL could not open its local storage")
 )
 
+// PasswordNeededError is for settings that the known password of a connection is
+// not used with, because they would send it elsewhere. Its text says why, and is
+// meant to be shown as is.
+type PasswordNeededError struct {
+	Msg string
+}
+
+func (e *PasswordNeededError) Error() string { return e.Msg }
+
 // ValidationError reports a setting the user must change. Its text is meant
 // to be shown as is.
 type ValidationError struct {

@@ -63,6 +63,7 @@ func TestFromMapsEveryRow(t *testing.T) {
 		// Sentinels.
 		{"secret not found", secrets.ErrNotFound, CodePasswordRequired, false},
 		{"password required", model.ErrPasswordRequired, CodePasswordRequired, false},
+		{"password needed again", &model.PasswordNeededError{Msg: "the address changed"}, CodePasswordRequired, false},
 		{"connection not found", model.ErrConnectionNotFound, CodeNotFound, false},
 		{"no rows", sql.ErrNoRows, CodeNotFound, false},
 		{"unavailable", model.ErrUnavailable, CodeInternal, false},
