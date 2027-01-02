@@ -259,7 +259,10 @@ func (s *Session) Close(ctx context.Context) error {
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
 
-	if s.broken == nil && s.cs.Conn.PgConn().TxStatus() != 'I' {
+	s.mu.Lock()
+	broken := s.broken != nil
+	s.mu.Unlock()
+	if !broken && s.cs.Conn.PgConn().TxStatus() != 'I' {
 		rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		_, _ = s.cs.Conn.Exec(rctx, "ROLLBACK")
 		cancel()
