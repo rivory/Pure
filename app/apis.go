@@ -532,6 +532,33 @@ func (a *QueryAPI) Statements(script string) []query.Statement {
 	return []query.Statement{}
 }
 
+// Conditions returns the conditions of the WHERE of a SELECT from one table, those
+// that AND joins, as they are written. It is empty for any other SQL. It does not
+// talk to the server.
+func (a *QueryAPI) Conditions(sql string) []string {
+	return query.Conditions(sql)
+}
+
+// Filter returns a SELECT from one table with its conditions changed: by the value
+// of a cell, or without one of them, or without any. It does not run it. SQL that
+// is not recognised, or a value that cannot be written exactly, is a VALIDATION
+// error.
+func (a *QueryAPI) Filter(sessionID string, change query.FilterChange) (string, error) {
+	s, err := a.session(sessionID)
+	if err != nil {
+		return "", fail("Filter", err)
+	}
+	ctx, cancel := withTimeout(a.base(), cellTimeout)
+	defer cancel()
+
+	sql, err := s.Filter(ctx, change)
+	if err != nil {
+		return "", fail("Filter", err)
+	}
+
+	return sql, nil
+}
+
 // GetPage returns rows of a result set a run produced: limit rows (1 to 1000)
 // from offset. A result that was dropped to free memory is NOT_FOUND.
 func (a *QueryAPI) GetPage(resultID string, offset int, limit int) (query.Page, error) {

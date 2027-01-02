@@ -261,7 +261,7 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 	}{
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "DuplicateConnection", "KeychainAvailable", "ListConnections", "SetActiveConnection", "TestConnection", "TestSettings", "TrustSSHHost", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetDefinitions", "GetSnapshot", "ListDatabaseNames"}},
-		{&QueryAPI{}, []string{"Apply", "Cancel", "CellText", "CloseAllSessions", "CloseSession", "CopyResult", "Explain", "ExportPreview", "ExportResult", "Find", "GetPage", "GetSortedPage", "Hold", "Locate", "OpenSession", "Preview", "RowIDs", "RowValues", "Run", "Statements"}},
+		{&QueryAPI{}, []string{"Apply", "Cancel", "CellText", "CloseAllSessions", "CloseSession", "Conditions", "CopyResult", "Explain", "ExportPreview", "ExportResult", "Filter", "Find", "GetPage", "GetSortedPage", "Hold", "Locate", "OpenSession", "Preview", "RowIDs", "RowValues", "Run", "Statements"}},
 		{&DumpAPI{}, []string{"ChoosePgDump", "FindTools", "StartDump"}},
 		{&HistoryAPI{}, []string{"Search"}},
 		{&SavedAPI{}, []string{"Delete", "Rename", "Restore", "Save", "Search"}},
@@ -318,6 +318,8 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&QueryAPI{}, "Run", "string,string,query.Request -> *query.Result,error"},
 		{&QueryAPI{}, "Apply", "string,string,query.ChangeSet,bool -> *query.ApplyResult,error"},
 		{&QueryAPI{}, "Preview", "string,query.ChangeSet -> *query.Review,error"},
+		{&QueryAPI{}, "Conditions", "string -> []string"},
+		{&QueryAPI{}, "Filter", "string,query.FilterChange -> string,error"},
 		{&QueryAPI{}, "CellText", "string,string,int,int -> string,error"},
 		{&QueryAPI{}, "RowValues", "string,string,int -> []query.CellChange,error"},
 		{&QueryAPI{}, "Locate", "string,[]string,int,bool -> []int,error"},
