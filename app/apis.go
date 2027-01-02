@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 
 	"pureSQL/internal/apperr"
 	"pureSQL/internal/jobs"
@@ -115,14 +116,16 @@ var exportFormats = map[string]exportFormat{
 	"insert": {"SQL", "sql"},
 }
 
-// fileName makes a name the save dialog can offer from a title, which can hold
-// what no file name may.
+// fileName makes a name the save dialog can offer from a title, which can come from
+// a server. Only letters and digits of any language, spaces, - _ and . stay: the
+// rest is not allowed in a file name somewhere, or means something to a shell.
 func fileName(title, extension string) string {
 	name := strings.Trim(strings.Map(func(r rune) rune {
-		if r < ' ' || strings.ContainsRune(`/\:*?"<>|`, r) {
-			return '-'
+		// The marks are the accents and vowels that go with a letter.
+		if unicode.In(r, unicode.L, unicode.M, unicode.Nd) || strings.ContainsRune(" -_.", r) {
+			return r
 		}
-		return r
+		return '-'
 	}, title), " .")
 	if name == "" {
 		name = "result"
