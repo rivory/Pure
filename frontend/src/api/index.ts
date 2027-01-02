@@ -2,7 +2,7 @@
 export * as connections from "./connections"
 export * as schema from "./schema"
 export * as query from "./query"
-export type { Change } from "./query"
+export type { Change, FilterChange } from "./query"
 export * as tabs from "./tabs"
 export * as history from "./history"
 export type { PastRun } from "./history"

@@ -63,6 +63,9 @@ type Column struct {
 	Name     string `json:"name"`
 	TypeOID  uint32 `json:"typeOid"`
 	TypeName string `json:"typeName"`
+	// Filterable: the rows can be filtered by a value of the column (see
+	// Session.Filter).
+	Filterable bool `json:"filterable,omitempty"`
 
 	// attnum is the number of the column in its table, negative for a system one.
 	attnum int16
@@ -360,6 +363,9 @@ func (s *Session) Run(ctx context.Context, req Request) (*Result, error) {
 		}
 		if out.Set != nil {
 			s.addEdit(runCtx, out.Set, editReason)
+			if len(stmts) == 1 {
+				s.markFilterable(runCtx, out.Set, st.SQL)
+			}
 		}
 		s.followTx(wasIdle, &out)
 		res.Statements = append(res.Statements, out)

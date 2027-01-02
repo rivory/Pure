@@ -22,6 +22,10 @@ export function CloseSession(arg1) {
   return window['go']['app']['QueryAPI']['CloseSession'](arg1);
 }
 
+export function Conditions(arg1) {
+  return window['go']['app']['QueryAPI']['Conditions'](arg1);
+}
+
 export function CopyResult(arg1, arg2, arg3, arg4, arg5, arg6) {
   return window['go']['app']['QueryAPI']['CopyResult'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
@@ -36,6 +40,10 @@ export function ExportPreview(arg1) {
 
 export function ExportResult(arg1, arg2, arg3) {
   return window['go']['app']['QueryAPI']['ExportResult'](arg1, arg2, arg3);
+}
+
+export function Filter(arg1, arg2) {
+  return window['go']['app']['QueryAPI']['Filter'](arg1, arg2);
 }
 
 export function Find(arg1, arg2, arg3, arg4) {

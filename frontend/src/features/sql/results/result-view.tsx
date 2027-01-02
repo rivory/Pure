@@ -12,10 +12,12 @@ import {
 } from "../run-controller"
 import type { TabRun } from "../session-store"
 import type { ResultSet } from "@/api"
+import type { RowFilter } from "../filter-rows"
 import { ErrorCard, type GoToError } from "./error-card"
 import { collectNotices, NoticesTable } from "./notices-table"
 import { CopyResultMenu, useCopyRows } from "./copy-result-menu"
 import { ExportButton } from "./export-dialog"
+import { FilterChips } from "./filter-chips"
 import { selectedCount } from "./selection"
 import { RowsFooter } from "./rows-footer"
 import { RowsTable, type Mark } from "./rows-table"
@@ -98,6 +100,8 @@ export function ResultView(props: ResultViewProps) {
 interface ResultViewProps {
   tabId: string
   run: TabRun
+  // Changes the filter of the rows, from a cell or from the conditions.
+  filter?: RowFilter
   goToError?: GoToError
   onRunAgain: () => void
   onAnalyze: () => void
@@ -106,6 +110,7 @@ interface ResultViewProps {
 function ResultBody({
   tabId,
   run,
+  filter,
   goToError,
   onRunAgain,
   onAnalyze,
@@ -145,6 +150,13 @@ function ResultBody({
     />
   )
 
+  // Also without rows and after an error, to take a wrong condition away.
+  const ran = run.result?.statements ?? []
+  const chips = filter &&
+    ran.length === 1 &&
+    (ran[0].set || ran[0].error) &&
+    !run.result?.skipped && <FilterChips sql={run.sql} filter={filter} />
+
   switch (run.phase) {
     case "idle":
       return bar || null
@@ -159,10 +171,18 @@ function ResultBody({
         return wasCancelled ? (
           <>
             {bar}
+            {chips}
             <Cancelled run={run} onRunAgain={onRunAgain} />
           </>
         ) : (
-          <Done tabId={tabId} run={run} goToError={goToError} logged={logged} />
+          <Done
+            tabId={tabId}
+            run={run}
+            filter={filter}
+            chips={chips}
+            goToError={goToError}
+            logged={logged}
+          />
         )
       }
       return (
@@ -195,13 +215,21 @@ function ResultBody({
       return (
         <>
           {bar}
+          {chips}
           <Cancelled run={run} onRunAgain={onRunAgain} />
         </>
       )
 
     case "done":
       return (
-        <Done tabId={tabId} run={run} goToError={goToError} logged={logged} />
+        <Done
+          tabId={tabId}
+          run={run}
+          filter={filter}
+          chips={chips}
+          goToError={goToError}
+          logged={logged}
+        />
       )
   }
 }
@@ -299,11 +327,13 @@ function SetView({
   run,
   set,
   mark,
+  filter,
 }: {
   tabId: string
   run: TabRun
   set: ResultSet
   mark: (row: number, column: number) => Mark | undefined
+  filter?: RowFilter
 }) {
   const size = run.pageSize
   const index = run.pageIndex[set.id] ?? 0
@@ -335,6 +365,7 @@ function SetView({
         firstRow={start}
         sort={sort}
         mark={mark}
+        filter={filter}
         selection={run.selection[set.id]}
         reveal={run.reveal[set.id]}
         onSelect={(rows) => select(tabId, set.id, rows)}
@@ -365,11 +396,16 @@ function SetView({
 function Done({
   tabId,
   run,
+  filter,
+  chips,
   goToError,
   logged,
 }: {
   tabId: string
   run: TabRun
+  filter?: RowFilter
+  // The conditions of the query, above what it gave.
+  chips: ReactNode
   goToError?: GoToError
   // The statements are already listed above.
   logged: boolean
@@ -422,12 +458,15 @@ function Done({
     const [only] = statements
     if (only.error && notices.length === 0 && !onPlan) {
       return (
-        <ErrorCard
-          error={only.error}
-          sql={run.sql}
-          before={run.sqlBefore}
-          goTo={goToError}
-        />
+        <>
+          {chips}
+          <ErrorCard
+            error={only.error}
+            sql={run.sql}
+            before={run.sqlBefore}
+            goTo={goToError}
+          />
+        </>
       )
     }
     const set = only.set
@@ -447,6 +486,7 @@ function Done({
         >
           {tools}
         </ResultHeader>
+        {chips}
         {showMessages ? (
           <NoticesTable notices={notices} />
         ) : only.error ? (
@@ -457,7 +497,13 @@ function Done({
             goTo={goToError}
           />
         ) : set ? (
-          <SetView tabId={tabId} run={run} set={set} mark={find.mark} />
+          <SetView
+            tabId={tabId}
+            run={run}
+            set={set}
+            mark={find.mark}
+            filter={filter}
+          />
         ) : null}
       </>
     )

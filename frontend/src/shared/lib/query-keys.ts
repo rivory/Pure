@@ -27,6 +27,8 @@ export const queryKeys = {
   // The same, page after page.
   allHistory: (connectionKey: string, needle: string) =>
     ["history", connectionKey, needle, "all"] as const,
+  // The conditions of a query.
+  conditions: (sql: string) => ["conditions", sql] as const,
   // The first lines of an export, by what is asked.
   exportPreview: (spec: object) => ["export-preview", spec] as const,
   // The pg_dump for a database.

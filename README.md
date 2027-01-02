@@ -96,6 +96,7 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 ### Results
 
 - The first 500 rows come with the run; later pages are read from the server (25 to 500 rows per page).
+- Right-click a cell and choose **Filter by this value** or **Exclude this value**: the condition is added to the `WHERE` in the editor and the query runs again, so the whole table is filtered, not only the rows on screen. Undo in the editor takes it back. The conditions of the query are listed above the rows, those you wrote too, and each can be removed there. It works for a `SELECT` from one table or view; excluding a value keeps the rows with `NULL`.
 - Click a column header to sort ascending, then descending, then the server's order. The rows are sorted in Go, so the query does not run again.
 - Columns resize by dragging the edge of their header; double-click it to fit. **Expand** shows a long value in full.
 - **Find** searches every row kept, not only the page on screen. Enter and Shift+Enter step through the matches.

@@ -12,6 +12,7 @@ import { copy } from "@/shared/lib/copy"
 import { isMac } from "@/shared/lib/platform"
 import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
+import { useFilterReason, type RowFilter } from "../filter-rows"
 import { Cell, ValueDialog, type Expanded } from "./cell"
 import { CellEditor, lineBreak } from "./cell-editor"
 import {
@@ -77,6 +78,7 @@ export function RowsTable({
   onGoTo,
   onCopy,
   editing,
+  filter,
 }: {
   set: ResultSet
   // The rows to show: the ones that came with the run, then the loaded pages.
@@ -99,6 +101,8 @@ export function RowsTable({
   onCopy: (format: CopyFormat, spans: Span[]) => void
   // What can be changed in the rows, and what was. Without it nothing can.
   editing?: Editing
+  // Changes which rows the query gives, by the value of a cell.
+  filter?: RowFilter
 }) {
   // The value shown whole, when a cell was expanded.
   const [expanded, setExpanded] = useState<Expanded | null>(null)
@@ -541,6 +545,19 @@ export function RowsTable({
               )}
             </>
           )}
+          {filter &&
+            target?.row &&
+            target.id !== undefined &&
+            column?.filterable && (
+              <FilterItems
+                filter={filter}
+                cell={{
+                  resultId: set.id,
+                  row: target.id,
+                  column: target.column,
+                }}
+              />
+            )}
           {target?.row && selection && count > 1 && (
             <>
               {(["csv", "json", "insert"] as const).map((format) => (
@@ -583,6 +600,26 @@ export function RowsTable({
       </ContextMenu>
     </div>
   )
+}
+
+// The items of the right-click menu that filter the rows by the value of the cell.
+function FilterItems({
+  filter,
+  cell,
+}: {
+  filter: RowFilter
+  cell: { resultId: string; row: number; column: number }
+}) {
+  const reason = useFilterReason(filter.tabId)
+  return (["include", "exclude"] as const).map((kind) => (
+    <ContextMenuItem
+      key={kind}
+      disabled={reason !== null}
+      onSelect={() => filter.change({ kind, ...cell })}
+    >
+      {text.filter[kind]}
+    </ContextMenuItem>
+  ))
 }
 
 // The items of the right-click menu that change the rows. They stage: nothing is

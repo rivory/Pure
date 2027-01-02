@@ -25,6 +25,7 @@ import { Button } from "@/shared/ui/button"
 import { Kbd } from "@/shared/ui/kbd"
 import { editorTheme } from "./editor-theme"
 import { errorMark, goToMark, useErrorMark } from "./error-mark"
+import { rowFilter } from "./filter-rows"
 import { formatSql } from "./format-sql"
 import { GuardDialog } from "./guard-dialog"
 import { LostBanner } from "./lost-banner"
@@ -582,6 +583,7 @@ export function QueryPane({
         <ResultView
           tabId={tabId}
           run={run}
+          filter={rowFilter(tabId, view, runDatabase)}
           goToError={
             view && mark
               ? { line: mark.line, go: () => goToMark(view, mark) }

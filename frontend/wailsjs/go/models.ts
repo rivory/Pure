@@ -612,6 +612,7 @@ export namespace query {
 	    name: string;
 	    typeOid: number;
 	    typeName: string;
+	    filterable?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Column(source);
@@ -623,6 +624,7 @@ export namespace query {
 	        this.name = source["name"];
 	        this.typeOid = source["typeOid"];
 	        this.typeName = source["typeName"];
+	        this.filterable = source["filterable"];
 	    }
 	}
 	export class Copied {
@@ -781,6 +783,28 @@ export namespace query {
 		    }
 		    return a;
 		}
+	}
+	export class FilterChange {
+	    sql: string;
+	    kind: string;
+	    resultId?: string;
+	    row?: number;
+	    column?: number;
+	    condition?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new FilterChange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sql = source["sql"];
+	        this.kind = source["kind"];
+	        this.resultId = source["resultId"];
+	        this.row = source["row"];
+	        this.column = source["column"];
+	        this.condition = source["condition"];
+	    }
 	}
 	export class Match {
 	    row: number;

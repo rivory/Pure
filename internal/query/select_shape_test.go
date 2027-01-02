@@ -12,6 +12,7 @@ func TestReadsOneTable(t *testing.T) {
 		"-- from a, b\nselect 'join', $$ union $$ from db.s.t * /* , b */ where x = 1",
 		`select "group", "from" from "union" "join"`,
 		"select a[1:2] from t tbl$1 order by 1",
+		"select a is distinct from b from t where a is not distinct from 1 and b is distinct from 2",
 	}
 	no := []string{
 		"", "select 1", "values (1)", "table t", "insert into t values (1) returning *", "show all",
@@ -23,6 +24,9 @@ func TestReadsOneTable(t *testing.T) {
 		"select * from t except all select * from t",
 		"select id from t group by id",
 		"select distinct id from t",
+		"select distinct from t",
+		"select not distinct from t",
+		"select a is distinct from b, c from t, u",
 		"select count(*) from t having true",
 		"with t as (select 1) select * from t",
 		"select * from (select * from t) x",

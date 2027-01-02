@@ -12,6 +12,8 @@ export function CloseAllSessions():Promise<void>;
 
 export function CloseSession(arg1:string):Promise<void>;
 
+export function Conditions(arg1:string):Promise<Array<string>>;
+
 export function CopyResult(arg1:string,arg2:string,arg3:string,arg4:number,arg5:boolean,arg6:Array<query.Span>):Promise<query.Copied>;
 
 export function Explain(arg1:string,arg2:string,arg3:query.ExplainRequest):Promise<query.Plan>;
@@ -19,6 +21,8 @@ export function Explain(arg1:string,arg2:string,arg3:query.ExplainRequest):Promi
 export function ExportPreview(arg1:query.ExportSpec):Promise<string>;
 
 export function ExportResult(arg1:string,arg2:query.ExportSpec,arg3:string):Promise<string>;
+
+export function Filter(arg1:string,arg2:query.FilterChange):Promise<string>;
 
 export function Find(arg1:string,arg2:string,arg3:number,arg4:boolean):Promise<query.Found>;
 
