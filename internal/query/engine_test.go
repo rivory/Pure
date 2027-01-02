@@ -145,6 +145,23 @@ func TestRunCancelSendsACancelAndKeepsTheConnection(t *testing.T) {
 	}
 }
 
+func TestARunCancelledBeforeItBeginsSendsNothing(t *testing.T) {
+	s := newFixture(t, DefaultBudget).open()
+	ctx, cancel := context.WithCancel(bg)
+	cancel()
+
+	res, err := s.Run(ctx, Request{SQL: "create table never (id int)", Policy: PolicyUser})
+	if err != nil {
+		t.Fatalf("the connection was lost: %v", err)
+	}
+	if e := res.Statements[0].Error; e == nil || e.Code != apperr.CodeCancelled {
+		t.Errorf("error = %+v, want CANCELLED", e)
+	}
+	if got := cell(t, s, "select to_regclass('never') is null"); got != "true" {
+		t.Errorf("nothing was created = %s, want true", got)
+	}
+}
+
 func TestRunIsBusyWhileAnotherRuns(t *testing.T) {
 	s := newFixture(t, DefaultBudget).open()
 	ctx, cancel := context.WithCancel(bg)

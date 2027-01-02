@@ -472,6 +472,12 @@ func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 // are kept with the hashes that editing them needs.
 func (s *Session) runStatement(ctx context.Context, index int, st Statement, hash bool) (StatementResult, error) {
 	out := StatementResult{Index: index, Start: st.Start, End: st.End}
+	// Cancelled before this one, or between two: it is not sent, and the
+	// connection is fine.
+	if ctx.Err() != nil {
+		out.Error = &StatementError{Code: apperr.CodeCancelled, Message: "Cancelled before it was sent.", Position: -1}
+		return out, nil
+	}
 
 	s.mu.Lock()
 	s.notices, s.dropped, s.noting = nil, 0, true

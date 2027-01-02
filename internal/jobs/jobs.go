@@ -34,6 +34,11 @@ type Registry struct {
 	mu      sync.Mutex // guards the fields below
 	jobs    map[string]*job
 	stopped bool
+	// early holds the IDs cancelled while nothing ran under them: the calls of
+	// the frontend are served at the same time, so the Cancel of a run can get
+	// here before the run itself. Most are of runs that had just ended, and
+	// stay: one ID for each late press of Cancel.
+	early map[string]bool
 }
 
 // job is a run in progress. done is closed when its work is over.
@@ -44,7 +49,7 @@ type job struct {
 
 // New returns a registry that sends its events with emit.
 func New(emit EmitFunc) *Registry {
-	return &Registry{emit: emit, jobs: make(map[string]*job)}
+	return &Registry{emit: emit, jobs: make(map[string]*job), early: make(map[string]bool)}
 }
 
 // StartAs runs fn in its own goroutine. The job stops when parent is cancelled,
@@ -64,8 +69,8 @@ func (r *Registry) StartAs(parent context.Context, id string, fn Func) error {
 // Track registers a run that the caller does the work of itself (it is not a
 // background job: no goroutine, no events). The caller chooses id, so the
 // frontend knows it before the call starts and can cancel it. It returns a
-// context that Cancel(id) cancels, and a release function to call when the work
-// is over. An id that is not a UUID, or that is in use, is a VALIDATION error.
+// context that Cancel(id) cancels (or has cancelled already, if it came first),
+// and a release function to call when the work is over. An id that is not a UUID, or that is in use, is a VALIDATION error.
 func (r *Registry) Track(parent context.Context, id string) (context.Context, func(), error) {
 	return r.add(parent, id)
 }
@@ -81,9 +86,10 @@ func (r *Registry) add(parent context.Context, id string) (context.Context, func
 		return nil, nil, apperr.New(apperr.CodeValidation, "the run id is already in use")
 	}
 	ctx, cancel := context.WithCancel(parent)
-	if r.stopped {
+	if r.stopped || r.early[id] {
 		cancel()
 	}
+	delete(r.early, id)
 	j := &job{cancel: cancel, done: make(chan struct{})}
 	r.jobs[id] = j
 
@@ -132,10 +138,14 @@ func call(ctx context.Context, report func(any), fn Func) (err error) {
 
 // Cancel asks the job to stop. It does not wait: the job ends with an error
 // event once it has stopped. An unknown ID, or a job that already ended, is a
-// NOT_FOUND error.
+// NOT_FOUND error; a job that begins under this ID later is cancelled from the
+// start.
 func (r *Registry) Cancel(id string) error {
 	r.mu.Lock()
 	j, ok := r.jobs[id]
+	if !ok && uuid.Validate(id) == nil {
+		r.early[id] = true
+	}
 	r.mu.Unlock()
 
 	if !ok {
