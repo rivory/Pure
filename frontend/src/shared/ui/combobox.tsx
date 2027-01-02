@@ -1,35 +1,44 @@
 import { useId, useMemo, useState, type Ref } from "react"
 import { cn } from "@/shared/lib/utils"
-import { strings } from "@/shared/strings"
 import { Input } from "@/shared/ui/input"
-import { findTables, type Graph, type GraphTable } from "./graph"
-
-const text = strings.relations
 
 const SHOWN = 8
 
-// A field that picks one table by its name, for any number of tables.
-export function TablePicker({
-  graph,
+// A field that finds one thing by its name, among any number of them. Escape
+// closes the open list, and the window around it must let it.
+export function Combobox<S, T extends { label: string }>({
   label,
+  source,
+  find,
   value,
+  placeholder,
+  none,
+  more,
   input,
+  className,
   onPick,
 }: {
-  graph: Graph
   label: string
-  value?: GraphTable
+  // What find looks in, and the function: both stay the same between renders.
+  source: S
+  find: (source: S, typed: string) => T[]
+  value: string
+  placeholder: string
+  // What the list says when nothing is found, and when it does not show all.
+  none: (typed: string) => string
+  more: (count: number) => string
   input?: Ref<HTMLInputElement>
-  onPick: (table: GraphTable) => void
+  className?: string
+  onPick: (item: T) => void
 }) {
   const id = useId()
-  // What is typed. Null while the list is closed, when the field has the table.
+  // What is typed. Null while the list is closed, when the field has the value.
   const [query, setQuery] = useState<string | null>(null)
   const [active, setActive] = useState(0)
   const open = query !== null
   const found = useMemo(
-    () => (query === null ? [] : findTables(graph, query)),
-    [graph, query],
+    () => (query === null ? [] : find(source, query)),
+    [find, source, query],
   )
   const shown = found.slice(0, SHOWN)
 
@@ -37,15 +46,15 @@ export function TablePicker({
     setQuery(next)
     setActive(0)
   }
-  const pick = (table: GraphTable | undefined) => {
-    if (!table) return
+  const pick = (item: T | undefined) => {
+    if (!item) return
     type(null)
-    onPick(table)
+    onPick(item)
   }
 
   return (
     <div className="relative">
-      <label className="flex flex-col gap-1 text-xs text-ps-text2">
+      <label className="grid gap-1 text-xs text-ps-text2">
         {label}
         <Input
           ref={input}
@@ -57,10 +66,9 @@ export function TablePicker({
             open && shown[active] ? `${id}-${active}` : undefined
           }
           autoComplete="off"
-          spellCheck={false}
-          value={query ?? value?.label ?? ""}
-          placeholder={text.pathPlaceholder}
-          className="h-8"
+          value={query ?? value}
+          placeholder={placeholder}
+          className={className}
           onChange={(e) => type(e.target.value)}
           onClick={(e) => {
             if (open) return
@@ -80,40 +88,39 @@ export function TablePicker({
               e.preventDefault()
               pick(shown[active])
             } else if (e.key === "Escape") {
-              // The layer leaves an Escape to an open list.
               type(null)
             }
           }}
         />
       </label>
       {open && (
-        <div className="absolute inset-x-0 top-full z-10 mt-1 rounded-lg border border-ps-edge bg-ps-card p-1 shadow-ps">
+        <div className="absolute inset-x-0 top-full z-20 mt-1 rounded-lg border border-ps-edge bg-ps-card p-1 shadow-ps">
           <ul id={id} role="listbox" aria-label={label}>
-            {shown.map((table, i) => (
+            {shown.map((item, i) => (
               <li
-                key={table.id}
+                key={i}
                 id={`${id}-${i}`}
                 role="option"
                 aria-selected={i === active}
-                title={table.label}
+                title={item.label}
                 // The field keeps the focus.
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseMove={() => setActive(i)}
-                onClick={() => pick(table)}
+                onClick={() => pick(item)}
                 className={cn(
                   "h-7 cursor-default truncate rounded-md px-2 leading-7",
                   i === active && "bg-ps-raise",
                 )}
               >
-                {table.label}
+                {item.label}
               </li>
             ))}
           </ul>
-          {found.length !== shown.length || found.length === 0 ? (
+          {found.length === 0 || found.length > SHOWN ? (
             <p role="status" className="px-2 py-1 text-xs text-ps-muted">
               {found.length === 0
-                ? text.findNone(query.trim())
-                : text.findMore(found.length - SHOWN)}
+                ? none(query.trim())
+                : more(found.length - SHOWN)}
             </p>
           ) : null}
         </div>

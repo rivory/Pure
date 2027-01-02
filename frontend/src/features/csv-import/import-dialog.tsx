@@ -79,10 +79,8 @@ export function ImportDialog() {
           }}
           onEscapeKeyDown={(event) => {
             // The list of tables is open, and closes alone.
-            if (first.current?.getAttribute("aria-expanded") !== "true") return
-            event.preventDefault()
-            first.current.blur()
-            first.current.focus()
+            if (first.current?.getAttribute("aria-expanded") === "true")
+              event.preventDefault()
           }}
         >
           {form ? (

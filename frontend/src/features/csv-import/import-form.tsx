@@ -10,6 +10,7 @@ import { queryKeys } from "@/shared/lib/query-keys"
 import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
+import { Combobox } from "@/shared/ui/combobox"
 import {
   chooseFile,
   closeImport,
@@ -21,8 +22,7 @@ import {
 } from "./import-store"
 import { autoMap, checkMapping, pick } from "./mapping"
 import { PreviewGrid } from "./preview-grid"
-import { TableField } from "./table-field"
-import { importTables, useShownTable } from "./use-shown-table"
+import { findTables, importTables, useShownTable } from "./use-shown-table"
 
 const text = strings.csvImport
 
@@ -197,12 +197,20 @@ export function ImportForm({ first }: { first: Ref<HTMLInputElement> }) {
           {text.header}
         </label>
         <div className="grid grid-cols-2 items-end gap-3">
-          <TableField
-            input={first}
-            tables={tables}
-            value={name ? `${name.schema}.${name.table}` : ""}
-            onPick={(t) => setImportTable(t.schema, t.table)}
-          />
+          <div className="text-sm">
+            <Combobox
+              label={text.table}
+              source={tables}
+              find={findTables}
+              value={name ? `${name.schema}.${name.table}` : ""}
+              placeholder={text.tablePlaceholder}
+              none={() => text.tableNone}
+              more={text.tableMore}
+              input={first}
+              className="bg-ps-bg text-ps-text"
+              onPick={(t) => setImportTable(t.schema, t.table)}
+            />
+          </div>
           <p
             className={cn(
               "truncate text-sm leading-8",
