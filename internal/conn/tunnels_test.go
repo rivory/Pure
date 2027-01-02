@@ -323,8 +323,9 @@ func TestTheSSHSecretIsDroppedWhenItsServerChanges(t *testing.T) {
 			}
 			saved.SSH = tc.ssh
 
-			// Even when the test fails and nothing is saved, it is not sent.
-			if err := svc.Update(bg, saved, model.Credentials{}); err != nil {
+			// Even when the test fails and nothing is saved, it is not sent. The
+			// password is typed, as another tunnel asks for it (see reuse_test.go).
+			if err := svc.Update(bg, saved, creds("pw")); err != nil {
 				t.Fatal(err)
 			}
 

@@ -150,7 +150,7 @@ func classify(err error, e *Error) {
 	}
 
 	switch {
-	case errors.Is(err, secrets.ErrNotFound), errors.Is(err, model.ErrPasswordRequired):
+	case errors.Is(err, secrets.ErrNotFound), errors.Is(err, model.ErrPasswordRequired), isPasswordNeeded(err):
 		e.Code = CodePasswordRequired
 	case isTLS(err):
 		e.Code = CodeTLS
@@ -252,6 +252,11 @@ func isTLS(err error) bool {
 func isNetwork(err error) bool {
 	var op *net.OpError
 	return errors.Is(err, syscall.ECONNREFUSED) || errors.As(err, &op)
+}
+
+func isPasswordNeeded(err error) bool {
+	var needed *model.PasswordNeededError
+	return errors.As(err, &needed)
 }
 
 func isValidation(err error) bool {

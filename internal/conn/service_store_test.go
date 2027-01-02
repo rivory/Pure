@@ -221,7 +221,7 @@ func TestUpdateKeepsOrPassword(t *testing.T) {
 	conns, _ := svc.List(bg)
 	edit := conns[0]
 	edit.Name = "renamed"
-	edit.Host = "other.example.com"
+	edit.Database = "other"
 	edit.Type = model.Mysql // the client cannot change it
 
 	// An empty password keeps the current one, and tests with it.
@@ -231,11 +231,11 @@ func TestUpdateKeepsOrPassword(t *testing.T) {
 	if got, _ := sec.Get(edit.Uuid.String()); got != "old" {
 		t.Errorf("secret = %q, want old", got)
 	}
-	if last := (*tested)[len(*tested)-1]; last.Password != "old" || last.Host != "other.example.com" {
-		t.Errorf("tested %+v, want the old password on the new host", last)
+	if last := (*tested)[len(*tested)-1]; last.Password != "old" || last.Database != "other" {
+		t.Errorf("tested %+v, want the old password on the new database", last)
 	}
 	after, _ := svc.List(bg)
-	if len(after) != 1 || after[0].Name != "renamed" || after[0].Host != "other.example.com" || after[0].Type != model.Postgres {
+	if len(after) != 1 || after[0].Name != "renamed" || after[0].Database != "other" || after[0].Type != model.Postgres {
 		t.Errorf("connections = %+v", after)
 	}
 	if after[0].Uuid != edit.Uuid {

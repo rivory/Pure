@@ -124,7 +124,7 @@ func (c *Service) TestSettings(ctx context.Context, conn model.Connection, creds
 		}
 		if conn.Password == "" {
 			// One that is not known is tried empty, as Update does.
-			conn.Password, err = c.password(id, existing.SavePassword)
+			conn.Password, err = c.passwordFor(existing, conn)
 			if err != nil && !errors.Is(err, ErrPasswordRequired) {
 				return err
 			}
