@@ -39,6 +39,7 @@ const reject = (code: string) => () =>
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(connections.list).mockResolvedValue([])
   useConnectionStore.setState(useConnectionStore.getInitialState(), true)
 })
 
