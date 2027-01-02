@@ -23,7 +23,6 @@ export const strings = {
     defaultErrorTitle: "Something went wrong",
     errorTitle: "Error",
     requestFailedTitle: "Uh oh! Something went wrong.",
-    requestProblem: "There was a problem with your request.",
     tryAgain: "Try again",
     close: "Close",
     copyFailed: "Could not copy",
@@ -48,7 +47,6 @@ export const strings = {
   },
 
   firstRun: {
-    windowTitle: "pureSQL",
     welcome: {
       title: "Connect your first database",
       intro: "Then write SQL, or ask it questions in plain words.",
@@ -60,7 +58,6 @@ export const strings = {
       title: "Nothing to query yet",
       intro: "Add a connection when you are ready.",
       sql: "SQL",
-      askAi: "Ask AI",
     },
     details: {
       title: "Where is your database?",
@@ -263,7 +260,6 @@ export const strings = {
     loadFailedTitle: "Error loading connections",
     setActiveFailedTitle: "Error setting active connections",
     deleteFailedTitle: "Could not delete the connection",
-    validationErrorTitle: "Validation error",
     connectionErrorTitle: "Connection error",
 
     fields: {
@@ -514,7 +510,6 @@ export const strings = {
     moreColumns: (n: number) => `${n.toLocaleString()} more columns`,
     // Map.
     map: "Map of the linked tables",
-    mapKeys: "The arrow keys move between tables. Enter keeps one.",
     card: (table: string, out: number, into: number) =>
       `${table}, points to ${out.toLocaleString()}, pointed at by ${into.toLocaleString()}`,
     rowKey: "key",
@@ -663,7 +658,6 @@ export const strings = {
     newTab: "New tab",
     openTransaction: "open transaction",
     closeTab: (title: string) => `Close ${title}`,
-    nullCell: "NULL",
     run: "Run",
     cancel: "Cancel",
     runKeyMac: "⌘↵",
