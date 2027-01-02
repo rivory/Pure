@@ -1,6 +1,8 @@
 import { useMemo } from "react"
 import { Download } from "lucide-react"
 import { useRegisterCommands } from "@/app/commands/use-register-commands"
+import { useSlow } from "@/shared/hooks/use-slow"
+import { size } from "@/shared/lib/files"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import {
@@ -11,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/ui/dialog"
+import { ProgressBar } from "@/shared/ui/progress-bar"
 import { useTabsStore } from "../tabs-store"
 import { exportShortcut } from "./export-dialog"
 import {
@@ -20,8 +23,6 @@ import {
   useExportStore,
   type ExportJob,
 } from "./export-store"
-import { size } from "./format-cell"
-import { useSlow } from "./result-view"
 
 const text = strings.export
 
@@ -89,27 +90,7 @@ function Progress({ job }: { job: ExportJob }) {
           {text.writing(job.file, job.folder)}
         </DialogDescription>
       </DialogHeader>
-      {percent === null ? (
-        <div
-          role="progressbar"
-          aria-label={text.progress}
-          className="ps-prog h-2 rounded"
-        />
-      ) : (
-        <div
-          role="progressbar"
-          aria-label={text.progress}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          className="h-2 overflow-hidden rounded bg-ps-raise"
-        >
-          <div
-            className="h-full bg-ps-accent"
-            style={{ width: `${percent}%` }}
-          />
-        </div>
-      )}
+      <ProgressBar label={text.progress} percent={percent} />
       <p className="text-sm text-ps-muted tabular-nums">
         {text.written(rows, total, size(bytes))} {busy}
       </p>

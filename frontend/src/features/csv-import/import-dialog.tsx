@@ -4,11 +4,12 @@ import { useRegisterCommands } from "@/app/commands/use-register-commands"
 import { activeTarget } from "@/features/relations/store"
 import { browseTable } from "@/features/schema/schema-tree"
 import { GuardDialog } from "@/features/sql/guard-dialog"
-import { size } from "@/features/sql/results/format-cell"
-import { useSlow } from "@/features/sql/results/result-view"
+import { useSlow } from "@/shared/hooks/use-slow"
+import { size } from "@/shared/lib/files"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import { Dialog } from "@/shared/ui/dialog"
+import { ProgressBar } from "@/shared/ui/progress-bar"
 import { WindowContent } from "@/shared/ui/window"
 import { ImportForm } from "./import-form"
 import {
@@ -123,27 +124,7 @@ function Progress({ job }: { job: ImportJob }) {
       <p className="text-sm break-words text-ps-muted">
         {text.into(`${job.target.schema}.${job.target.table}`)}
       </p>
-      {finishing ? (
-        <div
-          role="progressbar"
-          aria-label={text.progress}
-          className="ps-prog h-2 rounded"
-        />
-      ) : (
-        <div
-          role="progressbar"
-          aria-label={text.progress}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          className="h-2 overflow-hidden rounded bg-ps-raise"
-        >
-          <div
-            className="h-full bg-ps-accent"
-            style={{ width: `${percent}%` }}
-          />
-        </div>
-      )}
+      <ProgressBar label={text.progress} percent={finishing ? null : percent} />
       <p className="text-sm text-ps-muted tabular-nums">
         {finishing
           ? text.finishing(rows)

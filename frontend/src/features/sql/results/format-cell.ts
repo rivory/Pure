@@ -1,6 +1,8 @@
 // How a value of a result is written, by the type of its column. The values are
 // the ones the backend sends (see query.Convert).
 
+import { size } from "@/shared/lib/files"
+
 // A value longer than this can be expanded.
 export const LONG = 80
 // The most of a value put in a cell, however wide its column is made.
@@ -30,13 +32,6 @@ function arrayText(values: unknown[]): string {
       : s
   }
   return `{${values.map(element).join(",")}}`
-}
-
-export function size(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
-  return `${(bytes / 1024 ** 3).toFixed(1)} GB`
 }
 
 // bytea comes as \x and hex; past the cap, an ellipsis and the whole size.
