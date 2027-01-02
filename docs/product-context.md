@@ -88,7 +88,7 @@ Questions and workflows appear in the sidebar, with a library page, search (⌘P
 - Saved queries, Format (undoable with ⌘Z), Copy SQL, Duplicate connection, export of results in several formats.
 - Connections and settings dialogs, including a connection test.
 - Relations open from the structure tab, the menu of a table in the tree and the palette, not from the results toolbar.
-- Creating and importing tables is not in this version.
+- Creating a table, by hand or from a file, is not in this version. A CSV file can be imported into a table that exists.
 
 ## Relations map
 
@@ -144,7 +144,7 @@ The app does not look for a local database on its own, and there is no bundled s
 - Which mode the app opens on.
 - When external AI is added, which services, and what data is sent to them.
 - Support for databases other than PostgreSQL.
-- Creating and importing tables.
+- Creating a table, by hand or from a file.
 - The build plan and release timing.
 
 ## Where the design lives

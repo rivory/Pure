@@ -43,20 +43,34 @@ function Value({ value, after }: { value?: string | null; after?: boolean }) {
   )
 }
 
-// One line for each cell changed, and one for a deleted row.
+const reveal = (row: HTMLElement | null) =>
+  row?.scrollIntoView({ block: "nearest" })
+
+// One line for each cell changed or given to a new row, and one for a deleted row.
 function ChangeRows({
   change,
+  newRow,
   failed,
 }: {
   change: ReviewChange
+  // The number of a new row, as the grid has it.
+  newRow: number
   failed: boolean
 }) {
-  const key = change.key.map((k) => k.before ?? "NULL").join(", ")
+  const isNew = change.kind === "insert"
+  const key = isNew
+    ? text.newRow(newRow)
+    : change.key.map((k) => k.before ?? "NULL").join(", ")
   const head = (
     <th
       scope="row"
       title={key}
-      className="max-w-40 truncate border-b border-ps-line px-3 py-1.5 text-left font-normal"
+      // The list can be long: the row that failed is brought into sight.
+      ref={failed ? reveal : undefined}
+      className={cn(
+        "max-w-40 truncate border-b border-ps-line px-3 py-1.5 text-left font-normal",
+        isNew && "font-sans text-ps-warn",
+      )}
     >
       {key}
     </th>
@@ -79,11 +93,28 @@ function ChangeRows({
       </tr>
     )
   }
+  const nothing = (
+    <td className="border-b border-ps-line px-3 py-1.5 text-ps-muted">–</td>
+  )
+  if (isNew && change.cells.length === 0) {
+    return (
+      <tr className={row} data-failed={failed || undefined}>
+        {head}
+        <td className="border-b border-ps-line px-3 py-1.5 text-ps-muted">
+          {text.wholeRow}
+        </td>
+        {nothing}
+        <td className="border-b border-ps-line px-3 py-1.5 font-sans text-ps-warn">
+          {text.allDefaults}
+        </td>
+      </tr>
+    )
+  }
   return change.cells.map((cell) => (
     <tr key={cell.column} className={row} data-failed={failed || undefined}>
       {head}
       <td className="border-b border-ps-line px-3 py-1.5">{cell.column}</td>
-      <Value value={cell.before} />
+      {isNew ? nothing : <Value value={cell.before} />}
       <Value value={cell.after} after />
     </tr>
   ))
@@ -144,7 +175,14 @@ export function ReviewDialog({ tabId }: { tabId: string }) {
   const applying = reviewing?.applying ?? false
   const name = connections?.find((c) => connectionKey(c) === key)?.name ?? ""
   const tables = review?.tables.map((t) => t.table).join(", ") ?? ""
-  const keyNames = review?.changes[0]?.key.map((k) => k.column).join(", ")
+  const keyNames =
+    review?.changes[0]?.key.map((k) => k.column).join(", ") || text.rowHead
+  // By their index in the change set. They are in the order of the grid.
+  const newRows =
+    review?.changes.filter((c) => c.kind === "insert").map((c) => c.index) ?? []
+  const onlyNew = newRows.length === review?.changes.length
+  const failed = reviewing?.failed
+  const failedNew = failed ? newRows.indexOf(failed.index) + 1 : 0
 
   // While it is applied, leaving asks the server to stop. The answer closes it.
   const leave = () => (applying ? cancelApply(tabId) : closeReview())
@@ -209,7 +247,8 @@ export function ReviewDialog({ tabId }: { tabId: string }) {
                         <ChangeRows
                           key={change.index}
                           change={change}
-                          failed={reviewing?.failed?.index === change.index}
+                          newRow={newRows.indexOf(change.index) + 1}
+                          failed={failed?.index === change.index}
                         />
                       ))}
                     </tbody>
@@ -218,7 +257,7 @@ export function ReviewDialog({ tabId }: { tabId: string }) {
                 <ul className="text-sm">
                   {review.tables.map((t) => (
                     <li key={t.table}>
-                      {text.counts(t.table, t.updates, t.deletes)}
+                      {text.counts(t.table, t.inserts, t.updates, t.deletes)}
                     </li>
                   ))}
                 </ul>
@@ -232,12 +271,19 @@ export function ReviewDialog({ tabId }: { tabId: string }) {
                 </pre>
               </div>
               <p className="text-xs text-ps-muted">
-                {text.reviewHint} <strong>{text.noUndo}</strong>
+                {onlyNew ? text.reviewHintNew : text.reviewHint}{" "}
+                <strong>{text.noUndo}</strong>
               </p>
-              {reviewing?.failed && (
-                <p role="alert" className="text-sm text-ps-err">
-                  {reviewing.failed.message}
-                </p>
+              {failed && (
+                <div role="alert" className="break-words text-sm text-ps-err">
+                  <p>
+                    {failedNew > 0 && `${text.newRow(failedNew)}: `}
+                    {failed.message}
+                  </p>
+                  {failed.detail && (
+                    <p className="text-xs text-ps-text2">{failed.detail}</p>
+                  )}
+                </div>
               )}
             </div>
           )}

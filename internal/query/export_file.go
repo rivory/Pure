@@ -191,22 +191,10 @@ func readError(ctx context.Context, err error) error {
 // endRead rolls back what readAgain began. A session that cannot do it is lost,
 // which the next run reports.
 func (s *Session) endRead() {
-	// Not the context of the export, which may be cancelled.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	pg := s.cs.Conn.PgConn()
-	// Twice: a cancel that comes late can hit the ROLLBACK.
-	for range 2 {
-		if pg.IsClosed() || pg.TxStatus() == 'I' {
-			break
-		}
-		_, _ = s.cs.Conn.Exec(ctx, "ROLLBACK")
-	}
-	if !pg.IsClosed() && pg.TxStatus() == 'I' {
+	s.rollback(context.Background())
+	if !s.cs.Conn.IsClosed() {
 		return
 	}
-	_ = s.cs.Conn.Close(ctx)
 	s.mu.Lock()
 	if s.broken == nil {
 		s.broken = apperr.New(apperr.CodeConnRefused, "The connection was lost during an export.")

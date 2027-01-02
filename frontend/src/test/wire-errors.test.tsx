@@ -1,4 +1,4 @@
-// With apperr.WireJSON on, a rejected call carries the JSON of the Go error as
+// A rejected call carries the JSON of the Go error as
 // its message. These tests send that JSON, for each of the 7 codes, through the
 // real api wrapper (call) and check that what the user reads in the toast is
 // the decoded message, never the JSON. Only sonner and the Wails bindings

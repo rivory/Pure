@@ -17,6 +17,7 @@ import (
 	"pureSQL/internal/apperr"
 	"pureSQL/internal/config"
 	"pureSQL/internal/conn"
+	"pureSQL/internal/csvimport"
 	"pureSQL/internal/dump"
 	"pureSQL/internal/jobs"
 	"pureSQL/internal/logx"
@@ -48,6 +49,7 @@ type App struct {
 	Tabs        *TabsAPI
 	Window      *WindowAPI
 	Settings    *SettingsAPI
+	Import      *ImportAPI
 	Dump        *DumpAPI
 
 	paths config.Paths
@@ -70,11 +72,12 @@ type services struct {
 	conns  *conn.Service
 	schema *schema.Service
 	query  *query.Engine
+	csv    *csvimport.Service
 	dump   *dump.Service
 }
 
 func newServices(c *conn.Service) services {
-	return services{conns: c, schema: schema.New(c), query: query.NewEngine(c, query.DefaultBudget), dump: dump.New(c)}
+	return services{conns: c, schema: schema.New(c), query: query.NewEngine(c, query.DefaultBudget), csv: csvimport.New(c), dump: dump.New(c)}
 }
 
 // New returns an app that keeps its files in paths. Nothing is opened until
@@ -114,6 +117,7 @@ func newApp(paths config.Paths) *App {
 	a.Tabs = &TabsAPI{base: a.baseContext, store: a.tabStore}
 	a.Window = &WindowAPI{base: a.baseContext, rt: wailsWindow{}}
 	a.Settings = &SettingsAPI{}
+	a.Import = &ImportAPI{base: a.baseContext, svc: func() importService { return a.current().csv }, runs: a.jobs, files: wailsFiles{}}
 	a.Dump = &DumpAPI{base: a.baseContext, svc: func() dumpService { return dumps{a.current().dump} }, settings: a.settingStore, runs: a.jobs, files: wailsFiles{}, now: time.Now}
 
 	return a

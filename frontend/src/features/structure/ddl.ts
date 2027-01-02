@@ -54,7 +54,10 @@ export function createTable(schema: string, rel: Relation): string {
       ? `-- A partition of ${sqlIdent(rel.parentSchema ?? schema)}.${sqlIdent(rel.parent)}`
       : "",
     rel.kind === "partitioned" ? "-- The partition key is not shown." : "",
-  ].filter(Boolean)
+  ]
+    .filter(Boolean)
+    // A line break in a name would end the comment, and the rest would be SQL.
+    .map((note) => note.replace(/[\r\n]+/g, " "))
 
   return [
     ...notes,

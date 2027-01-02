@@ -114,6 +114,8 @@ func (f fakeQuery) Find(string, string, int, bool) (query.Found, error) {
 func (f fakeQuery) RowIDs(string, int, bool, []query.Span) ([]int, error) { return []int{}, f.err }
 func (f fakeQuery) Hold(string, bool) error                               { return f.err }
 
+func (f fakeQuery) Locate(string, []string, int, bool) ([]int, error) { return []int{}, f.err }
+
 func (f fakeQuery) GetPage(string, int, int) (query.Page, error) {
 	return query.Page{Total: 3}, f.err
 }
@@ -166,6 +168,7 @@ func calls(err error) map[string]error {
 	}
 	_, out["GetPage"] = q.GetPage("x", 0, 10)
 	_, out["RowIDs"] = q.RowIDs("x", -1, false, nil)
+	_, out["Locate"] = q.Locate("x", nil, -1, false)
 	out["Hold"] = q.Hold("x", true)
 	_, out["ExportPreview"] = q.ExportPreview(query.ExportSpec{Format: "csv"})
 
@@ -254,12 +257,13 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 	}{
 		{&ConnectionsAPI{}, []string{"AddConnection", "ChooseCertificate", "Connect", "DeleteConnection", "DescribeCertificate", "DuplicateConnection", "KeychainAvailable", "ListConnections", "SetActiveConnection", "TestConnection", "TestSettings", "TrustSSHHost", "UpdateConnection"}},
 		{&SchemaAPI{}, []string{"GetSnapshot", "ListDatabaseNames"}},
-		{&QueryAPI{}, []string{"Apply", "Cancel", "CellText", "CloseAllSessions", "CloseSession", "CopyResult", "Explain", "ExportPreview", "ExportResult", "Find", "GetPage", "GetSortedPage", "Hold", "OpenSession", "Preview", "RowIDs", "Run", "Statements"}},
+		{&QueryAPI{}, []string{"Apply", "Cancel", "CellText", "CloseAllSessions", "CloseSession", "CopyResult", "Explain", "ExportPreview", "ExportResult", "Find", "GetPage", "GetSortedPage", "Hold", "Locate", "OpenSession", "Preview", "RowIDs", "RowValues", "Run", "Statements"}},
 		{&DumpAPI{}, []string{"ChoosePgDump", "FindTools", "StartDump"}},
 		{&SavedAPI{}, []string{"Delete", "Rename", "Restore", "Save", "Search"}},
 		{&TabsAPI{}, []string{"LoadTabs", "SaveTabs"}},
 		{&WindowAPI{}, []string{"TitleBarPressedDouble"}},
 		{&SettingsAPI{}, nil},
+		{&ImportAPI{}, []string{"Cancel", "ChooseFile", "Preview", "Start", "Table"}},
 	}
 	for _, tc := range tests {
 		if got := methods(tc.api); !slices.Equal(got, tc.want) {
@@ -309,12 +313,16 @@ func TestBoundMethodsAreTheFrontendsContract(t *testing.T) {
 		{&QueryAPI{}, "Apply", "string,string,query.ChangeSet,bool -> *query.ApplyResult,error"},
 		{&QueryAPI{}, "Preview", "string,query.ChangeSet -> *query.Review,error"},
 		{&QueryAPI{}, "CellText", "string,string,int,int -> string,error"},
+		{&QueryAPI{}, "RowValues", "string,string,int -> []query.CellChange,error"},
+		{&QueryAPI{}, "Locate", "string,[]string,int,bool -> []int,error"},
 		{&QueryAPI{}, "RowIDs", "string,int,bool,[]query.Span -> []int,error"},
 		{&QueryAPI{}, "Hold", "string,bool -> error"},
 		{&QueryAPI{}, "Explain", "string,string,query.ExplainRequest -> *query.Plan,error"},
 		{&QueryAPI{}, "GetPage", "string,int,int -> query.Page,error"},
 		{&QueryAPI{}, "CopyResult", "string,string,string,int,bool,[]query.Span -> query.Copied,error"},
 		{&QueryAPI{}, "ExportResult", "string,query.ExportSpec,string -> string,error"},
+		{&ImportAPI{}, "ChooseFile", " -> app.ImportFile,error"},
+		{&ImportAPI{}, "Start", "string,string,csvimport.Spec -> error"},
 		{&QueryAPI{}, "ExportPreview", "query.ExportSpec -> string,error"},
 		{&QueryAPI{}, "Find", "string,string,int,bool -> query.Found,error"},
 		{&QueryAPI{}, "GetSortedPage", "string,int,int,int,bool -> query.Page,error"},
@@ -385,11 +393,14 @@ func TestCancelStopsARunningJob(t *testing.T) {
 	q := &QueryAPI{base: base, svc: func() queryService { return fakeQuery{} }, runs: registry}
 
 	started := make(chan struct{})
-	id := registry.Start(context.Background(), func(ctx context.Context, _ func(any)) error {
+	const id = "0b9f3c1e-6d52-4a7e-8f10-2c4d5e6f7a8b"
+	if err := registry.StartAs(context.Background(), id, func(ctx context.Context, _ func(any)) error {
 		close(started)
 		<-ctx.Done()
 		return ctx.Err()
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	<-started
 
 	if err := q.Cancel(id); err != nil {

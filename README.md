@@ -84,7 +84,7 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - Press **Begin**, or run `BEGIN`, to open a transaction. While one is open, the tab shows **Commit** and **Rollback**, how many statements ran and for how long, and a list of everything run in it. Closing the tab asks first and rolls back. A commit is final.
 - Completion offers tables, columns, aliases and schemas. **Format** (or the "Format query" command) tidies the SQL with `sql-formatter`, and leaves the text alone if the result would differ beyond spacing and letter case.
 - Tabs and their text are kept across restarts. Results are not.
-- Every run is kept in the connection's history, the last 1,000. Passwords written as `PASSWORD '...'` or `password=...` are masked.
+- Every run is kept in the connection's history, the last 1,000. The password of a role (`PASSWORD '...'`) and of a connection string (`password=...`) are masked.
 - **Cmd/Ctrl+S** saves a query under a name for its connection, and writes back to it afterwards. Find it with **Cmd/Ctrl+P**; there, F2 or the pencil renames it and the bin deletes it. A rename and a delete can be undone from the message that follows.
 
 ### Reading a plan
@@ -103,8 +103,22 @@ The structure button on a table, its right-click menu or Alt+Enter opens a **str
 - **Export** (Cmd/Ctrl+E) writes the result or the selected rows to a file as CSV, JSON or `INSERT` statements. When a result was cut at the cap, **All rows** runs the query again in a read-only transaction and writes everything; the tab is busy until it ends. CSV files are UTF-8, and values that look like formulas are written as they are: take care when opening untrusted data in a spreadsheet.
 - Right-click a result to copy a value, a row, a row as SQL or a column name.
 - **Edit** a cell with a double-click or F2: Enter stages the change, Esc leaves it, Tab goes on to the next cell. Right-click for **Set NULL** and **Delete row**; the Delete key deletes the selected rows. Nothing is written until you press **Review** (Cmd/Ctrl+S in the results), which shows each value before and after, and **Apply**, which writes all of it in one transaction or nothing. If someone else changed a row meanwhile, nothing is written. When deleting a row also changes linked rows in other tables, the review names them. An applied change cannot be undone.
+- **Add row**, above the results, puts a new row under the others, and **Duplicate row** in the right-click menu starts it from a row without its key. A cell left alone says what it will get: **default** for the default of the column, **required** when the column needs a value, **auto** when the database fills it in. That is not the same as NULL or an empty text. New rows are reviewed and applied with the other changes; if the database refuses one, the review says which and why. After that the new rows are selected in the results, or you are told that the query does not return them.
 - Only a plain `SELECT` from one table with its primary key can be edited, outside an open transaction. Double-click a cell of another result to read why it cannot.
 - Results are capped at 50,000 rows and 64 MB in total. Server notices appear under **Messages**. Cancel stops a run; if the connection drops, **Reconnect** opens a new session.
+
+### Importing a CSV file
+
+**Import CSV** (the File menu on macOS, or Cmd/Ctrl+Shift+P) copies a file into a table that exists.
+
+- The separator (comma, semicolon, tab or bar), the encoding (UTF-8, UTF-16 with its byte order mark, Windows-1252) and the line of names are guessed, and can be changed. The first rows are shown as they will be read.
+- An empty value is NULL and `""` is an empty text, as in the files pureSQL exports. You can also read every empty value, or the word `NULL`, as NULL.
+- Columns are matched by name, whatever the case, spaces and underscores; each can go elsewhere or be skipped. A column that is not in the file gets its default. Generated columns and `GENERATED ALWAYS AS IDENTITY` columns cannot be imported.
+- All of it is written in one transaction, or nothing is. An error gives the line of the file, and the column and the value when PostgreSQL names them; a missing foreign key is reported without a line. Cancelling leaves no row.
+- The file is never loaded in memory, and the statement timeout of the connection does not apply. You can hide the window and keep working.
+- Numbers that come from the file do not move a sequence on, so a later `INSERT` can hit one that is taken: the form warns about it, and about triggers.
+- Not possible: a read-only connection, a view, and a table whose row-level security applies to your user. A production connection asks first.
+- Not built: creating a table from a file, and skipping rows that are there already.
 
 ### Dumping a database
 
@@ -223,8 +237,9 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 - [x] Query history and saved queries, searched from the palette
 - [x] A structure tab with the `CREATE` statement of a table or view, and tables and views found from the palette
 - [x] Functions, sequences and enum types in the tree
-- [x] Editing with review: staged cell edits and row deletes, applied in one transaction
+- [x] Editing with review: staged cell edits, new rows and row deletes, applied in one transaction
 - [x] Export of a result to a file, with every row of a result that was cut short
+- [x] Import of a CSV file into a table that exists
 - [x] Dump of a database, its schemas or its tables to a file, with the user's own `pg_dump`
 - [x] A plan viewer for EXPLAIN and EXPLAIN ANALYZE
 - [x] Relations from the foreign keys: a drawn map, one table with what it links to, a list, and the `JOIN` of a link or of the path between two tables
@@ -234,7 +249,7 @@ Stage names follow the [build plan](docs/build-plan.md). Checked items are built
 
 ### Not planned
 
-Databases other than PostgreSQL, creating and importing tables, branching workflows, and AI inside the SQL editor (the last two are parked in [`docs/ideas.md`](docs/ideas.md)).
+Databases other than PostgreSQL, creating a table from a file, branching workflows, and AI inside the SQL editor (the last two are parked in [`docs/ideas.md`](docs/ideas.md)).
 
 ## CI
 

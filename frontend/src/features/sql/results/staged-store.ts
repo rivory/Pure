@@ -22,8 +22,12 @@ export interface StagedCell {
 export interface StagedRow {
   cells: Record<number, StagedCell>
   deleted: boolean
+  // It is a new row: its cells are the values given, and the columns without one
+  // get their default. Its number is below zero, as no row read has it.
+  added?: boolean
 }
 
+// New rows are in the order they were added.
 export type StagedRows = Record<number, StagedRow>
 
 // The changes under review. They are the ones applied, as the user read them.
@@ -34,7 +38,8 @@ export interface Reviewing {
   review: Review
   applying: boolean
   // Why the last try wrote nothing, and which change it was about (-1 for none).
-  failed: { index: number; message: string } | null
+  // `detail` is what the database adds, such as the value that is there already.
+  failed: { index: number; message: string; detail?: string } | null
   // Production asks once more, about this SQL.
   confirm: string | null
 }
@@ -47,7 +52,18 @@ interface StagedState {
     original: CellValue | undefined,
   ) => void
   stageDelete: (tabId: string, setId: string, rows: number[]) => void
-  // Takes back a delete, or else the change of a cell.
+  // Adds a new row, with these values if it is a copy, and has the table go to it.
+  stageInsert: (
+    tabId: string,
+    setId: string,
+    values?: Record<number, CellValue>,
+  ) => void
+  // Takes a new row away.
+  unstageInsert: (setId: string, row: number) => void
+  // The new row that the table is to go to. An empty one is opened to be filled in.
+  opening: { setId: string; row: number; empty: boolean } | null
+  // Takes back a delete, or else the change of a cell. A cell of a new row gets
+  // its default again.
   undo: (setId: string, row: number, column: number) => void
   discard: (setId: string) => void
   // The tab is closed: its results go with its session.
@@ -70,13 +86,17 @@ export const useStagedStore = create<StagedState>((set, get) => {
     const before = get().sets[setId]
     const kept: StagedRows = {}
     for (const [row, staged] of Object.entries(rows)) {
-      if (staged.deleted || Object.keys(staged.cells).length > 0)
+      if (
+        staged.deleted ||
+        staged.added ||
+        Object.keys(staged.cells).length > 0
+      )
         kept[Number(row)] = staged
     }
     const count = Object.keys(kept).length
     if (count > MAX_ROWS) {
       toastInfo(text.tooMany(MAX_ROWS))
-      return
+      return false
     }
     const sets = { ...get().sets }
     if (count > 0) sets[setId] = { tabId, rows: kept }
@@ -96,18 +116,19 @@ export const useStagedStore = create<StagedState>((set, get) => {
     } else if (before && count === 0) {
       query.hold(setId, false).catch(() => undefined)
     }
+    return true
   }
 
   return {
     sets: {},
     stageCell: ({ tabId, setId, row, column }, value, original) => {
       const rows = get().sets[setId]?.rows ?? {}
-      const { cells, deleted } = rows[row] ?? emptyRow
+      const { cells, ...rest } = rows[row] ?? emptyRow
       const first = cells[column]?.original
       const was = first === undefined ? original : first
       const next = { ...cells, [column]: { value, original: was } }
       if (value === was) delete next[column]
-      put(tabId, setId, { ...rows, [row]: { cells: next, deleted } })
+      put(tabId, setId, { ...rows, [row]: { ...rest, cells: next } })
     },
     stageDelete: (tabId, setId, ids) => {
       const rows = { ...get().sets[setId]?.rows }
@@ -116,6 +137,27 @@ export const useStagedStore = create<StagedState>((set, get) => {
       }
       put(tabId, setId, rows)
     },
+    stageInsert: (tabId, setId, values) => {
+      const rows = get().sets[setId]?.rows ?? {}
+      const row = Math.min(0, ...Object.keys(rows).map(Number)) - 1
+      const cells = Object.fromEntries(
+        Object.entries(values ?? {}).map(([column, value]) => [
+          column,
+          { value, original: undefined },
+        ]),
+      )
+      const next = { ...rows, [row]: { cells, deleted: false, added: true } }
+      if (put(tabId, setId, next))
+        set({ opening: { setId, row, empty: !values } })
+    },
+    unstageInsert: (setId, row) => {
+      const staged = get().sets[setId]
+      if (!staged?.rows[row]?.added) return
+      const rows = { ...staged.rows }
+      delete rows[row]
+      put(staged.tabId, setId, rows)
+    },
+    opening: null,
     undo: (setId, row, column) => {
       const staged = get().sets[setId]
       const now = staged?.rows[row]
@@ -124,7 +166,7 @@ export const useStagedStore = create<StagedState>((set, get) => {
       if (!now.deleted) delete cells[column]
       put(staged.tabId, setId, {
         ...staged.rows,
-        [row]: { cells, deleted: false },
+        [row]: { ...now, cells, deleted: false },
       })
     },
     discard: (setId) => {
@@ -145,10 +187,12 @@ export const useStagedStore = create<StagedState>((set, get) => {
   }
 })
 
-// How many changes there are: each cell counts, and a deleted row counts once.
+// How many changes there are: each cell counts, and a deleted or a new row counts
+// once.
 export const countRows = (rows: StagedRows = {}) =>
   Object.values(rows).reduce(
-    (n, row) => n + (row.deleted ? 1 : Object.keys(row.cells).length),
+    (n, row) =>
+      n + (row.deleted || row.added ? 1 : Object.keys(row.cells).length),
     0,
   )
 
@@ -166,7 +210,7 @@ export function changesOf(setId: string): Change[] {
       : {
           resultId: setId,
           row: Number(row),
-          kind: "update",
+          kind: staged.added ? "insert" : "update",
           set: Object.entries(staged.cells).map(([column, cell]) => ({
             column: Number(column),
             value: cell.value,

@@ -11,7 +11,17 @@ import (
 	"time"
 
 	"pureSQL/internal/apperr"
+
+	"github.com/google/uuid"
 )
+
+// Start is StartAs with a new ID, which it returns.
+func (r *Registry) Start(parent context.Context, fn Func) string {
+	id := uuid.NewString()
+	// A new UUID is valid and not in use.
+	_ = r.StartAs(parent, id, fn)
+	return id
+}
 
 type event_ struct {
 	name string

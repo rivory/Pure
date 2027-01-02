@@ -64,14 +64,6 @@ const (
 	CodeConflict = "CONFLICT"
 )
 
-// WireJSON selects what the frontend receives for an error. Wails sends the
-// formatted error as the message of a JavaScript Error, which only keeps a
-// string, so false sends Message and true sends the JSON encoding of the
-// Error: {"code":"...","message":"...","detail":"...","retryable":false}, with
-// detail left out when empty. The frontend parses it in src/api/errors.ts
-// (toAppError), so every error it shows goes through that function.
-const WireJSON = true
-
 // Error is an error with a code the frontend can act on.
 type Error struct {
 	Code    string `json:"code"`
@@ -150,7 +142,7 @@ func classify(err error, e *Error) {
 	}
 
 	switch {
-	case errors.Is(err, secrets.ErrNotFound), errors.Is(err, model.ErrPasswordRequired):
+	case errors.Is(err, secrets.ErrNotFound), errors.Is(err, model.ErrPasswordRequired), isPasswordNeeded(err):
 		e.Code = CodePasswordRequired
 	case isTLS(err):
 		e.Code = CodeTLS
@@ -254,24 +246,26 @@ func isNetwork(err error) bool {
 	return errors.Is(err, syscall.ECONNREFUSED) || errors.As(err, &op)
 }
 
+func isPasswordNeeded(err error) bool {
+	var needed *model.PasswordNeededError
+	return errors.As(err, &needed)
+}
+
 func isValidation(err error) bool {
 	var ve *model.ValidationError
 	return errors.As(err, &ve)
 }
 
-// Format is the Wails ErrorFormatter. The value it returns is what the
-// frontend gets as the message of its Error.
+// Format is the Wails ErrorFormatter. The value it returns is what the frontend
+// gets as the message of its Error, which only keeps a string. So it is the JSON
+// encoding of the Error:
+// {"code":"...","message":"...","detail":"...","retryable":false}, with detail
+// left out when empty. The frontend parses it in src/api/errors.ts (toAppError),
+// so every error it shows goes through that function.
 func Format(err error) any {
-	return format(err, WireJSON)
-}
-
-func format(err error, wireJSON bool) string {
 	e := From(err)
 	if e == nil {
 		return ""
-	}
-	if !wireJSON {
-		return e.Message
 	}
 
 	data, jsonErr := json.Marshal(e)

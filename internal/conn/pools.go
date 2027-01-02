@@ -362,7 +362,8 @@ func openPool(ctx context.Context, conn model.Connection, database string, tunne
 	return pool, nil
 }
 
-// pgxConfig returns the pool settings for a database of the connection. The
+// pgxConfig returns the pool settings for a database of the connection; its
+// ConnConfig is for a connection on its own (see OpenSession). The
 // DSN carries everything but the TLS settings of the verify modes, which are
 // built from the connection's root certificate (see model.TLSConfig) and
 // replace the driver's own.
@@ -379,26 +380,6 @@ func pgxConfig(conn model.Connection, database string) (*pgxpool.Config, error) 
 		config.ConnConfig.TLSConfig = tlsConfig
 	}
 	readOnly(conn, config.ConnConfig)
-
-	return config, nil
-}
-
-// connConfig returns the settings of a single connection to a database of the
-// connection, with the same TLS rules as pgxConfig. A session (see
-// OpenSession) is opened with it.
-func connConfig(conn model.Connection, database string) (*pgx.ConnConfig, error) {
-	tlsConfig, err := conn.TLSConfig()
-	if err != nil {
-		return nil, err
-	}
-	config, err := pgx.ParseConfig(conn.DSNFor(database))
-	if err != nil {
-		return nil, err
-	}
-	if tlsConfig != nil {
-		config.TLSConfig = tlsConfig
-	}
-	readOnly(conn, config)
 
 	return config, nil
 }

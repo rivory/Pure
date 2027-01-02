@@ -303,7 +303,7 @@ func TestConnectWithAWrongPasswordKeepsThePreviousConnection(t *testing.T) {
 	if apperr.From(err).Code != apperr.CodeAuthFailed {
 		t.Errorf("err = %v, want AUTH_FAILED", err)
 	}
-	if active, _ := svc.Active(bg); active.Uuid != first.Uuid {
+	if active, _ := svc.Active(); active.Uuid != first.Uuid {
 		t.Errorf("active = %v, want the first connection", active.Uuid)
 	}
 	if _, err := spy.Store.Get(second.Uuid.String()); !errors.Is(err, secrets.ErrNotFound) {
@@ -327,7 +327,7 @@ func TestConnectActivatesAndSavesTheWorkingPassword(t *testing.T) {
 		if err := svc.Connect(bg, saved.Uuid.String(), creds("right")); err != nil {
 			t.Fatal(err)
 		}
-		if active, _ := svc.Active(bg); active.Uuid != saved.Uuid || active.Password != "right" {
+		if active, _ := svc.Active(); active.Uuid != saved.Uuid || active.Password != "right" {
 			t.Errorf("active = %+v", active)
 		}
 		if got, _ := spy.Store.Get(saved.Uuid.String()); got != "right" {

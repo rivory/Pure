@@ -178,7 +178,7 @@ export function DumpForm({
               {tools.data?.install ? text.unsafeUpdate : text.unsafeUpdateNone}
             </p>
             {tools.data?.install && (
-              <CommandLine command={tools.data.install} />
+              <InstallCommand command={tools.data.install} />
             )}
             <div className="flex gap-2">
               <Button
@@ -259,7 +259,7 @@ function Missing({ tools }: { tools: DumpTools }) {
         {tools.install ? (
           <>
             <p>{text.install}</p>
-            <CommandLine command={tools.install} />
+            <InstallCommand command={tools.install} />
           </>
         ) : (
           <p>{text.installNone}</p>
@@ -267,5 +267,16 @@ function Missing({ tools }: { tools: DumpTools }) {
         <p>{text.installElsewhere}</p>
       </div>
     </Body>
+  )
+}
+
+function InstallCommand({ command }: { command: string }) {
+  return (
+    <>
+      <CommandLine command={command} />
+      {command.startsWith("brew ") && (
+        <p className="text-xs text-ps-muted">{text.installSlow}</p>
+      )}
+    </>
   )
 }

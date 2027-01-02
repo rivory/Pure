@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { DeletedQuery } from "@/api"
+import { useConnectionStore } from "@/features/connections/store"
 import { useTabsStore } from "./tabs-store"
 
 const { getState, setState } = useTabsStore
@@ -102,6 +103,44 @@ describe("tabs store", () => {
       expect(getState().tabs[1].title).toBe("Query 2")
       getState().reopenTab()
       expect(getState().tabs[2]).toMatchObject({ queryText: "select 1" })
+    })
+  })
+
+  describe("the database of a new tab", () => {
+    const shop = { connectionId: "a", database: "shop" }
+    const active = () =>
+      getState().tabs.find((t) => t.id === getState().activeTabId)
+    beforeEach(() => useConnectionStore.setState({ activeKey: "a" }))
+    afterEach(() => useConnectionStore.setState({ activeKey: null }))
+
+    it("is the one of the query tab on screen", () => {
+      getState().openTab(shop)
+      getState().addTab()
+      expect(active()).toMatchObject({ ...shop, queryText: "" })
+      getState().addTab()
+      expect(active()).toMatchObject(shop)
+    })
+
+    it("is the one of the table on screen", () => {
+      getState().openTable({ ...shop, schema: "public", table: "orders" })
+      getState().addTab()
+      expect(active()).toMatchObject({ kind: "query", ...shop })
+    })
+
+    it("is kept when the last tab is closed", () => {
+      const id = getState().openTab(shop)
+      getState().closeTab("1")
+      getState().closeTab(id)
+      expect(getState().tabs).toHaveLength(1)
+      expect(active()).toMatchObject({ ...shop, queryText: "" })
+    })
+
+    it("is the connection's own when the tab is on another connection", () => {
+      getState().openTab(shop)
+      useConnectionStore.setState({ activeKey: "b" })
+      getState().addTab()
+      expect(active()).toMatchObject({ database: "" })
+      expect(active()).not.toHaveProperty("connectionId")
     })
   })
 
