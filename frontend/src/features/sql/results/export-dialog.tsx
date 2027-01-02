@@ -6,7 +6,6 @@ import type { Shortcut } from "@/app/commands/registry"
 import { formatShortcut } from "@/app/commands/shortcut"
 import { useRegisterCommands } from "@/app/commands/use-register-commands"
 import { queryKeys } from "@/shared/lib/query-keys"
-import { cn } from "@/shared/lib/utils"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
 import {
@@ -16,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/ui/dialog"
+import { Segments } from "@/shared/ui/segments"
 import { useSessionStore, useTabRun } from "../session-store"
 import { useTabsStore } from "../tabs-store"
 import {
@@ -30,8 +30,6 @@ import { countRows, useStagedStore } from "./staged-store"
 import { useSourceTable } from "./use-source-table"
 
 const text = strings.export
-
-const FORMATS = ["csv", "json", "insert"] as const
 
 export const exportShortcut: Shortcut = { key: "e" }
 
@@ -170,26 +168,12 @@ function ExportForm({
         </DialogTitle>
       </DialogHeader>
 
-      <div
-        role="group"
-        aria-label={text.format}
-        className="inline-flex gap-0.5 justify-self-start rounded-lg border border-ps-line p-0.5 text-sm"
-      >
-        {FORMATS.map((name) => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={format === name}
-            onClick={() => setExportOptions({ format: name })}
-            className={cn(
-              "rounded-md px-3 leading-6 text-ps-text2",
-              format === name && "bg-ps-raise text-ps-text",
-            )}
-          >
-            {text.formats[name]}
-          </button>
-        ))}
-      </div>
+      <Segments
+        label={text.format}
+        options={text.formats}
+        value={format}
+        onChange={(format) => setExportOptions({ format })}
+      />
 
       {preview.error ? (
         <p role="alert" className="h-24 text-sm text-ps-err">

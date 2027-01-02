@@ -12,7 +12,7 @@ import {
   useDumpStore,
   type DumpTarget,
 } from "./dump-store"
-import { Body, CommandLine, Footer, Segments } from "./parts"
+import { Body, Choice, CommandLine, Footer } from "./parts"
 import { SchemaPicker, TablePicker } from "./pickers"
 
 const text = strings.dump
@@ -129,7 +129,7 @@ export function DumpForm({
           {text.source(connection, tools.data?.server ?? "")}
         </p>
         <div className="grid gap-2">
-          <Segments
+          <Choice
             label={text.what}
             options={text.scopes}
             value={scope}
@@ -143,13 +143,13 @@ export function DumpForm({
         </div>
         <div className="grid gap-1.5">
           <div className="flex flex-wrap gap-x-6 gap-y-4">
-            <Segments
+            <Choice
               label={text.content}
               options={text.contents}
               value={content}
               onChange={(content) => setDraft({ content })}
             />
-            <Segments
+            <Choice
               label={text.format}
               options={text.formats}
               value={format}

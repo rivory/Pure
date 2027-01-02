@@ -3,6 +3,7 @@ import { useSlow } from "@/shared/hooks/use-slow"
 import { isMac } from "@/shared/lib/platform"
 import { strings } from "@/shared/strings"
 import { Button } from "@/shared/ui/button"
+import { Segments } from "@/shared/ui/segments"
 import { Skeleton } from "@/shared/ui/skeleton"
 import {
   select,
@@ -34,7 +35,6 @@ import {
   statementSummary,
 } from "./statement-list"
 import { PlanView } from "./plan-view"
-import { ResultTabs } from "./result-tabs"
 import { TxLog } from "./tx-log"
 
 const text = strings.sql
@@ -216,26 +216,15 @@ function ResultHeader({
   return (
     <div className="flex flex-none items-center gap-3 px-4 py-2">
       {(noticeCount > 0 || onPlan) && (
-        <ResultTabs
-          tabs={[
-            {
-              label: text.tabRows,
-              on: view === "rows",
-              onSelect: () => onView("rows"),
-            },
-            ...(onPlan
-              ? [{ label: text.plan.tab, on: false, onSelect: onPlan }]
-              : []),
-            ...(noticeCount > 0
-              ? [
-                  {
-                    label: text.tabMessages(noticeCount),
-                    on: view === "messages",
-                    onSelect: () => onView("messages"),
-                  },
-                ]
-              : []),
-          ]}
+        <Segments<"rows" | "plan" | "messages">
+          label={text.messagesLabel}
+          options={{
+            rows: text.tabRows,
+            ...(onPlan && { plan: text.plan.tab }),
+            ...(noticeCount > 0 && { messages: text.tabMessages(noticeCount) }),
+          }}
+          value={view}
+          onChange={(v) => (v === "plan" ? onPlan?.() : onView(v))}
         />
       )}
       <span className="text-xs text-ps-muted">{hint}</span>
