@@ -21,6 +21,7 @@ function draggable(el: Element): string | undefined {
     )
     if (value) return value
   }
+  return undefined
 }
 
 beforeEach(() => {
